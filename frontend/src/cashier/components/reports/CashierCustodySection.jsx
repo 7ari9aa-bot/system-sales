@@ -1,4 +1,4 @@
-import ReportTable from "@/cashier/components/reports/ReportTable";
+import ReportTable, { ReportEmptyState } from "@/cashier/components/reports/ReportTable";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
@@ -23,14 +23,12 @@ export default function CashierCustodySection({ rows = [], names = {} }) {
 
   if (list.length === 0) {
     return (
-      <div className="border border-border bg-card">
-        <div className="border-b border-border px-3.5 py-2">
-          <h2 className="font-heading text-[13px] font-bold text-foreground">{L("custodyTitle", "عهدة الكاشير")}</h2>
-        </div>
-        <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-          {L("custodyEmpty", "لا ورديات مقفلة في هذه الفترة.")}
-        </p>
-      </div>
+      <ReportEmptyState
+        title={L("custodyTitle", "عهدة الكاشير")}
+        description={L("custodyDesc", "لكل كاشير في الفترة: الورديات المقفلة، النقد المتوقع والمعدود، والعجز والزيادة. الأكبر عجزاً أولاً.")}
+        message={L("custodyEmpty", "لا ورديات مقفلة في هذه الفترة.")}
+        columns={["cashier", "shifts", "countedShifts", "expectedCash", "countedCash", "netVariance", "shortage", "overage", "varianceShifts", "approvedVariances"].map((key) => ({ key, header: L(`col.${key}`, key) }))}
+      />
     );
   }
 

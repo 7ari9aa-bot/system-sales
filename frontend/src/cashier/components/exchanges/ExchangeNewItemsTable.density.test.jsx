@@ -37,11 +37,14 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     expect(html).not.toMatch(/height:\d+px/);
     expect(html).toContain("rounded-2xl");
     expect(html).toContain("shadow-card");
+    // Totals footer outside the scroll viewport: row 10 never clips under it.
+    expect(html.indexOf('data-testid="return-table-footer"')).toBeGreaterThan(html.indexOf("overflow-auto"));
+    expect(html).toContain("h-full");
   });
 
   it("fixed-pixel columns with a flexible name column, headers never clipped", () => {
     const html = render();
-    const cols = [...html.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+    const cols = [...html.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
     expect(cols).toHaveLength(9);
     expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
     // Each column carries a narrow container width + a wide @min-[860px] width; the

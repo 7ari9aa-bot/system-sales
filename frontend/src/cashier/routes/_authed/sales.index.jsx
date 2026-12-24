@@ -130,6 +130,39 @@ export default function SalesLogPage() {
   ).length;
   const bellCount = pendingRefunds.length + etaStuck;
 
+  // Band under the table: payment / status / ETA split of exactly the
+  // displayed rows, so a short day fills the screen with its own facts
+  // instead of a bordered void under the last invoice.
+  const band = useMemo(() => {
+    const pay = new Map();
+    const status = new Map();
+    let etaApproved = 0;
+    let etaPending = 0;
+    let etaStuckBand = 0;
+    for (const r of rows) {
+      status.set(r.status, (status.get(r.status) ?? 0) + 1);
+      if (r.status !== "cancelled") {
+        for (const payRow of r.payments ?? []) pay.set(payRow.label, (pay.get(payRow.label) ?? 0) + payRow.amount);
+        if (r.remaining > 0) pay.set("آجل على الحساب", (pay.get("آجل على الحساب") ?? 0) + r.remaining);
+      }
+      if (r.etaStatus === "rejected" || r.etaStatus === "failed" || (r.status === "cancelled" && !r.etaReturnStatus)) etaStuckBand += 1;
+      else if (r.etaStatus === "reported" || r.etaStatus === "cleared" || r.etaReturnStatus === "reported" || r.etaReturnStatus === "cleared") etaApproved += 1;
+      else if (r.etaStatus || r.etaReturnStatus) etaPending += 1;
+    }
+    return {
+      pay: [...pay.entries()].sort((a, b) => b[1] - a[1]),
+      status: ["paid", "partial", "partial_return", "returned", "cancelled"]
+        .filter((k) => status.get(k))
+        .map((k) => [STATUS_META[k]?.label ?? k, status.get(k)]),
+      eta: [
+        ["معتمد عند المصلحة", etaApproved],
+        ["قيد التحقق / الإرسال", etaPending],
+        ["متعثر — يحتاج متابعة", etaStuckBand],
+        ["بلا حالة مسجلة بعد", rows.length - etaApproved - etaPending - etaStuckBand],
+      ].filter(([, n]) => n > 0),
+    };
+  }, [rows]);
+
   const activeCount = ["term", "status", "payment", "sessionId"].filter((k) => filters[k]).length +
     (filters.period !== DEFAULT_FILTERS.period ? 1 : 0);
   const shiftById = useMemo(() => new Map(shifts.map((s) => [s.id, s])), [shifts]);
@@ -357,7 +390,7 @@ export default function SalesLogPage() {
   const columns = [
     {
       key: "number",
-      width: "14%",
+      width: "13%",
       header: "رقم الفاتورة",
       sortValue: (r) => r.date,
       render: (inv) => (
@@ -370,20 +403,26 @@ export default function SalesLogPage() {
               <LogBadge label="استبدال" tone="accent" />
             </span>
           ) : null}
+          {(inv.items ?? []).length ? (
+            <span className={`${SUB} max-w-full truncate`} title={inv.items.map((i) => i.name).filter(Boolean).join("، ")}>
+              {inv.items[0]?.name}
+              {inv.items.length > 1 ? ` +${fmtInt(inv.items.length - 1)} صنف` : ""}
+            </span>
+          ) : null}
           {etaLabel(inv) ? <span className={SUB}>{etaLabel(inv)}</span> : null}
         </span>
       ),
     },
     {
       key: "date",
-      width: "11%",
+      width: "10%",
       header: "الوقت",
       sortValue: (r) => r.date,
       render: (inv) => <span className="num text-[12px] leading-[18px] text-[var(--ds-ink-muted)]">{fmtDateTime(inv.date)}</span>,
     },
     {
       key: "customer",
-      width: "14%",
+      width: "12%",
       header: "العميل",
       sortValue: (r) => r.customerName,
       render: (inv) => (
@@ -399,22 +438,36 @@ export default function SalesLogPage() {
     },
     {
       key: "pieces",
-      width: "5%",
+      width: "6%",
       header: "القطع",
       align: "end",
       sortValue: (r) => r.pieces,
-      render: (inv) => <span className="num">{fmtInt(inv.pieces)}</span>,
+      render: (inv) => (
+        <span className="num">
+          {fmtInt(inv.pieces)}
+          {(inv.items ?? []).length ? <span className={SUB}>{fmtInt(inv.items.length)} صنف</span> : null}
+        </span>
+      ),
     },
     {
       key: "payment",
       width: "10%",
       header: "الدفع",
       sortable: false,
-      render: (inv) => inv.paymentLabel || "—",
+      render: (inv) => (
+        <span>
+          {inv.paymentLabel || "—"}
+          {(inv.payments ?? []).length > 1 ? (
+            <span className={`${SUB} num`}>
+              {inv.payments.map((pay) => `${pay.label} ${fmtMoney(pay.amount)}`).join(" · ")}
+            </span>
+          ) : null}
+        </span>
+      ),
     },
     {
       key: "cashier",
-      width: "12%",
+      width: "13%",
       header: "الكاشير · الوردية",
       sortable: false,
       render: (inv) => (
@@ -426,8 +479,8 @@ export default function SalesLogPage() {
     },
     {
       key: "total",
-      width: "11%",
-      header: "الإجمالي والصافي",
+      width: "12%",
+      header: "الإجمالي",
       align: "end",
       sortValue: (r) => r.total,
       render: (inv) => (
@@ -454,7 +507,7 @@ export default function SalesLogPage() {
     },
     {
       key: "actions",
-      width: "15%",
+      width: "16%",
       header: "الإجراءات",
       sortable: false,
       align: "end",
@@ -706,7 +759,36 @@ export default function SalesLogPage() {
           )
         }
         footer={
-          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--ds-line)] px-4 py-2 text-[12px] leading-[18px] text-[var(--ds-ink-muted)]">
+          <>
+          {!loading && !firstDay && rows.length > 0 ? (
+            <div
+              aria-label="ملخص الفواتير المعروضة"
+              className="grid shrink-0 gap-x-6 gap-y-3 border-t border-[var(--ds-line)] px-4 py-3 min-[560px]:grid-cols-3"
+            >
+              {[
+                ["الدفع في المعروض", band.pay.map(([label, amount]) => [label, fmtMoney(amount)]), "لا مدفوعات مسجلة في المعروض"],
+                ["حالة الفواتير", band.status.map(([label, n]) => [label, `${fmtInt(n)} فاتورة`]), "لا فواتير في المعروض"],
+                ["الإيصال الإلكتروني", band.eta.map(([label, n]) => [label, `${fmtInt(n)} فاتورة`]), "لا حالة إيصال إلكتروني مسجلة في المعروض"],
+              ].map(([title, entries, emptyText]) => (
+                <section key={title} aria-label={title}>
+                  <h2 className="mb-1.5 text-[12px] font-semibold leading-[18px] text-[var(--ds-ink-muted)]">{title}</h2>
+                  {entries.length ? (
+                    <ul className="flex flex-col gap-1">
+                      {entries.map(([label, value]) => (
+                        <li key={label} className="flex items-baseline justify-between gap-3 text-[13px] leading-[20px]">
+                          <span className="min-w-0 truncate">{label}</span>
+                          <b className="num shrink-0 font-semibold">{value}</b>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[13px] leading-[20px] text-[var(--ds-ink-muted)]">{emptyText}</p>
+                  )}
+                </section>
+              ))}
+            </div>
+          ) : null}
+          <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-[var(--ds-line)] px-4 py-2 text-[12px] leading-[18px] text-[var(--ds-ink-muted)]">
             {loading ? (
               <span>جارٍ تحميل الفواتير…</span>
             ) : firstDay ? (
@@ -726,6 +808,7 @@ export default function SalesLogPage() {
               </>
             )}
           </div>
+          </>
         }
       />
 

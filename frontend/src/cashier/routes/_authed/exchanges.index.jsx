@@ -315,7 +315,7 @@ function ExchangeScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3">
+    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3 bg-white">
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -343,7 +343,7 @@ function ExchangeScreen({ session }) {
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
       {/* HAMED: both tables side by side from 1024px, page fills the screen, no
           whole-page scroll; each table scrolls internally, bars stay visible. */}
-      <div className="grid min-h-0 flex-1 items-stretch gap-3 min-[1024px]:grid-cols-2">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-3 min-[1024px]:grid-cols-2 min-[1024px]:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <ReturnOriginalTable readOnly={!session} invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />

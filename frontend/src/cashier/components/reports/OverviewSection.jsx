@@ -154,7 +154,7 @@ export default function OverviewSection({
   const avg = sales.invoices ? sales.net / sales.invoices : 0;
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1.25fr_1fr_1fr_1fr]">
         <div className="rounded-xl border border-[#0d5c52] bg-[#0d5c52] p-4 text-white">
           <div className="text-sm font-semibold text-[#bfe0da]">{L("col.netSales", "صافي المبيعات")}</div>

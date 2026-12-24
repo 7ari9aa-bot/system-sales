@@ -50,15 +50,28 @@ describe("return tables share one 10-row layout", () => {
     }
   });
 
-  it("both tables pin their totals row to the bottom of the scroll area", () => {
+  it("both tables pin totals OUTSIDE the scroll area so row 10 never clips under it", () => {
     for (const h of [
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
-      const foot = section(h, "tfoot");
-      expect(foot).toContain("sticky");
-      expect(foot).toContain("bottom-0");
+      // Footer after the scroll viewport, never a sticky overlay inside it:
+      // a sticky footer clipped row 10 whenever the card height was not a
+      // whole number of rows, and left a void above it when taller.
+      expect(h.indexOf('data-testid="return-table-footer"')).toBeGreaterThan(h.indexOf("overflow-auto"));
+      expect(section(h, "tfoot")).not.toContain("sticky");
+      // <=10 rows: h-full table distributes card height across rows (no void).
+      expect(h).toContain("h-full");
+      expect(h).toContain("[scrollbar-gutter:stable]");
     }
+  });
+
+  it("rows beyond 10 scroll inside with bottom padding, not h-full", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...line, key: `v${i}` }));
+    const h = wrap(<ReturnItemsTable lines={many} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
+    expect(rowCount(h)).toBe(12);
+    expect(h).toContain("pb-2");
+    expect(h).toContain("[scroll-padding-bottom:0.5rem]");
   });
 
   it("the items totals row covers all 10 columns, value under الإجمالي", () => {
@@ -72,7 +85,7 @@ describe("return tables share one 10-row layout", () => {
   });
 
   it("both tables give their shared columns the same widths, so nothing is clipped differently", () => {
-    const cols = (h) => [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+    const cols = (h) => [...h.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
     const original = cols(wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />));
     const items = cols(wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />));
     expect(original.length).toBe(9);
@@ -94,7 +107,7 @@ describe("return tables share one 10-row layout", () => {
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
       expect(h).not.toMatch(/min-w-\[\d+px\]/);
-      const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      const cols = [...h.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const narrow = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
       // 646px is the table box on a 1024 till (sidebar + voice gutter + padding);
       // the narrow columns must leave the name column at least 72px there.
@@ -115,7 +128,7 @@ describe("return tables share one 10-row layout", () => {
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
-      const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      const cols = [...h.split('data-testid="return-table-footer"')[0].matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const widths = (c) => [...c.matchAll(/w-\[(\d+)px\]/g)].map((m) => Number(m[1]));
       expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
       // المقاس header fits at 11px in the wide set (live6-a screenshot), not «المقا…»;

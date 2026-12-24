@@ -14,6 +14,18 @@ describe("sales log theme", () => {
     expect(files[0]).toContain("bg-white");
     expect(files[0]).not.toContain("PageHero");
   });
+  it("sticky header lives on th cells with separate borders, so it never clips or overlaps rows", () => {
+    const table = files[3];
+    expect(table).toContain("sticky top-0 z-10");
+    expect(table).toContain("border-separate border-spacing-0");
+    expect(table).not.toContain('<thead className="sticky');
+    expect(table).not.toContain("table-fixed border-collapse");
+  });
+  it("a short day fills with real aggregates of the displayed rows, not a void", () => {
+    expect(files[0]).toContain("ملخص الفواتير المعروضة");
+    expect(files[0]).toContain("الدفع في المعروض");
+    expect(files[0]).toContain("الإيصال الإلكتروني");
+  });
   it("no warm beige hex palette remains", () => {
     for (const src of files) {
       expect(src).not.toMatch(/FAF7F2|F6F0E6|efe6d8|efe7da|e3d6c2|FFFDFA|FFF7EE|FFF4E8/i);

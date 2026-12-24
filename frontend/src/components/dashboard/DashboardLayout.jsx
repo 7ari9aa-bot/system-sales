@@ -38,11 +38,15 @@ export default function DashboardLayout() {
   const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
   // HAMED rule (2026-12-24): every dashboard page except the inbox and
   // its channels is white and fills the screen. Applied at the shell
-  // so new pages inherit it automatically. Cashier keeps its own
-  // work-surface shell; assistant/brand-marketing are already
-  // full-height workspaces.
-  const isFillPage = !isFullHeight && !pathname.startsWith("/cashier");
-  const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders";
+  // so new pages inherit it automatically. Cashier work surfaces
+  // (pos/purchases/returns/exchanges) are already full-height; the
+  // other cashier pages fill too — excluding them left a beige void
+  // under every one (live 2026-12-24, 7 pages).
+  const isFillPage = !isFullHeight;
+  // Cashier pages distribute inside the viewport too (their tables
+  // scroll internally); a scrolling wrapper broke the height chain
+  // and left a void under every cashier page (live 2026-12-24).
+  const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders" || pathname.startsWith("/cashier");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
   useEffect(() => {

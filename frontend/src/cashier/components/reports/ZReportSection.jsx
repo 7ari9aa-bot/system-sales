@@ -64,8 +64,8 @@ export default function ZReportSection({ rows }) {
   };
 
   return (
-    <div className="space-y-0">
-      <div className="flex items-center justify-between border border-b-0 border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2 print:hidden">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center justify-between border border-b-0 border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2 print:hidden">
         <p className="text-[11px] text-muted-foreground">
           {open.length > 0 ? localize(t, "cashier.reports.zOpenDays", "ورديات مفتوحة: {n} — أرقامها مبدئية حتى تُغلق.", { n: fmtInt(open.length) }) : localize(t, "cashier.reports.zAllClosed", "كل الورديات في الفترة مغلقة.")}
         </p>

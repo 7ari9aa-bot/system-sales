@@ -50,8 +50,8 @@ const GHOST =
 const FIELD =
   "h-9 min-w-0 rounded-lg border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(13,92,82,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
 const SELECT = `${FIELD} text-start [text-align:start] min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
-const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
-const TD = "h-[44px] px-3 py-1 text-[13px] align-middle text-start text-foreground";
+const TH = "sticky top-0 z-10 h-8 border-b border-border bg-card px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground shadow-[0_1px_0_hsl(var(--border))]";
+const TD = "h-[44px] border-b border-border px-3 py-1.5 text-[13px] align-middle text-start text-foreground";
 
 const STATUS_ORDER = ["", "active", "draft", "archived"];
 // The one default view. Clearing filters returns HERE — it used to jump to
@@ -295,7 +295,7 @@ export default function ProductsCatalogPage() {
       // catalog scrolls. If the shell padding for /cashier changes,
       // these offsets must change with it.
       style={{ height: "calc(100dvh - var(--products-shell-offset))" }}
-      className="-m-4 flex min-h-0 flex-col bg-white text-foreground [--products-shell-offset:48px] [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 lg:-m-8 lg:[--products-shell-offset:0px]"
+      className="-m-4 flex min-h-0 flex-col bg-white text-foreground [--products-shell-offset:48px] [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 lg:-m-7 lg:[--products-shell-offset:0px]"
     >
       <div className="flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-4 sm:px-6 lg:p-7">
         <header className="flex shrink-0 flex-wrap items-center gap-4">
@@ -502,10 +502,10 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <div className="scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-[repeat(auto-fill,minmax(218px,1fr))] gap-3 overflow-y-auto p-4" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
+            <div className="scrollbar-thin grid min-h-0 flex-1 auto-rows-[minmax(min-content,1fr)] grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-3 overflow-y-auto p-4" role="status" aria-label={t("catalog.loading", "جارٍ تحميل المنتجات…")}>
               {Array.from({ length: 10 }).map((_, i) => (
-                <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-border">
-                  <div className="h-[104px] animate-pulse bg-muted" />
+                <div key={i} aria-hidden="true" className="flex flex-col overflow-hidden rounded-2xl border border-border">
+                  <div className="min-h-[132px] flex-1 animate-pulse bg-muted" />
                   <div className="space-y-2 p-4"><div className="h-4 w-3/4 animate-pulse rounded bg-muted" /><div className="h-3 w-1/2 animate-pulse rounded bg-muted" /></div>
                 </div>
               ))}
@@ -566,11 +566,11 @@ export default function ProductsCatalogPage() {
             </div>
           ) : viewMode === "cards" ? (
             /* عرض البطاقات مع مساحة بارزة للصورة */
-            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-[repeat(auto-fill,minmax(218px,1fr))] gap-3 overflow-y-auto p-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-[minmax(min-content,1fr)] grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-3 overflow-y-auto p-4 transition-opacity ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
                   key={row.id}
-                  className={`group relative flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:bg-[#f7fafa] ${selected.has(row.id) ? "border-[#0d5c52] shadow-[inset_0_0_0_1px_#0d5c52]" : "border-border hover:border-[#cfdadd]"}`}> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block h-[104px] w-full shrink-0 overflow-hidden border-b border-border bg-[#f1f4f5]"
+                  className={`group relative flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:bg-[#f7fafa] ${selected.has(row.id) ? "border-[#0d5c52] shadow-[inset_0_0_0_1px_#0d5c52]" : "border-border hover:border-[#cfdadd]"}`}> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block min-h-[132px] w-full flex-1 overflow-hidden border-b border-border bg-[#f1f4f5]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />
@@ -594,7 +594,7 @@ export default function ProductsCatalogPage() {
                   />
 
                   {/* تفاصيل الموديل الأساسية */}
-                  <div className="flex flex-1 flex-col p-3">
+                  <div className="flex shrink-0 flex-col p-3">
                     <div>
                       <Link
                         to={`/cashier/products/${row.id}/edit`}
@@ -618,6 +618,7 @@ export default function ProductsCatalogPage() {
                             (categoryName.get(row.categoryId) ?? "").replace(/^ملابس /, ""),
                             brandName.get(row.brandId),
                             row.season,
+                            row.material,
                           ].filter(Boolean);
                           return parts.length ? (
                             <span className="truncate" title={parts.join(" · ")}>{parts.join(" · ")}</span>
@@ -695,10 +696,10 @@ export default function ProductsCatalogPage() {
           ) : (
             <>
             <div className={`min-h-0 flex-1 overflow-auto scroll-slim transition-opacity ${refreshing ? "opacity-60" : ""}`}>
-              <table className="w-full min-w-[900px] border-collapse">
-                <thead className="sticky top-0 z-10 border-b border-border bg-card">
+              <table className="w-full min-w-[900px] border-separate border-spacing-0">
+                <thead>
                   <tr>
-                    <th scope="col" className="h-8 w-10 px-3 py-0 text-start">
+                    <th scope="col" className="sticky top-0 z-10 h-8 w-10 border-b border-border bg-card px-3 py-0 text-start shadow-[0_1px_0_hsl(var(--border))]">
                       <input
                         type="checkbox"
                         checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
@@ -719,8 +720,8 @@ export default function ProductsCatalogPage() {
                 </thead>
                 <tbody>
                   {rows.map((row) => (
-                    <tr key={row.id} className="border-b border-border hover:bg-[#f7fafa]">
-                      <td className="h-[44px] px-3 py-1">
+                    <tr key={row.id} className="hover:bg-[#f7fafa]">
+                      <td className="h-[44px] border-b border-border px-3 py-1.5">
                         <input
                           type="checkbox"
                           checked={selected.has(row.id)}
