@@ -129,12 +129,13 @@ export default function DashboardLayout() {
           // Bottom padding alone only cleared the end of a page; at every
           // other scroll position the circle sat over cards/tables (and
           // over the assistant/inbox side columns on full-height pages).
-          (isInbox || isAssistant || isBrandMarketing) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh lg:pr-24",
-          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5 lg:pr-24",
+          isInbox && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh lg:pr-24",
+          (isAssistant || isBrandMarketing) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
+          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; below lg the circle is a
           // dismissible FAB and the bottom padding clears the page end.
-          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28",
+          !isFullHeight && "flex flex-1 flex-col p-4 pb-8 sm:p-6 sm:pb-8 lg:py-8 lg:pl-8 lg:pr-8 lg:pb-8",
           // Homepage fills the viewport: the voice circle already has
           // its right gutter, so the 112px bottom reserve would only
           // leave a dead band under the command centre.

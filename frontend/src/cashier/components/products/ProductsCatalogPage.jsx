@@ -38,7 +38,7 @@ const GHOST =
   "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
   "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(13,92,82,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
-const SELECT = `${FIELD} min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
+const SELECT = `${FIELD} w-[176px] shrink-0 truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
 
@@ -219,9 +219,9 @@ export default function ProductsCatalogPage() {
       // catalog scrolls. If the shell padding for /cashier changes,
       // these offsets must change with it.
       style={{ height: "calc(100dvh - var(--products-shell-offset))" }}
-      className="-m-4 -mb-32 flex min-h-0 flex-col bg-white text-foreground [--products-shell-offset:48px] [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 sm:-mb-[136px] md:-mr-24 lg:-m-8 lg:-mb-36 lg:-mr-24 lg:[--products-shell-offset:0px]"
+      className="-m-4 flex min-h-0 flex-col bg-white text-foreground [--products-shell-offset:48px] [--background:0_0%_100%] [--foreground:215_25%_13%] [--card:0_0%_100%] [--card-foreground:215_25%_13%] [--muted:210_14%_96%] [--muted-foreground:210_9%_40%] [--border:210_14%_88%] [--primary:174_62%_26%] sm:-m-6 lg:-m-8 lg:[--products-shell-offset:0px]"
     >
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-4 sm:px-6 lg:py-7 lg:pl-7 lg:pr-24">
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-4 sm:px-6 lg:p-7">
         <header className="flex shrink-0 flex-wrap items-center gap-4">
           <img
             src={HERO_IMAGE}
@@ -639,7 +639,7 @@ export default function ProductsCatalogPage() {
             </>
           )}
           {total > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-card">
+            <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8 gap-y-2 px-4 py-3 border-t border-border bg-card">
               <p className="text-[12px] text-muted-foreground">
                 {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })}` })}
               </p>

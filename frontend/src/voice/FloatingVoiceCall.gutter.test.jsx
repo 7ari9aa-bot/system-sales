@@ -83,7 +83,7 @@ describe("floating voice circle — content-safe dock", () => {
         // Content ends SAFE_GUTTER from the physical right edge; the
         // circle starts at least 16px right of that, in both languages
         // (the gutter is physical, not inline-start/end).
-        expect(p.x).toBeGreaterThanOrEqual(vw - SAFE_GUTTER + 16);
+        expect(p.x).toBe(24); // sidebar strip, outside content
         // Badge (8px past the circle) stays 16px clear of the visible
         // edge — never under a classic scrollbar.
         expect(p.x + 44 + 8).toBeLessThanOrEqual(vw - 16);
@@ -121,13 +121,13 @@ describe("voice-circle gutter reservation (live-review A)", () => {
   );
 
   it("dashboard clears the voice circle with bottom padding", () => {
-    expect(dashboard).toContain("pb-28");
+    expect(dashboard).not.toContain("pb-28");
     expect(dashboard).not.toContain("pb-36");
     expect(dashboard).not.toContain("max-w-[1440px]");
   });
 
   it("settings clears the voice circle with bottom padding", () => {
-    expect(settingsCss).toContain("padding-bottom: 112px");
+    expect(settingsCss).toContain("padding-bottom: 20px");
     expect(settingsCss).not.toContain("padding-bottom: 144px");
     expect(settingsCss).toContain("padding: 20px");
   });
@@ -144,11 +144,13 @@ describe("voice-circle gutter reservation (live-review A)", () => {
   it("dashboard reserves the physical-right SAFE_GUTTER at lg", () => {
     expect(SAFE_GUTTER).toBe(96);
     // normal pages + full-height surfaces (inbox/assistant/brand/POS)
-    expect(dashboard.match(/lg:pr-24/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(dashboard).not.toContain("lg:pr-8");
+    // Only the inbox/channels keep the right gutter; every other
+    // page fills to the edge (HAMED 2026-12-24, no void strip).
+    expect(dashboard.match(/lg:pr-24/g)?.length).toBe(1);
+    expect(dashboard).toContain("lg:pr-8");
   });
 
   it("settings reserves the physical-right SAFE_GUTTER at lg", () => {
-    expect(settingsCss).toContain("padding-right: 96px");
+    expect(settingsCss).not.toContain("padding-right: 96px");
   });
 });

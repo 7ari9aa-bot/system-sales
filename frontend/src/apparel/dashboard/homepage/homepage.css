@@ -78,15 +78,16 @@
 .hp-grid { display: grid; gap: 8px; min-height: 0; }
 /* Rows share only the height that exists: every row stays fully
    visible inside the viewport, none is pushed below the fold. */
-.hp > .hp-grid { flex: 1.15 1 0; min-height: 0; }
-.hp > .hp-row-hero { flex: 1 1 0; }
-.hp > .hp-chart-card { flex: 0.85 1 0; min-height: 0; }
+.hp > .hp-grid { flex: 1 1 0; min-height: 0; }
+.hp > .hp-row-hero { flex: 1.35 1 0; min-height: 176px; }
+.hp > .hp-chart-card { flex: 0.75 1 0; min-height: 0; }
 .hp-grid > .hp-card { height: 100%; min-height: 0; overflow: hidden; }
 /* Content distributes through the card instead of huddling at the
    top with a void under it: rows stretch, equation cells stretch,
    the chart plot stretches. */
-.hp-card .hp-rows { margin-top: auto; }
-.hp-hero .hp-equation { margin-top: auto; }
+.hp-card .hp-rows { margin-top: auto; flex: 1 1 0; min-height: 0; }
+.hp-card .hp-row { flex: 1 1 0; min-height: 0; }
+.hp-hero .hp-equation { margin-top: auto; flex: 1 1 0; min-height: 0; align-items: stretch; }
 .hp-chart-card .hp-basis { margin-top: auto; }
 .hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
 .hp-chart-card .hp-chart-wrap svg { height: 100px; }
@@ -243,6 +244,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-shift-card .hp-value { flex-wrap: nowrap; min-width: 0; }
 .hp-shift-card .hp-value .hp-unit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-shift-card .hp-basis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-shift-card .hp-row { min-height: 24px; padding-block: 2px; }
 .hp-hero .hp-row { border-top-color: var(--hp-on-accent); }
 .hp-hero .hp-row-sub { color: var(--hp-on-accent); opacity: 0.85; }
 

@@ -534,8 +534,8 @@ export default function Orders() {
   // White page surface, full-bleed over the shell's grey canvas and
   // padding; the inner column re-adds the voice-circle gutter.
   const pageShell =
-    "relative -m-4 -mb-28 flex min-h-0 flex-1 flex-col bg-card text-foreground sm:-m-6 sm:-mb-28 md:-mr-24 lg:-ml-8 lg:-mr-24 lg:-mt-8 lg:-mb-8 print:m-0";
-  const pageInner = "flex min-h-0 w-full flex-1 flex-col px-4 py-5 sm:px-6 lg:pl-8 lg:pr-24 print:p-0";
+    "relative flex min-h-0 flex-1 flex-col bg-white text-foreground print:m-0";
+  const pageInner = "flex min-h-0 w-full flex-1 flex-col print:p-0";
 
   if (knownNonApparel) {
     return (
@@ -813,6 +813,7 @@ export default function Orders() {
                     Number(counts.all || 0) === 0
                   }
                   onClearSearch={() => setQuery("")}
+                  counts={counts}
                 />
                 </div>
               ) : (
@@ -865,7 +866,7 @@ export default function Orders() {
   );
 }
 
-function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch }) {
+function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts }) {
   if (query) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
@@ -901,15 +902,55 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch }) {
     );
   }
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
-      <p className="text-[16px] font-semibold leading-6">
-        {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
-      </p>
-      <p className={cn(secondary, "mx-auto mt-1 max-w-md")}>
-        {isAr
-          ? "المرحلة دي فاضية. لما طلب يوصلها هيظهر هنا، الأقدم أولًا."
-          : "This stage is empty. When an order reaches it, it will appear here, oldest first."}
-      </p>
+    <div className="flex h-full w-full flex-col px-6 py-6">
+      <div className="text-center">
+        <p className="text-[16px] font-semibold leading-6">
+          {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
+        </p>
+        <p className={cn(secondary, "mx-auto mt-1 max-w-md")}>
+          {isAr
+            ? "المرحلة دي فاضية. لما طلب يوصلها هيظهر هنا، الأقدم أولًا."
+            : "This stage is empty. When an order reaches it, it will appear here, oldest first."}
+        </p>
+      </div>
+      {/* The rest of the queue at a glance fills the stage area with
+          real counts instead of a void under the empty message. */}
+      <div className="mt-6 grid min-h-0 flex-1 grid-cols-2 gap-3 lg:grid-cols-3">
+        {ORDER_STAGES.filter((entry) => entry.id !== "all").map((entry) => (
+          <div
+            key={entry.id}
+            className={cn(
+              "flex flex-col justify-center rounded-[12px] border border-border px-5 py-4",
+              entry.id === stage.id && "bg-accent-soft/60",
+            )}
+          >
+            <p className="text-[14px] font-semibold leading-[22px]">
+              {isAr ? entry.labelAr : entry.labelEn}
+            </p>
+            <p className="mt-1 text-[24px] font-bold leading-8 tabular-nums">
+              {counts?.[entry.id] ?? "—"}
+              <span className="ms-1 text-[12px] font-normal text-muted-foreground">
+                {isAr ? "طلب" : "orders"}
+              </span>
+            </p>
+            <p className={secondary}>{isAr ? entry.hintAr : entry.hintEn}</p>
+          </div>
+        ))}
+        <div className="flex flex-col justify-center rounded-[12px] border border-border px-5 py-4">
+          <p className="text-[14px] font-semibold leading-[22px]">
+            {isAr ? "الكل" : "All"}
+          </p>
+          <p className="mt-1 text-[24px] font-bold leading-8 tabular-nums">
+            {counts?.all ?? "—"}
+            <span className="ms-1 text-[12px] font-normal text-muted-foreground">
+              {isAr ? "طلب" : "orders"}
+            </span>
+          </p>
+          <p className={secondary}>
+            {isAr ? "كل الطلبات، الأحدث أولًا" : "Every order, newest first"}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
