@@ -425,7 +425,8 @@ async def _customer_dues(
                      FROM customer_installments
                     WHERE tenant_id = :tenant_id AND NOT cancelled
                       AND paid_amount < amount
-                      AND due_date BETWEEN CAST(:today AS date) AND CAST(:today AS date) + 7) AS due_next_7_days
+                      AND due_date BETWEEN CAST(:today AS date)
+                           AND CAST(:today AS date) + 7) AS due_next_7_days
                 """
             ),
             params,
