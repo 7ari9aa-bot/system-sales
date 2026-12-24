@@ -407,11 +407,11 @@ export default function ProductsCatalogPage() {
             </div>
           ) : viewMode === "cards" ? (
             /* عرض البطاقات مع مساحة بارزة للصورة */
-            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-3 overflow-y-auto p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
+            <div className={`scrollbar-thin grid min-h-0 flex-1 auto-rows-[minmax(280px,1fr)] content-stretch grid-cols-2 gap-3 overflow-y-auto p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
                   key={row.id}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,36,43,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(23,36,43,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f1f4f5]"
+                  className="group relative flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,36,43,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(23,36,43,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block min-h-[104px] w-full flex-1 overflow-hidden border-b border-border bg-[#f1f4f5]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />

@@ -569,8 +569,8 @@ export default function Customers() {
       <div className={cn("flex min-h-0 flex-1 flex-col gap-3", selected && "hidden")}>
         {/* Clean work header — no hero image on a list work page (spec
             proposal; flagged in the handoff for HAMED's word). */}
-        <div className="flex flex-wrap items-start gap-3">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+          <div className="min-w-[260px] flex-1">
             <h1 className="text-[20px] font-bold leading-7">{isAr ? "العملاء" : t("customers.title")}</h1>
             <p className="text-[12px] leading-[18px] text-muted-foreground">
               {isFirstDay
@@ -586,7 +586,7 @@ export default function Customers() {
                     : "Loading customers…"}
             </p>
           </div>
-          <div className="ms-auto flex flex-wrap items-center gap-2">
+          <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
             {canWrite && (
               <button
                 type="button"
@@ -672,7 +672,7 @@ export default function Customers() {
         {!isFirstDay && (
         <div className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-hidden">
           <div
-            className="scrollbar-thin -my-1.5 flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-0.5 py-1.5"
+            className="scrollbar-thin -my-1.5 flex min-w-0 flex-1 flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-1 py-1.5 [scroll-padding-inline:4px]"
             role="group"
             aria-label={isAr ? "تصفية العملاء" : "Filter customers"}
           >
@@ -705,7 +705,7 @@ export default function Customers() {
               </button>
             ))}
           </div>
-          <div className="relative min-w-[180px] flex-1">
+          <div className="relative w-[260px] shrink-0 max-sm:min-w-[160px] max-sm:flex-1">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={query}
@@ -948,7 +948,7 @@ export default function Customers() {
                     {filtered.map((customer) => (
                       <tr
                         key={customer.id}
-                        style={filtered.length <= 8 ? { height: "104px" } : undefined}
+                        style={filtered.length <= 5 ? { height: "120px" } : filtered.length <= 8 ? { height: "104px" } : undefined}
                         onClick={(e) => {
                           if (e.target.closest("a,button")) return;
                           openProfile(customer, e);

@@ -83,7 +83,7 @@ describe("floating voice circle — content-safe dock", () => {
         // Content ends SAFE_GUTTER from the physical right edge; the
         // circle starts at least 16px right of that, in both languages
         // (the gutter is physical, not inline-start/end).
-        expect(p.x).toBe(264); // immediately right of the 248px sidebar
+        expect(p.x).toBe(284); // 36px clear of the 248px sidebar, inside content edge
         // Badge (8px past the circle) stays 16px clear of the visible
         // edge — never under a classic scrollbar.
         expect(p.x + 44 + 8).toBeLessThanOrEqual(vw - 16);

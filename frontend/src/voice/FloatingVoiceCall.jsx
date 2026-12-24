@@ -253,7 +253,7 @@ export function snapCircleToSafeZone(pos, viewportWidth, viewportHeight) {
   // overlap with the 248px sidebar. On desktop the idle circle docks
   // immediately right of the sidebar, over the page padding only.
   const clamped = clampCirclePosition(pos, viewportWidth, viewportHeight);
-  return { x: (viewportWidth ?? 0) >= 1024 ? 264 : MARGIN, y: clamped.y };
+  return { x: (viewportWidth ?? 0) >= 1024 ? 284 : MARGIN, y: clamped.y };
 }
 
 /** Keep a dragged circle inside the viewport, so it can never hide off-screen.
@@ -572,7 +572,7 @@ export default function FloatingVoiceCall() {
         // column runs in reverse — the circle renders on top, the panel
         // below it. Upward keeps the normal order (panel above the circle).
         placement?.opensDown ? "flex-col-reverse " : ""
-      }${pos ? "" : "bottom-6 left-4 lg:left-[264px]"}`}
+      }${pos ? "" : "bottom-5 left-4 lg:left-[284px]"}`}
     >
       {voice.inactivePrompt && voice.calling ? (
         <div

@@ -902,44 +902,34 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSel
       </div>
     );
   }
+  const allCount = Number(counts?.all || 0);
   return (
-    <div className="flex h-full w-full flex-col px-6 py-5">
-      <div className="text-center">
-        <p className="text-[16px] font-semibold leading-6">
-          {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
-        </p>
-        <p className={cn(secondary, "mx-auto mt-1 max-w-md")}>
-          {isAr
-            ? "المرحلة دي فاضية. لما طلب يوصلها هيظهر هنا، الأقدم أولًا."
-            : "This stage is empty. When an order reaches it, it will appear here, oldest first."}
-        </p>
-      </div>
-      {/* Connected stage rows, like the approved queue model: real
-          counts and hints at row height, never stretched KPI cards. */}
-      <div className="mx-auto mt-4 flex min-h-0 w-full max-w-[980px] flex-1 flex-col overflow-hidden rounded-[12px] border border-border">
-        {ORDER_STAGES.map((entry, index) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => onSelectStage?.(entry.id)}
-            className={cn(
-              "flex min-h-[64px] w-full flex-1 items-center gap-4 px-5 py-3 text-start transition-colors hover:bg-muted/60",
-              index > 0 && "border-t border-border",
-              entry.id === stage.id && "bg-accent-soft/60 shadow-[inset_-3px_0_0_hsl(var(--primary))]",
-              focusRing,
-            )}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-semibold leading-[22px]">{isAr ? entry.labelAr : entry.labelEn}</span>
-              <span className={cn(secondary, "block truncate")}>{isAr ? entry.hintAr : entry.hintEn}</span>
-            </span>
-            <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
-              <span className="text-[24px] font-bold leading-8">{counts?.[entry.id] ?? "—"}</span>
-              <span className="text-[12px] font-normal text-muted-foreground">{isAr ? "طلب" : "orders"}</span>
-            </span>
-          </button>
+    <div className="flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
+      <p className="text-[16px] font-semibold leading-6">
+        {isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`}
+      </p>
+      <p className={cn(secondary, "mx-auto mt-2 max-w-md")}>
+        {isAr
+          ? `${stage.hintAr}. لما طلب يوصل المرحلة دي هيظهر هنا، الأقدم أولًا.`
+          : `${stage.hintEn}. When an order reaches this stage it will appear here, oldest first.`}
+      </p>
+      <ol className="mt-10 grid w-full max-w-[980px] gap-3 text-start sm:grid-cols-3">
+        {(isAr
+          ? [["اتصل أو ابعت واتساب", "أكّد المقاس واللون والعنوان مع العميل قبل أي تجهيز."], ["جهّز وغلّف", "اجمع القطع من الرف بالمقاس واللون، وراجعها قبل القفل."], ["سلّم أو اشحن", "استلام من الفرع أو تسليم لشركة الشحن، وتحصيل COD عند الاستلام."]]
+          : [["Call or WhatsApp", "Confirm size, colour and address before preparing anything."], ["Pick and pack", "Collect the pieces by size and colour and check them before sealing."], ["Hand over or ship", "Branch pickup or courier handover, COD collected on delivery."]]
+        ).map(([title, body], i) => (
+          <li key={title} className="rounded-[12px] border border-border px-4 py-3">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-[12px] font-bold text-primary tabular-nums">{i + 1}</span>
+            <p className="mt-2 text-[14px] font-semibold leading-[22px]">{title}</p>
+            <p className={secondary}>{body}</p>
+          </li>
         ))}
-      </div>
+      </ol>
+      {allCount > 0 && stage.id !== "all" && (
+        <button type="button" onClick={() => onSelectStage?.("all")} className={cn(btnGhost, "mt-5")}>
+          {isAr ? `عرض كل الطلبات (${allCount})` : `View all orders (${allCount})`}
+        </button>
+      )}
     </div>
   );
 }

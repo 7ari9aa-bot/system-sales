@@ -78,9 +78,9 @@
 .hp-grid { display: grid; gap: 8px; min-height: 0; }
 /* Rows share only the height that exists: every row stays fully
    visible inside the viewport, none is pushed below the fold. */
-.hp > .hp-grid { flex: 1.08 1 0; min-height: 0; }
+.hp > .hp-grid { flex: 1.15 1 0; min-height: 0; }
 .hp > .hp-row-hero { flex: 0.92 1 0; min-height: 168px; }
-.hp > .hp-chart-card { flex: 0.82 1 0; min-height: 148px; }
+.hp > .hp-chart-card { flex: 0.72 1 0; min-height: 140px; }
 .hp-grid > .hp-card { height: 100%; min-height: 0; overflow: hidden; }
 /* Content distributes through the card instead of huddling at the
    top with a void under it: rows stretch, equation cells stretch,
@@ -89,8 +89,8 @@
 .hp-card .hp-row { flex: 1 1 0; min-height: 0; }
 .hp-hero .hp-equation { margin-top: auto; align-items: start; }
 .hp-chart-card .hp-basis { margin-top: auto; }
-.hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; align-items: center; }
-.hp-chart-card .hp-chart-wrap svg { width: 100%; height: auto; max-height: 132px; }
+.hp-chart-card .hp-chart-wrap { flex: 1 1 0; min-height: 0; display: flex; align-items: stretch; }
+.hp-chart-card .hp-chart-wrap svg { width: 100%; height: 100%; min-height: 88px; }
 .hp-chart-card .hp-empty { margin: auto; text-align: center; }
 .hp-row-hero { grid-template-columns: 7fr 5fr; }
 .hp-row-hero.is-single { grid-template-columns: 1fr; }
@@ -100,13 +100,13 @@
 
 .hp-card {
   border: 1px solid var(--hp-line); border-radius: 12px; background: var(--hp-surface);
-  color: var(--hp-ink); padding: 8px 16px; text-align: start; width: 100%;
-  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  color: var(--hp-ink); padding: 12px 16px; text-align: start; width: 100%;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
   font: inherit; cursor: pointer; transition: border-color 160ms ease;
 }
 button.hp-card:hover { border-color: var(--hp-line-strong); }
 /* Problems speak through badges/status text, not a red frame (model). */
-.hp-card-head { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.hp-card-head { display: flex; align-items: center; gap: 10px; min-height: 22px; width: 100%; }
 .hp-card-title { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
 .hp-detail { margin-inline-start: auto; font-size: 12px; line-height: 18px; color: var(--hp-ink-2); display: flex; align-items: center; gap: 4px; flex: none; }
 .hp-detail svg { width: 16px; height: 16px; }
@@ -120,7 +120,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 /* gap = one space at the value size: same number-currency spacing as customers/orders NBSP */
 .hp-value { font-size: 24px; line-height: 32px; font-weight: 700; display: flex; align-items: baseline; gap: 0.25em; flex-wrap: wrap; }
 .hp-value .hp-unit { font-size: 12px; line-height: 18px; font-weight: 400; color: var(--hp-ink-2); }
-.hp-basis { font-size: 12px; line-height: 18px; color: var(--hp-ink-2); margin: 0; }
+.hp-basis { font-size: 12px; line-height: 19px; color: var(--hp-ink-2); margin: 2px 0 0; }
 .hp-empty { font-size: 14px; line-height: 22px; color: var(--hp-ink-2); padding-block: 6px; margin: 0; }
 
 .hp-hero { background: var(--hp-accent); border-color: var(--hp-accent); color: var(--hp-on-accent); }
@@ -141,11 +141,11 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 @media (max-width: 640px) { .hp-equation { grid-template-columns: repeat(2, 1fr); } }
 .hp-equation > span { border: 1px solid color-mix(in srgb, var(--hp-on-accent) 28%, transparent); border-radius: 8px; padding: 6px 12px; min-width: 0; }
 .hp-equation > span > span { display: block; font-size: 12px; line-height: 18px; opacity: 0.85; }
-.hp-equation b { display: block; font-size: 14px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.hp-equation b { display: block; margin-top: 2px; font-size: 14px; line-height: 22px; font-weight: 600; white-space: nowrap; }
 
 .hp-rows { display: flex; flex-direction: column; margin-top: auto; }
 .hp-row-3 .hp-rows { margin-top: 0; }
-.hp-row { display: flex; align-items: center; gap: 12px; min-height: 28px; border-top: 1px solid var(--hp-line); padding-block: 4px; min-width: 0; }
+.hp-row { display: flex; align-items: center; gap: 14px; min-height: 32px; border-top: 1px solid var(--hp-line); padding-block: 4px; min-width: 0; }
 .hp-row-label { font-size: 14px; line-height: 22px; font-weight: 500; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 .hp-row-sub { display: block; font-size: 12px; line-height: 18px; color: var(--hp-ink-2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-row-val { margin-inline-start: auto; flex: none; font-size: 14px; line-height: 22px; font-weight: 600; text-align: end; white-space: nowrap; }
@@ -251,7 +251,6 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 @media (max-height: 960px) {
   .hp { padding: 6px 12px; gap: 6px; }
   .hp-card { padding: 6px 12px; gap: 2px; }
-  .hp-chart-card .hp-chart-wrap svg { max-height: 104px; }
   .hp-row { min-height: 26px; padding-block: 2px; gap: 8px; }
   .hp-equation { padding-top: 6px; }
   .hp-equation > span { padding: 2px 10px; }
@@ -265,5 +264,4 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
   .hp-value { font-size: 20px; line-height: 28px; }
   .hp-hero .hp-value { font-size: 24px; line-height: 32px; }
   .hp-card { padding: 12px; }
-  .hp-chart-card .hp-chart-wrap svg { max-height: 92px; }
 }
