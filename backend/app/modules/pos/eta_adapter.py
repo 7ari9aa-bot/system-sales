@@ -39,6 +39,12 @@ _VAT_SUBTYPE = {"taxable": "V009", "exempt": "V003", "non_taxable": "V004"}
 _HUNDRED = Decimal(100)
 
 
+def _settings_service(session: AsyncSession, tenant_id: uuid.UUID):
+    from app.modules.settings.service import SettingsService
+
+    return SettingsService(session, tenant_id)
+
+
 class NotReady(ValueError):
     """The till document cannot become an ETA receipt yet; the message says exactly why."""
 
@@ -59,9 +65,7 @@ class EtaSettings:
 
 
 async def eta_settings(session: AsyncSession, tenant_id: uuid.UUID) -> EtaSettings:
-    from app.modules.settings.service import SettingsService
-
-    svc = SettingsService(session, tenant_id)
+    svc = _settings_service(session, tenant_id)
     return EtaSettings(
         enabled=bool(await svc.value("einvoice.eta_enabled")),
         prices_include_vat=bool(await svc.value("einvoice.prices_include_vat")),
@@ -77,9 +81,7 @@ async def eta_settings(session: AsyncSession, tenant_id: uuid.UUID) -> EtaSettin
 
 async def eta_branch(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     """The store's registered branch, exactly as the merchant typed it (never defaulted)."""
-    from app.modules.settings.service import SettingsService
-
-    svc = SettingsService(session, tenant_id)
+    svc = _settings_service(session, tenant_id)
     return {
         "branch_code": str(await svc.value("einvoice.branch_code") or ""),
         "activity_code": str(await svc.value("einvoice.activity_code") or ""),
@@ -93,9 +95,7 @@ async def eta_branch(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
 
 
 async def _seller(session: AsyncSession, tenant_id: uuid.UUID) -> PartyInfo:
-    from app.modules.settings.service import SettingsService
-
-    svc = SettingsService(session, tenant_id)
+    svc = _settings_service(session, tenant_id)
     name = (await svc.value("business.legal_name")) or (await svc.value("business.trade_name"))
     tax_id = await svc.value("business.tax_id")
     if not tax_id:

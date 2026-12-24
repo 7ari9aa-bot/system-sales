@@ -6211,8 +6211,10 @@ class PosService(PosReceiptReads):
             sold_by_user_id=actor_user_id,
         )
         await session.flush()
-        # A voided sale that was sent to ETA stays live at the Tax Authority unless a
-        # return e-receipt reverses it: a sent receipt cannot be deleted, only returned.
+        # The sale may already live at the tax authority: cancelling it here
+        # alone left it alive there. Issue the linked ETA return receipt for
+        # the void document (never raises into the void; a missing original
+        # e-receipt stays a visible not-ready reason, not an invented ref).
         await PosService._issue_eta_receipt(session, tenant_id, pos_session, void_receipt)
         await add_outbox_event(
             session,
@@ -6251,6 +6253,258 @@ class PosService(PosReceiptReads):
             "awaiting_confirmation": settlement.get("awaiting_confirmation", []),
             "terminal_only": settlement.get("terminal_only", []),
             "restocked": True,
+        }
+
+    @staticmethod
+    async def _open_drawer_order(session, tenant_id, session_id, order_id, actor_user_id, override):
+        pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
+        PosService._ensure_holds_shift(pos_session, actor_user_id, override=override)
+        await PosService._ensure_may_operate(
+            session, tenant_id, pos_session, actor_user_id, override=override
+        )
+        if pos_session.status != "OPEN":
+            raise ConflictError("this session is closed; money moves on the open drawer")
+        Order = _orders_models().Order
+        order = (
+            await session.execute(
+                select(Order)
+                .where(Order.tenant_id == tenant_id, Order.id == order_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise NotFoundError(f"order {order_id} not found")
+        PosService._ensure_sale_not_cancelled(order, "collected on or adjusted")
+        return pos_session, order
+
+    @staticmethod
+    async def collect_remaining(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        order_id: UUID,
+        amount: object,
+        method: object,
+        reference: object = None,
+        actor_user_id: UUID | None = None,
+        shift_override: bool = False,
+        idempotency_key: str | None = None,
+    ) -> dict:
+        """Collect part/all of what THIS invoice still owes, on the open drawer.
+
+        One movement, three facts that must agree: the customer's ledger drops
+        (entry tied to this order, so the invoice's own remaining drops), a
+        captured payment lands on the order, and cash enters the drawer ledger.
+        The cap is the server's per-invoice unpaid figure, never the screen's.
+        """
+        from app.core.events.writer import add_outbox_event
+
+        CustomerAccountService = _customer_accounts_service().CustomerAccountService
+
+        value = to_money(amount, "amount")
+        if value <= 0:
+            raise ValidationError("amount must be greater than zero")
+        method_text = str(method or "").strip()
+        if method_text not in PAYMENT_METHODS:
+            raise ValidationError(f"method must be one of {', '.join(PAYMENT_METHODS)}")
+        pos_session, order = await PosService._open_drawer_order(
+            session, tenant_id, session_id, order_id, actor_user_id, shift_override
+        )
+        if order.customer_id is None:
+            raise ConflictError("a walk-in sale has no account to collect against")
+        owed = await CustomerAccountService.unpaid_on_order(
+            session, tenant_id, order.customer_id, order_id
+        )
+        if owed <= 0:
+            raise ConflictError("this invoice has nothing left to collect")
+        if value > owed:
+            raise ConflictError(f"amount is more than this invoice still owes ({owed})")
+        entry = await CustomerAccountService.receive_payment(
+            session,
+            tenant_id,
+            order.customer_id,
+            amount=value,
+            idempotency_key=idempotency_key,
+            actor_user_id=actor_user_id,
+            order_id=order_id,
+        )
+        OrderPayment = _orders_models().OrderPayment
+        payment = OrderPayment(
+            tenant_id=tenant_id,
+            order_id=order_id,
+            method=method_text,
+            status="captured",
+            amount=value,
+            currency=order.currency or "EGP",
+            provider="collection",
+            provider_ref=str(reference).strip()[:255] if reference else None,
+            paid_at=datetime.now(UTC),
+        )
+        session.add(payment)
+        if method_text == "cash":
+            session.add(
+                PosCashMovement(
+                    tenant_id=tenant_id,
+                    session_id=pos_session.id,
+                    direction="in",
+                    reason="pay_in",
+                    category="other",
+                    amount=value,
+                    reference_type="order",
+                    reference_id=order_id,
+                    notes="تحصيل متبقي فاتورة",
+                    created_by_user_id=actor_user_id,
+                )
+            )
+        await session.flush()
+        remaining = await CustomerAccountService.unpaid_on_order(
+            session, tenant_id, order.customer_id, order_id
+        )
+        await add_outbox_event(
+            session,
+            aggregate_type="pos_session",
+            aggregate_id=pos_session.id,
+            event_type="pos.sale.collected",
+            tenant_id=tenant_id,
+            payload={
+                "pos.sale.collected": True,
+                "session_id": str(pos_session.id),
+                "order_id": str(order_id),
+                "customer_id": str(order.customer_id),
+                "amount": str(value),
+                "method": method_text,
+                "remaining": str(remaining),
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            },
+            producer="pos",
+        )
+        return {
+            "order_id": order_id,
+            "collected": str(value),
+            "method": method_text,
+            "remaining": str(remaining),
+            "ledger_entry_id": str(entry.id),
+        }
+
+    @staticmethod
+    async def price_adjustment(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        order_id: UUID,
+        amount: object,
+        reason: object,
+        actor_user_id: UUID | None = None,
+        shift_override: bool = False,
+    ) -> dict:
+        """Refund part of the price with NO goods back (defect kept, price rung wrong).
+
+        Money returns across the original tenders through the same settlement
+        a return uses (card slices stay pending until the terminal confirms),
+        stock is never touched, and a return document with a zero-quantity
+        line carries the amount so the log's net drops by exactly it. Needs a
+        manager override and a reason, like a void.
+        """
+        from app.core.events.writer import add_outbox_event
+
+        reason_text = str(reason or "").strip()
+        if not reason_text:
+            raise ValidationError("a price adjustment needs a reason")
+        if len(reason_text) > 255:
+            raise ValidationError("the reason must be at most 255 characters")
+        value = to_money(amount, "amount")
+        if value <= 0:
+            raise ValidationError("amount must be greater than zero")
+        if not shift_override:
+            raise PermissionDeniedError("a price adjustment needs a manager override")
+        pos_session, order = await PosService._open_drawer_order(
+            session, tenant_id, session_id, order_id, actor_user_id, shift_override
+        )
+        already = to_money(
+            (
+                await session.execute(
+                    select(func.coalesce(func.sum(PosReturnLine.refund_total), 0)).where(
+                        PosReturnLine.tenant_id == tenant_id,
+                        PosReturnLine.order_id == order_id,
+                    )
+                )
+            ).scalar_one(),
+            "returned",
+        )
+        if already + value > to_money(order.grand_total, "grand_total"):
+            raise ConflictError("the adjustment is more than what is left of this invoice")
+        OrderItem = _orders_models().OrderItem
+        first_item = (
+            await session.execute(
+                select(OrderItem)
+                .where(OrderItem.tenant_id == tenant_id, OrderItem.order_id == order_id)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if first_item is None:
+            raise NotFoundError(f"no lines on order {order_id}")
+        settlement = await PosService._settle_refund(
+            session,
+            tenant_id,
+            pos_session,
+            order,
+            value,
+            reason=f"price adjustment: {reason_text}",
+            actor_user_id=actor_user_id,
+        )
+        receipt = await PosService._issue_receipt(
+            session,
+            tenant_id,
+            pos_session,
+            order,
+            number_prefix=await PosService._receipt_prefix(
+                session, tenant_id, pos_session, suffix="ADJ"
+            ),
+            kind="return",
+            sold_by_user_id=actor_user_id,
+        )
+        session.add(
+            PosReturnLine(
+                tenant_id=tenant_id,
+                receipt_id=receipt.id,
+                order_id=order_id,
+                variant_id=first_item.variant_id,
+                quantity=0,
+                unit_price=Decimal("0"),
+                refund_total=value,
+                reason="price_adjustment",
+                condition=None,
+            )
+        )
+        await session.flush()
+        await add_outbox_event(
+            session,
+            aggregate_type="pos_session",
+            aggregate_id=pos_session.id,
+            event_type="pos.sale.price_adjusted",
+            tenant_id=tenant_id,
+            payload={
+                "pos.sale.price_adjusted": True,
+                "session_id": str(pos_session.id),
+                "order_id": str(order_id),
+                "receipt_id": str(receipt.id),
+                "receipt_number": receipt.number,
+                "amount": str(value),
+                "reason": reason_text,
+                "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            },
+            producer="pos",
+        )
+        return {
+            "receipt_id": receipt.id,
+            "receipt_number": receipt.number,
+            "order_id": order_id,
+            "adjusted": str(value),
+            "reason": reason_text,
+            "awaiting_confirmation": settlement.get("awaiting_confirmation", []),
+            "terminal_only": settlement.get("terminal_only", []),
         }
 
     # ---------------------------------------------------- refund settlement ----
