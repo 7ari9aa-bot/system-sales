@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { cn } from "@/lib/utils";
 import { IgHeart, IgReply } from "@/components/instagram/igIcons";
 import { instagramKind } from "./messageKind";
 import { AudioBody, CardBody, DeletedBody, FileBody, HeartBody, ImageBody, StickerBody, UnsupportedBody, VideoBody } from "./InstagramBodies";
 import { safeMediaUrl } from "@/lib/safeMediaUrl";
-import { contextMenuPosition } from "../whatsapp/contextMenuPosition";
+import ContextMenuPortal from "../ContextMenuPortal";
 
 const SEEN = { en: "Seen", ar: "تمت المشاهدة" };
 const SENT = { en: "Sent", ar: "تم الإرسال" };
@@ -151,30 +151,18 @@ export function InstagramBubble({ m, th, lang = "ar", showSeen = false, showSent
 }
 
 // Right-click menu at the cursor, real actions only (heart / reply / copy).
-// Kept as a child so InstagramBubble itself stays hook-free.
+// Kept as a child so InstagramBubble itself stays hook-free. Rendered in a
+// portal: inside the animated bubble row, `fixed` was offset by the row's
+// transform and the menu opened far from the click or not visibly at all.
 function IgMenuShell({ lang, items, children }) {
   const [point, setPoint] = useState(null);
-  const ref = useRef(null);
-  const [pos, setPos] = useState(null);
-  useEffect(() => {
-    if (!point || !ref.current) { setPos(null); return; }
-    const r = ref.current.getBoundingClientRect();
-    setPos(contextMenuPosition({ x: point.x, y: point.y, width: r.width, height: r.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
-  }, [point]);
-  useEffect(() => {
-    if (!point) return undefined;
-    const close = (e) => { if (e.type === "keydown" && e.key !== "Escape") return; if (e.type === "mousedown" && ref.current?.contains(e.target)) return; setPoint(null); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
-  }, [point]);
   return (
     <div className="contents" onContextMenu={items.length ? (e) => { e.preventDefault(); setPoint({ x: e.clientX, y: e.clientY }); } : undefined}>
       {children}
       {point && (
-        <div ref={ref} role="menu" aria-label={lang === "ar" ? "خيارات الرسالة" : "Message options"} data-testid="ig-message-menu"
-          className="inbox-menu-in fixed z-50 min-w-[200px] overflow-hidden rounded-xl bg-white py-1.5 text-[14px] text-[var(--ig-ink)] shadow-xl ring-1 ring-[var(--ig-border)]"
-          style={pos ? { left: pos.left, top: pos.top } : { left: point.x, top: point.y, visibility: "hidden" }}>
+        <ContextMenuPortal point={point} onClose={() => setPoint(null)} testId="ig-message-menu"
+          ariaLabel={lang === "ar" ? "خيارات الرسالة" : "Message options"}
+          className="inbox-menu-in min-w-[200px] overflow-hidden rounded-xl bg-white py-1.5 text-[14px] text-[var(--ig-ink)] shadow-xl ring-1 ring-[var(--ig-border)]">
           {items.map((item) => (
             <button key={item.id} type="button" role="menuitem" data-testid={`ig-menu-${item.id}`}
               className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--ig-hover)]"
@@ -183,7 +171,7 @@ function IgMenuShell({ lang, items, children }) {
               {item.label}
             </button>
           ))}
-        </div>
+        </ContextMenuPortal>
       )}
     </div>
   );

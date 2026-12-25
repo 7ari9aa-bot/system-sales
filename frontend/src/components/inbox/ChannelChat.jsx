@@ -165,6 +165,7 @@ export default function ChannelChat({
   onDecline,
   onViewProfile,
   headerAction = null,
+  emptyStateText = "",
 }) {
   const [text, setText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -415,6 +416,7 @@ export default function ChannelChat({
       setReplyingTo(null);
       setEmojiPickerOpen(false);
       setAttachmentMenuOpen(false);
+      setIgAttachMenuOpen(false);
     }
   }
 
@@ -481,7 +483,7 @@ export default function ChannelChat({
           <div className="h-12 w-12 rounded-full bg-surface grid place-items-center mx-auto mb-3">
             <MessagesSquare aria-hidden="true" data-testid="chat-empty-icon" className="h-5 w-5 text-muted-foreground" />
           </div>
-          <p className="text-[13.5px] text-muted-foreground">{t("inbox.selectConversation")}</p>
+          <p data-testid="chat-empty-text" className="text-[13.5px] text-muted-foreground">{emptyStateText || t("inbox.selectConversation")}</p>
         </div>
       </div>
     );
@@ -1220,7 +1222,7 @@ export default function ChannelChat({
           <div dir={lang === "ar" ? "rtl" : "ltr"} data-testid="ig-composer" className="inbox-composer flex min-h-[46px] items-end gap-1 rounded-[23px] border border-[var(--ig-border)] bg-[var(--ig-bg)] px-3 py-0.5">
             <button
               type="button"
-              onClick={() => setEmojiPickerOpen((v) => !v)}
+              onClick={() => { setEmojiPickerOpen((v) => !v); setIgAttachMenuOpen(false); }}
               aria-label={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
               title={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors"
@@ -1229,7 +1231,7 @@ export default function ChannelChat({
             </button>
             <AutoTextarea
               value={text}
-              onChange={setText}
+              onChange={(value) => { setText(value); if (value.trim()) setIgAttachMenuOpen(false); }}
               dir="auto"
               onSubmit={() => { void submitMessage(); }}
               placeholder={t("inbox.typeMessage")}
@@ -1247,7 +1249,7 @@ export default function ChannelChat({
                     data-testid="ig-attach-button"
                     aria-haspopup="menu"
                     aria-expanded={igAttachMenuOpen}
-                    onClick={() => setIgAttachMenuOpen((v) => !v)}
+                    onClick={() => { setIgAttachMenuOpen((v) => !v); setEmojiPickerOpen(false); }}
                     disabled={sending || uploading}
                     aria-label={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
                     title={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
@@ -1463,7 +1465,7 @@ export default function ChannelChat({
           >
             <button
               type="button"
-              onClick={() => setEmojiPickerOpen((v) => !v)}
+              onClick={() => { setEmojiPickerOpen((v) => !v); setIgAttachMenuOpen(false); }}
               aria-label={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-[var(--ch-hover-overlay)]"
             >

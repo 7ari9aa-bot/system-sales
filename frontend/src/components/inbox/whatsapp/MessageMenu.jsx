@@ -28,7 +28,7 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
 
   useEffect(() => {
     const first = ref.current?.querySelector("button");
-    first?.focus();
+    first?.focus({ preventScroll: true });
     function onKey(e) {
       if (e.key === "Escape") { e.stopPropagation(); onClose?.(); return; }
       if (e.target?.tagName === "INPUT") return;
@@ -38,7 +38,7 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
       e.preventDefault();
       const at = items.indexOf(document.activeElement);
       const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
-      items[(at + step + items.length) % items.length].focus();
+      items[(at + step + items.length) % items.length].focus({ preventScroll: true });
     }
     function onDown(e) { if (ref.current && !ref.current.contains(e.target)) onClose?.(); }
     document.addEventListener("keydown", onKey);

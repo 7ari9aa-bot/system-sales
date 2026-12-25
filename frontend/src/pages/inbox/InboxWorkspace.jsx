@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessagesSquare, Search, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
@@ -10,7 +10,7 @@ import ChatList from "@/components/inbox/whatsapp/ChatList";
 import IncomingCall from "@/components/inbox/whatsapp/IncomingCall";
 import { cn } from "@/lib/utils";
 import { CHAT_LIST_MIN_WIDTH, CHAT_LIST_MAX_WIDTH, useInbox } from "./InboxProvider";
-import { contextMenuPosition } from "@/components/inbox/whatsapp/contextMenuPosition";
+import ContextMenuPortal from "@/components/inbox/ContextMenuPortal";
 
 /** The classic inbox screen (list + chat + channel rail). Unchanged look. */
 export default function InboxWorkspace({ embedded = false }) {
@@ -99,20 +99,6 @@ export default function InboxWorkspace({ embedded = false }) {
   const navigate = useNavigate();
   // Instagram row right-click menu at the cursor (internal actions only).
   const [igRowMenu, setIgRowMenu] = useState(null); // { conversation, x, y }
-  const igRowMenuRef = useRef(null);
-  const [igRowMenuPos, setIgRowMenuPos] = useState(null);
-  useEffect(() => {
-    if (!igRowMenu || !igRowMenuRef.current) { setIgRowMenuPos(null); return; }
-    const r = igRowMenuRef.current.getBoundingClientRect();
-    setIgRowMenuPos(contextMenuPosition({ x: igRowMenu.x, y: igRowMenu.y, width: r.width, height: r.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
-  }, [igRowMenu]);
-  useEffect(() => {
-    if (!igRowMenu) return undefined;
-    const close = (e) => { if (e.type === "keydown" && e.key !== "Escape") return; if (e.type === "mousedown" && igRowMenuRef.current?.contains(e.target)) return; setIgRowMenu(null); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
-  }, [igRowMenu]);
   // An empty Instagram folder/filter/search must not keep a thread open
   // beside an empty list, and its empty text names the actual view.
   const igListEmpty = isInstagram && !loadingInbox && visibleConversations.length === 0;
@@ -355,7 +341,7 @@ export default function InboxWorkspace({ embedded = false }) {
                     <span dir={isWhatsApp || isTelegram || isInstagram ? "ltr" : undefined} className={cn("shrink-0", isWhatsApp ? "text-[11px] text-[var(--wa-text-secondary)]" : isTelegram ? current?.id === conversation.id ? "text-[11px] text-white/85" : "text-[11px] text-[var(--tg-secondary-2)]" : isInstagram ? "text-[10.5px] text-[var(--ig-faint)]" : "text-[11px] text-muted-foreground")}>{conversation.time}</span>
                   </div>
                   {isInstagram ? (
-                    <div className="mt-0.5 flex min-w-0 items-center gap-2"><p dir="auto" title={conversation.preview} className="min-w-0 flex-1 truncate text-[12px] text-[var(--ig-faint)]">{conversation.lastDirection === "outbound" ? `${lang === "ar" ? "أنت" : "You"}: ${conversation.preview}` : conversation.preview}</p>{conversation.unread > 0 && <span aria-label={lang === "ar" ? "رسائل غير مقروءة" : "Unread message"} className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ig-accent)]" />}</div>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-2"><p dir={lang === "ar" ? "rtl" : "ltr"} title={conversation.preview} className="min-w-0 flex-1 truncate text-start text-[12px] text-[var(--ig-faint)] [unicode-bidi:isolate]"><bdi>{conversation.lastDirection === "outbound" ? `${lang === "ar" ? "أنت" : "You"}: ${conversation.preview}` : conversation.preview}</bdi></p>{conversation.unread > 0 && <span aria-label={lang === "ar" ? "رسائل غير مقروءة" : "Unread message"} className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ig-accent)]" />}</div>
                   ) : isTelegram ? (
                     <div className="mt-0.5 flex min-w-0 items-center gap-3">
                       <p dir="auto" className={cn("min-w-0 flex-1 truncate text-[11.5px]", current?.id === conversation.id ? "text-white/90" : "text-[var(--tg-secondary-2)]")}>{conversation.preview}</p>
@@ -427,6 +413,7 @@ export default function InboxWorkspace({ embedded = false }) {
             <CreateOrderFromConversation
               key={shownCurrent.id}
               conversation={shownCurrent}
+          emptyStateText={igListEmpty ? emptyListText : ""}
               channel={activeChannel}
             />
           ) : null}
@@ -440,6 +427,7 @@ export default function InboxWorkspace({ embedded = false }) {
             setMessengerThemes((previous) => ({ ...previous, [current.id]: themeId }));
           }}
           conversation={shownCurrent}
+          emptyStateText={igListEmpty ? emptyListText : ""}
           approval={shownCurrent ? pendingApproval : null}
           approvalCount={pendingApprovalCount}
           loadingMessages={loadingMessages}
@@ -492,15 +480,14 @@ export default function InboxWorkspace({ embedded = false }) {
         const act = (body) => () => { changeListState(row, body); setIgRowMenu(null); };
         const item = "flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--ig-hover)]";
         return (
-          <div ref={igRowMenuRef} role="menu" aria-label={ar ? "خيارات المحادثة" : "Chat options"} data-testid="ig-row-menu"
-            dir={ar ? "rtl" : "ltr"}
-            className="inbox-menu-in fixed z-50 min-w-[210px] overflow-hidden rounded-xl bg-white py-1.5 text-[14px] text-[var(--ig-ink)] shadow-xl ring-1 ring-[var(--ig-border)]"
-            style={igRowMenuPos ? { left: igRowMenuPos.left, top: igRowMenuPos.top } : { left: igRowMenu.x, top: igRowMenu.y, visibility: "hidden" }}>
+          <ContextMenuPortal point={{ x: igRowMenu.x, y: igRowMenu.y }} onClose={() => setIgRowMenu(null)} testId="ig-row-menu"
+            ariaLabel={ar ? "خيارات المحادثة" : "Chat options"} dir={ar ? "rtl" : "ltr"}
+            className="inbox-menu-in min-w-[210px] overflow-hidden rounded-xl bg-white py-1.5 text-[14px] text-[var(--ig-ink)] shadow-xl ring-1 ring-[var(--ig-border)]">
             <button type="button" role="menuitem" data-testid="ig-row-pin" className={item} onClick={act({ pinned: !row.pinnedAt })}>{row.pinnedAt ? (ar ? "إلغاء التثبيت" : "Unpin chat") : (ar ? "تثبيت المحادثة" : "Pin chat")}</button>
             <button type="button" role="menuitem" data-testid="ig-row-mute" className={item} onClick={act({ mute: muted ? "off" : "8h" })}>{muted ? (ar ? "إلغاء كتم الرسائل" : "Unmute messages") : (ar ? "كتم الرسائل 8 ساعات" : "Mute messages for 8 hours")}</button>
             <button type="button" role="menuitem" data-testid="ig-row-unread" className={item} onClick={act({ marked_unread: !row.markedUnread })}>{row.markedUnread ? (ar ? "تعليم كمقروءة" : "Mark as read") : (ar ? "تعليم كغير مقروءة" : "Mark as unread")}</button>
             <button type="button" role="menuitem" data-testid="ig-row-archive" className={item} onClick={act({ archived: !row.archivedAt })}>{row.archivedAt ? (ar ? "إلغاء الأرشفة" : "Unarchive chat") : (ar ? "أرشفة المحادثة" : "Archive chat")}</button>
-          </div>
+          </ContextMenuPortal>
         );
       })()}
     </div>

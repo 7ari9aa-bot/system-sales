@@ -252,7 +252,17 @@ class InboxQuery:
                 c.archived_at,
                 c.marked_unread,
                 cust.name  AS customer_name,
-                cust.phone AS customer_phone,
+                COALESCE(
+                    cust.phone,
+                    CASE WHEN c.channel = 'whatsapp'
+                              AND ident.external_id ~ '^[0-9]+$'
+                              AND length(ident.external_id) BETWEEN 7 AND 15
+                         THEN ident.external_id END
+                ) AS customer_phone,
+                COALESCE(
+                    ident.extra->>'about', ident.extra->>'bio',
+                    cust.extra->>'about', cust.extra->>'bio'
+                ) AS customer_about,
                 ident.extra->>'username'   AS customer_handle,
                 ident.extra->>'avatar_key' AS customer_avatar_key,
                 CASE WHEN lm.deleted THEN NULL
@@ -270,11 +280,19 @@ class InboxQuery:
               LEFT JOIN customers cust
                 ON cust.id = c.customer_id
                AND cust.tenant_id = c.tenant_id
-              LEFT JOIN customer_identities ident
-                ON ident.tenant_id = c.tenant_id
-               AND ident.customer_id = c.customer_id
-               AND ident.channel = c.channel
-               AND c.channel = 'instagram'
+              LEFT JOIN LATERAL (
+                    -- One identity row only: a customer can hold two identities
+                    -- on one channel (old + new number) and a plain join would
+                    -- duplicate the conversation row in the inbox list.
+                    SELECT ci.external_id, ci.extra
+                      FROM customer_identities ci
+                     WHERE ci.tenant_id = c.tenant_id
+                       AND ci.customer_id = c.customer_id
+                       AND ci.channel = c.channel
+                       AND c.channel IN ('instagram', 'whatsapp')
+                     ORDER BY ci.updated_at DESC, ci.id DESC
+                     LIMIT 1
+              ) ident ON TRUE
               LEFT JOIN LATERAL (
                     SELECT m.body, m.content_type, m.direction, m.sender_type, m.status,
                            m.created_at, m.deleted
@@ -417,6 +435,7 @@ class InboxQuery:
             "customer_id": str(row.customer_id) if row.customer_id else None,
             "customer_name": row.customer_name,
             "customer_phone": row.customer_phone,
+            "customer_about": getattr(row, "customer_about", None),
             "customer_handle": row.customer_handle,
             "customer_avatar_url": _avatar_url(row.customer_avatar_key),
             "assignee_user_id": str(row.assignee_user_id) if row.assignee_user_id else None,

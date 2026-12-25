@@ -38,13 +38,24 @@ async function boot(page, channel) {
   await page.goto(channel === "instagram" ? "/instagram/direct/inbox" : "/inbox?channel=whatsapp", { waitUntil: "domcontentloaded", timeout: 30_000 });
 }
 
-test("WhatsApp at 280px list: filters have no visible scrollbar, rows stay inside", async ({ page }) => {
+test("WhatsApp at 280px list: all filters visible wrapped, no scrollbar, rows stay inside", async ({ page }) => {
   await boot(page, "whatsapp");
   await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15_000 });
   const filters = page.getByTestId("chat-filters");
   const bar = await filters.evaluate((e) => ({ sw: getComputedStyle(e).scrollbarWidth, overflow: e.scrollWidth > e.clientWidth, h: e.getBoundingClientRect().height }));
   expect(bar.sw).toBe("none");
-  expect(bar.h).toBeLessThan(60);
+  // Live test 2026-12-25: one clipped row hid 3 of 6 filters. They wrap now:
+  // no horizontal overflow and every filter button is fully inside the bar.
+  expect(bar.overflow).toBe(false);
+  expect(bar.h).toBeLessThan(120);
+  const visibleFilters = await filters.evaluate((e) => {
+    const barRect = e.getBoundingClientRect();
+    return [...e.querySelectorAll("button")].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return r.left >= barRect.left - 1 && r.right <= barRect.right + 1 && r.width > 0;
+    }).length;
+  });
+  expect(visibleFilters).toBe(6);
   const row = page.getByTestId("chat-row").first();
   const box = await row.boundingBox();
   expect(box.width).toBeLessThanOrEqual(300);

@@ -11,7 +11,15 @@ export function isTopCustomer(lifetimeValue) {
 // Consistent initials everywhere (B-45): first letters of the first two
 // words, code-point safe so emoji/surrogate names do not break.
 export function customerInitials(name) {
-  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  // A leading bracketed tag ("[تجريبي] ملك أحمد") is a label, not part of the
+  // person: initials come from the real name's first two letter-words, never
+  // "[م". Punctuation/emoji-only words are skipped the same way.
+  const words = String(name || "")
+    .replace(/^\s*[\[(][^\])]*[\])]\s*/, "")
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+/u, ""))
+    .filter((word) => /^[\p{L}\p{N}]/u.test(word));
   if (!words.length) return "—";
   return words
     .slice(0, 2)

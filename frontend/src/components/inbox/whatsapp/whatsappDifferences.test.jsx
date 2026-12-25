@@ -25,11 +25,12 @@ describe("WhatsApp differences fixes (2026-12-25 comparison)", () => {
     expect(composer).toContain("relative shrink-0");
   });
 
-  test("filters stay one row with separated counts", () => {
+  test("filters wrap so all six stay visible, counts separated (live test 2026-12-25: one row clipped 3 of 6)", () => {
     const rows = [{ id: "1", customer: "أحمد", initials: "أ", color: "#ddd", preview: "x", status: "waiting", unread: 2, lastAt: "2026-12-25T00:00:00Z" }];
     const out = html(React.createElement(ChatList, { rows, activeId: null, lang: "ar", onOpen() {}, onChange() {} }));
     expect(out).toContain('data-testid="chat-filters"');
-    expect(out).toContain("flex-nowrap");
+    expect(out).toContain("flex-wrap");
+    expect(out).not.toContain("overflow-x-auto");
     expect(out).toContain('data-testid="filter-count"');
   });
 

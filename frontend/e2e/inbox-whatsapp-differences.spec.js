@@ -27,10 +27,10 @@ async function boot(page) {
   await expect(page.getByTestId("composer-input")).toBeVisible();
 }
 
-test("attach menu opens anchored to the + button; filters one row", async ({ page }) => {
+test("attach menu opens anchored to the + button; filters all visible wrapped", async ({ page }) => {
   await boot(page);
   const filters = await page.getByTestId("chat-filters").boundingBox();
-  expect(filters.height).toBeLessThan(60);
+  expect(filters.height).toBeLessThan(120); // wrapped: live test showed one row clips 3 of 6
   await page.getByTestId("composer-attach").click();
   const menu = page.getByTestId("attach-menu");
   await expect(menu).toBeVisible();

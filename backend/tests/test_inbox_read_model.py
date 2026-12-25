@@ -555,6 +555,35 @@ def test_phone_survives_for_a_pii_reader() -> None:
     item = {"id": "x", "customer_name": "منى", "customer_phone": "+201000000000"}
     assert _redact_inbox_item(item, permission_codes={"pii:read"})["customer_phone"]
 
+def test_whatsapp_phone_and_about_come_from_the_identity() -> None:
+    """Live test 2026-12-25: the WhatsApp profile showed no phone/about.
+
+    The read model joined identities for Instagram only and took the phone
+    solely from ``customers.phone`` — but a real WhatsApp identity's
+    ``external_id`` IS the wa_id (digits), and about/bio lives in identity
+    extra. The join must also be one-row (LATERAL LIMIT 1): a customer with
+    two identities on one channel must not duplicate the conversation row.
+    """
+    sql = _inbox_sql()
+    assert "customer_about" in sql
+    assert "'instagram', 'whatsapp'" in sql
+    # No {7,15} quantifier: SQLAlchemy text() would mangle the braces.
+    assert "ident.external_id ~ '^[0-9]+$'" in sql
+    assert "length(ident.external_id) BETWEEN 7 AND 15" in sql
+    assert "LEFT JOIN LATERAL" in sql
+    assert "ci.updated_at DESC" in sql
+
+
+def test_about_is_redacted_without_pii_read() -> None:
+    from app.modules.conversations.router import _redact_inbox_item
+
+    item = {"id": "x", "customer_about": "متاحة للطلبات", "customer_phone": "2010"}
+    out = _redact_inbox_item(item, permission_codes={"inbox:read"})
+    assert out["customer_about"] is None
+    assert out["customer_phone"] is None
+    kept = _redact_inbox_item(item, permission_codes={"pii:read"})
+    assert kept["customer_about"] == "متاحة للطلبات"
+
 
 # ---------------------------------------------------- CI-only real SQL ----
 #

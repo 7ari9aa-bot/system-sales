@@ -124,7 +124,7 @@ class ConversationNoteRequest(BaseModel):
 # same trap the customer summary's redaction avoids.
 # The handle and the photo identify a person as surely as a phone number does.
 _INBOX_PII_FIELDS = PII_FIELDS | frozenset(
-    {"customer_phone", "customer_handle", "customer_avatar_url"}
+    {"customer_phone", "customer_handle", "customer_avatar_url", "customer_about"}
 )
 
 
