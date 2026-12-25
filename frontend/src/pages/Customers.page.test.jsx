@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Customers page (approved model 2026-12-24): dynamic money strip,
- * balance + nearest-due columns, wrapping filter chips, designed states,
- * visible receivables/export failures, Arabic import reasons, and
+ * Customers page: apparel focus (purchases/recency/sizes/channels/
+ * segments), NO debt/deposit cards/filters/columns on the main
+ * surface (HAMED 2026-12-25), wrapping filter chips, designed states,
+ * visible export failures, Arabic import reasons, and
  * write buttons gated by the caller's grant.
  */
 import React from "react";
@@ -39,6 +40,7 @@ const DEBTOR = {
   created_at: "2023-03-01T00:00:00Z", account_balance: "48250.00", has_account: true,
   nearest_due_date: "2026-12-18", nearest_due_remaining: "12000.00", overdue_days: 6,
   last_purchase_at: "2026-12-20T10:00:00Z", orders_count: 47, tags: ["جملة", "مقاسات كبيرة", "زبون قديم"],
+  sizes: ["XL", "L"], channels: ["whatsapp", "instagram"],
 };
 const SUMMARY = {
   total: 1284, active: 1200, blocked: 3, vip: 40, has_phone: 1100,
@@ -46,19 +48,9 @@ const SUMMARY = {
   archived: 12, debtors: 214, overdue: 37, loyal: 300, at_risk: 25, lapsed: 60,
   deposits: 16, due_7_days: 29,
 };
-const RECEIVABLES = {
-  total_owed: "486320", debtors: 214, overdue_amount: "98450", overdue_count: 37,
-  due_next_7_days: "64200", deposits_held: "38750",
-};
-
-function mockApi({ items = [DEBTOR], receivables = RECEIVABLES, summary = SUMMARY } = {}) {
+function mockApi({ items = [DEBTOR], summary = SUMMARY } = {}) {
   apiMock.mockImplementation((path) => {
     const p = String(path);
-    if (p.includes("receivables/summary")) {
-      return receivables instanceof Error
-        ? Promise.reject(receivables)
-        : Promise.resolve(receivables);
-    }
     if (p.includes("installments/due")) return Promise.resolve([]);
     if (p.startsWith("/customers/import")) {
       return Promise.resolve({
@@ -91,15 +83,22 @@ beforeEach(() => {
   mockApi();
 });
 
-test("money strip, balance and nearest-due columns come from real data", async () => {
+test("purchases, recency, sizes and channels come from real data; no debt surface", async () => {
   renderPage();
-  expect(await screen.findByText("إجمالي الدين على العملاء")).toBeTruthy();
-  expect(screen.getAllByText("متأخر").length).toBeGreaterThan(0);
-  expect(screen.getByText("عربون لهم عندنا")).toBeTruthy();
-  // Balance column speaks in words, due column names the overdue days.
-  expect(screen.getAllByText(/عليه/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText("متأخر 6 يوم").length).toBeGreaterThan(0);
+  await screen.findAllByText(DEBTOR.name);
+  // Sizes + channels columns, purchases count.
+  expect(screen.getByText("مقاساته")).toBeTruthy();
+  expect(screen.getAllByText("XL").length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/واتساب/).length).toBeGreaterThan(0);
   expect(screen.getByText("47")).toBeTruthy();
+  // Debt/deposit has NO main-surface presence even with a real
+  // balance on the row: no cards, no filters, no columns.
+  expect(screen.queryByText("إجمالي الدين على العملاء")).toBeNull();
+  expect(screen.queryByLabelText("ملخص أموال العملاء")).toBeNull();
+  expect(screen.queryByRole("button", { name: /عليه مبلغ/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /له عربون/ })).toBeNull();
+  expect(screen.queryByText("الرصيد")).toBeNull();
+  expect(screen.queryByText("أقرب استحقاق")).toBeNull();
   // Tags ride under customer-since, full list in the title; the
   // useful columns are real columns now (count, average, since).
   expect(screen.getByTitle("جملة، مقاسات كبيرة، زبون قديم")).toBeTruthy();
@@ -112,30 +111,13 @@ test("money strip, balance and nearest-due columns come from real data", async (
   expect(row.style.height).toBe("");
   expect(screen.queryByLabelText("شغل العملاء")).toBeNull();
   // Every chip carries its server count in a pill, no parentheses (model).
-  expect(screen.getAllByRole("button", { name: /عليه مبلغ/ })[0].textContent).toContain("214");
-  expect(screen.getAllByRole("button", { name: /قسط خلال 7 أيام/ })[0].textContent).toContain("29");
-  expect(screen.getAllByRole("button", { name: /له عربون/ })[0].textContent).toContain("16");
+  expect(screen.getAllByRole("button", { name: /منتظم/ })[0].textContent).toContain("300");
   expect(screen.getByRole("button", { name: /الكل/ }).textContent).toContain("1,284");
   expect(screen.getByRole("button", { name: /الكل/ }).textContent).not.toContain("(");
 });
 
-test("no debt and no deposit: no money strip, no zero cards", async () => {
-  mockApi({
-    receivables: { total_owed: "0", debtors: 0, overdue_amount: "0", overdue_count: 0, due_next_7_days: "0", deposits_held: "0" },
-  });
-  renderPage();
-  await screen.findAllByText(DEBTOR.name);
-  expect(screen.getByText("إجمالي الدين على العملاء")).toBeTruthy();
-  expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
-});
 
-test("a failed receivables read is a visible error with retry, never silent", async () => {
-  mockApi({ receivables: new Error("network down") });
-  renderPage();
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("network down");
-  expect(screen.getByRole("button", { name: "إعادة المحاولة" })).toBeTruthy();
-});
+
 
 test("export failure shows a message instead of dying unhandled", async () => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500 });
@@ -178,13 +160,9 @@ const EMPTY_SUMMARY = {
   archived: 0, debtors: 0, overdue: 0, loyal: 0, at_risk: 0, lapsed: 0,
   deposits: 0, due_7_days: 0,
 };
-const ZERO_RECEIVABLES = {
-  total_owed: "0", debtors: 0, overdue_amount: "0", overdue_count: 0,
-  due_next_7_days: "0", deposits_held: "0",
-};
 
 test("truly empty: compact state, single actions, no zero/intro cards, no void", async () => {
-  mockApi({ items: [], summary: EMPTY_SUMMARY, receivables: ZERO_RECEIVABLES });
+  mockApi({ items: [], summary: EMPTY_SUMMARY });
   const { container } = renderPage();
   const title = await screen.findByText("أول يوم: لا عملاء بعد");
   // No four zero money cards, no intro/step cards, nothing to filter.
@@ -211,7 +189,6 @@ test("archived-only book is not first day: chips stay, مؤرشف is reachable",
   mockApi({
     items: [],
     summary: { ...EMPTY_SUMMARY, archived: 3 },
-    receivables: ZERO_RECEIVABLES,
   });
   renderPage();
   const chip = await screen.findByRole("button", { name: /مؤرشف/ });
@@ -222,11 +199,11 @@ test("archived-only book is not first day: chips stay, مؤرشف is reachable",
   expect(screen.getByRole("button", { name: /تصدير/ })).toBeTruthy();
 });
 
-test("filtered-empty keeps chips and money context (book is not empty)", async () => {
+test("filtered-empty keeps chips context (book is not empty)", async () => {
   mockApi({ items: [] });
   const { container } = renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: /متأخر/ }));
-  const title = await screen.findByText(/لا يوجد عملاء في «متأخر»/);
+  fireEvent.click(await screen.findByRole("button", { name: /منقطع/ }));
+  const title = await screen.findByText(/لا يوجد عملاء في «منقطع»/);
   // No boxed enclosure and no duplicated segment cards below
   // (HAMED 2026-12-25): the empty state sits directly on the page.
   for (let el = title; el && el !== container; el = el.parentElement) {
@@ -234,7 +211,6 @@ test("filtered-empty keeps chips and money context (book is not empty)", async (
   }
   expect(container.querySelector(".sm\\:grid-cols-4")).toBeNull();
   expect(screen.getByRole("group", { name: "تصفية العملاء" })).toBeTruthy();
-  expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
   expect(screen.getByRole("button", { name: /مسح البحث والتصفية/ })).toBeTruthy();
   expect(screen.queryByText("أول يوم: لا عملاء بعد")).toBeNull();
 });
@@ -246,9 +222,8 @@ test("search-empty offers creating the customer with the typed phone", async () 
     target: { value: "01009998877" },
   });
   expect(await screen.findByText(/لا يوجد عميل يطابق/)).toBeTruthy();
-  // Search-empty is not first day: chips + money strip context stays.
+  // Search-empty is not first day: chips context stays.
   expect(screen.getByRole("group", { name: "تصفية العملاء" })).toBeTruthy();
-  expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
   expect(screen.queryByText("أول يوم: لا عملاء بعد")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /إضافة عميل برقم 01009998877/ }));
   expect((await screen.findAllByDisplayValue("01009998877")).length).toBeGreaterThan(0);

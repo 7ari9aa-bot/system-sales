@@ -109,15 +109,13 @@ export default function CustomerDrawer({
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  // The profile opens on the account when the customer owes money (the
-  // list row carries the balance), otherwise on the overview. Unknown
-  // balance (deep link / inbox) keeps the account first — it IS the
-  // customer account, not a separate screen (HAMED, 2026-12-23).
+  // Debt/deposit is uncommon in apparel shops (HAMED 2026-12-25):
+  // the profile opens on the overview, and the account tab exists
+  // ONLY when a real nonzero balance exists (row value first, then
+  // the loaded 360 record). No balance, no account surface at all.
   const knownBalance =
     customer?.account_balance != null ? Number(customer.account_balance) : null;
-  const [activeTab, setActiveTab] = useState(
-    knownBalance != null && knownBalance <= 0 ? "overview" : "account",
-  ); // account | overview | orders | timeline
+  const [activeTab, setActiveTab] = useState("overview"); // account | overview | orders | timeline
   const [retryAttempt, setRetryAttempt] = useState(0);
 
   // Tags & Notes states
@@ -175,7 +173,7 @@ export default function CustomerDrawer({
     setRecord(null);
     setError(null);
     setActionError("");
-    setActiveTab(knownBalance != null && knownBalance <= 0 ? "overview" : "account");
+    setActiveTab("overview");
     setNewTag("");
     setNewNote("");
     setEditing(false);
@@ -197,6 +195,9 @@ export default function CustomerDrawer({
   if (!customer) return null;
 
   const profile = record?.customer || customer;
+  const effectiveBalance =
+    profile?.account_balance != null ? Number(profile.account_balance) : knownBalance;
+  const hasRealBalance = effectiveBalance != null && effectiveBalance !== 0;
   const isBlocked = Boolean(profile.is_blocked);
   const orders = record?.orders || [];
   const timeline = record?.timeline || [];
@@ -214,6 +215,10 @@ export default function CustomerDrawer({
   const gross = Number(payments?.orders_total || 0);
   const refunded = Number(payments?.refunded_total || 0);
   const returns = record?.returns || [];
+  const preferences = record?.preferences || { sizes: [], colors: [] };
+  const lastItems = record?.last_items || [];
+  const mergePending = Number(record?.merge_pending || 0);
+  const lastOrderAt = record?.stats?.last_order_at || null;
   // Total orders is the server's count, not the length of the page it returned: the
   // drawer asks for at most 50 orders, so a customer with more showed "Total Orders: 50"
   // (and an average order value divided by 50). Older responses without the count fall
@@ -517,6 +522,7 @@ export default function CustomerDrawer({
 
         {/* Tabs Bar */}
         <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-card text-[14px] font-medium shrink-0 scrollbar-thin">
+          {hasRealBalance && (
           <button
             type="button"
             role="tab"
@@ -531,6 +537,7 @@ export default function CustomerDrawer({
           >
             {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
           </button>
+          )}
           <button
             type="button"
             role="tab"
@@ -578,7 +585,7 @@ export default function CustomerDrawer({
 
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
-          {activeTab === "account" && (
+          {activeTab === "account" && hasRealBalance && (
             <CustomerAccountPanel customerId={customer.id} customerName={profile.name} />
           )}
 
@@ -658,6 +665,76 @@ export default function CustomerDrawer({
         </div>
                   {!loading && (
                   <>
+
+                  {/* Apparel read: recency/repeat, taste, last pieces,
+                      returns behaviour — organised, not dumped. Each
+                      block only when its data exists (no filler). */}
+                  {(lastOrderAt || preferences.sizes.length > 0 || preferences.colors.length > 0 || lastItems.length > 0) && (
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
+                      <ShoppingBag className="h-4 w-4" />
+                      <span>{isAr ? "من مشترياته: مقاسات وألوان وآخر قطع" : "Taste and last purchases"}</span>
+                    </h4>
+                    {lastOrderAt && (
+                      <p className="text-[14px] text-muted-foreground">
+                        {isAr ? "آخر شراء " : "Last purchase "}
+                        <span className="font-semibold text-foreground">{new Date(lastOrderAt).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "long", year: "numeric" })}</span>
+                        {ordersCount > 1
+                          ? (isAr ? ` · اشترى ${ordersCount} مرة` : ` · bought ${ordersCount} times`)
+                          : (isAr ? " · مرة واحدة حتى الآن" : " · once so far")}
+                      </p>
+                    )}
+                    {(preferences.sizes.length > 0 || preferences.colors.length > 0) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[14px]">
+                        {preferences.sizes.length > 0 && <span className="text-muted-foreground">{isAr ? "مقاساته:" : "Sizes:"}</span>}
+                        {preferences.sizes.map((size) => (
+                          <span key={size} className="rounded-md bg-surface px-2 py-0.5 text-[12px] font-semibold tabular-nums">{size}</span>
+                        ))}
+                        {preferences.colors.length > 0 && <span className="text-muted-foreground">{isAr ? "ألوانه:" : "Colors:"}</span>}
+                        {preferences.colors.map((color) => (
+                          <span key={color} className="rounded-md bg-surface px-2 py-0.5 text-[12px] font-semibold">{color}</span>
+                        ))}
+                      </div>
+                    )}
+                    {lastItems.length > 0 && (
+                      <ul className="divide-y divide-border/60">
+                        {lastItems.map((item, i) => (
+                          <li key={i} className="flex items-center justify-between gap-3 py-1.5 text-[14px]">
+                            <span className="min-w-0 truncate">{item.title}</span>
+                            <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                              {[item.size, item.color].filter(Boolean).join(" · ")}
+                              {item.quantity > 1 ? ` ×${item.quantity}` : ""}
+                              {item.created_at ? ` · ${new Date(item.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short" })}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  )}
+                  {returns.length > 0 && (
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground flex items-center gap-3">
+                      <Receipt className="h-4 w-4" />
+                      <span>{isAr ? "المرتجعات" : "Returns"}</span>
+                    </h4>
+                    <p className="text-[14px] text-muted-foreground">
+                      {isAr
+                        ? `${returns.length} مرتجع بإجمالي ${formatCurrency(returns.reduce((sum, r) => sum + Number(r.amount || 0), 0))} — آخرها ${returns[0].number}`
+                        : `${returns.length} returns totalling ${formatCurrency(returns.reduce((sum, r) => sum + Number(r.amount || 0), 0))} — latest ${returns[0].number}`}
+                    </p>
+                  </div>
+                  )}
+                  {mergePending > 0 && (
+                  <div className="rounded-xl border border-warning/40 bg-warning/5 p-4 flex items-center justify-between gap-3">
+                    <p className="text-[14px]">
+                      {isAr ? "يوجد سجل آخر قد يكون نفس العميل — الدمج قرارك بعد المراجعة." : "Another record may be this same customer — merging is your call after review."}
+                    </p>
+                    <a href="/customers/merge-review" className="shrink-0 rounded-lg border border-border bg-card px-3 py-1.5 text-[12px] font-semibold hover:bg-surface">
+                      {isAr ? "مراجعة الدمج" : "Review merge"}
+                    </a>
+                  </div>
+                  )}
                   <CustomerProfileExtras
                     key={customer.id}
                     canWrite={canWrite}
@@ -759,6 +836,8 @@ export default function CustomerDrawer({
                       )}
                     </div>
                   </div>
+
+
 
                   {/* Registration — moved out of the KPI strip (B12), which now spends
                       its four cells on gross / net / orders / average. */}

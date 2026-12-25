@@ -211,6 +211,11 @@ class CustomerSummary(BaseModel):
     last_purchase_at: str | None = None
     orders_count: int = 0
     tags: list[str] = []
+    # Apparel row facts (HAMED 2026-12-25): the sizes this customer
+    # actually buys (top 3 by quantity) and the channels they are
+    # known on. Debt/deposit stays off the list surface.
+    sizes: list[str] = []
+    channels: list[str] = []
     is_archived: bool = False
 
 
@@ -302,6 +307,9 @@ class CustomerDetail(BaseModel):
     locale: str | None = None
     version: int = Field(description="Row version — the If-Match/ETag token (G-15).")
     lifetime_value: str = Field(description="str(Decimal) (§47).")
+    # Ledger balance for the profile's account tab gate: the tab only
+    # exists on a real nonzero balance (HAMED 2026-12-25).
+    account_balance: str = "0"
     is_blocked: bool
     extra: dict
     deleted_at: str | None = None
@@ -333,6 +341,9 @@ class Customer360Profile(BaseModel):
     email: str | None = None
     locale: str | None = None
     lifetime_value: str = Field(description="str(Decimal) (§47).")
+    # Ledger balance for the profile's account tab gate: the tab only
+    # exists on a real nonzero balance (HAMED 2026-12-25).
+    account_balance: str = "0"
     is_blocked: bool
     extra: dict
     deleted_at: str | None = None
@@ -443,6 +454,19 @@ class TimelineEntry(BaseModel):
     meta: dict = {}
 
 
+class CustomerPreferences(BaseModel):
+    sizes: list[str] = []
+    colors: list[str] = []
+
+
+class CustomerLastItem(BaseModel):
+    title: str
+    size: str | None = None
+    color: str | None = None
+    quantity: int = 0
+    created_at: str | None = None
+
+
 class Customer360(BaseModel):
     customer: Customer360Profile
     tags: list[TagOut]
@@ -454,6 +478,9 @@ class Customer360(BaseModel):
     conversations: list[Customer360Conversation]
     tasks: list[Customer360Task]
     payments: Customer360Payments
+    preferences: CustomerPreferences = CustomerPreferences()
+    last_items: list[CustomerLastItem] = []
+    merge_pending: int = 0
     stats: Customer360Stats
     timeline: list[TimelineEntry]
 

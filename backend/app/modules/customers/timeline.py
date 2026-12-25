@@ -93,6 +93,8 @@ class Customer360Service:
     ) -> dict:
         # Raises NotFoundError when the customer does not exist in this tenant.
         customer = await CustomerService.get(session, tenant_id, customer_id)
+        extras = await CustomerService.page_extras(session, tenant_id, [customer_id])
+        account_balance = (extras.get(customer_id) or {}).get("account_balance", "0")
 
         tags = await CustomerService.list_tags(session, tenant_id, customer_id)
         identities = await CustomerService.list_identities(session, tenant_id, customer_id)
@@ -110,6 +112,7 @@ class Customer360Service:
         )
         tasks = await Customer360Service._tasks(session, tenant_id, customer_id, limit)
         payments = await Customer360Service._payments(session, tenant_id, customer_id)
+        apparel = await Customer360Service._apparel(session, tenant_id, customer_id)
 
         timeline = Customer360Service._merge_timeline(
             events=events,
@@ -128,6 +131,7 @@ class Customer360Service:
                 "email": customer.email,
                 "locale": customer.locale,
                 "lifetime_value": str(_dec(customer.lifetime_value)),
+                "account_balance": account_balance,
                 "is_blocked": customer.is_blocked,
                 "extra": customer.extra or {},
                 "deleted_at": _iso(customer.deleted_at),
@@ -164,6 +168,9 @@ class Customer360Service:
             ],
             "orders": orders,
             "returns": returns,
+            "preferences": apparel["preferences"],
+            "last_items": apparel["last_items"],
+            "merge_pending": apparel["merge_pending"],
             "conversations": conversations,
             "tasks": tasks,
             "payments": payments,
@@ -179,6 +186,88 @@ class Customer360Service:
         }
 
     # ------------------------------------------------------------ sections --
+
+    @staticmethod
+    async def _apparel(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> dict:
+        """What an apparel merchant actually needs in the profile
+        (HAMED 2026-12-25): the sizes/colours this customer buys, the
+        last pieces they took, their contact consent per channel, and
+        whether a duplicate-merge candidate awaits a human. Raw SQL
+        over other modules' tables, like the rest of this projection.
+        Exchange behaviour is NOT here: no exchange receipt kind is
+        recorded per customer yet — returns above are the honest part.
+        """
+        binds = {"tenant_id": tenant_id, "customer_id": customer_id}
+        pref_rows = (
+            await session.execute(
+                text(
+                    "SELECT pv.option_values->>'size' AS size, "
+                    "pv.option_values->>'color' AS color, sum(oi.quantity) AS n "
+                    "FROM orders o "
+                    "JOIN order_items oi ON oi.order_id = o.id AND oi.tenant_id = :tenant_id "
+                    "JOIN product_variants pv ON pv.id = oi.variant_id "
+                    "AND pv.tenant_id = :tenant_id "
+                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
+                    "AND o.status <> 'cancelled' AND o.deleted_at IS NULL "
+                    "GROUP BY size, color"
+                ),
+                binds,
+            )
+        ).all()
+        sizes: dict[str, int] = {}
+        colors: dict[str, int] = {}
+        for row in pref_rows:
+            if row.size:
+                sizes[row.size] = sizes.get(row.size, 0) + int(row.n or 0)
+            if row.color:
+                colors[row.color] = colors.get(row.color, 0) + int(row.n or 0)
+
+        def top(counts: dict[str, int]) -> list[str]:
+            return [k for k, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+
+        item_rows = (
+            await session.execute(
+                text(
+                    "SELECT oi.title, oi.quantity, o.created_at, "
+                    "pv.option_values->>'size' AS size, "
+                    "pv.option_values->>'color' AS color "
+                    "FROM orders o "
+                    "JOIN order_items oi ON oi.order_id = o.id AND oi.tenant_id = :tenant_id "
+                    "LEFT JOIN product_variants pv ON pv.id = oi.variant_id "
+                    "AND pv.tenant_id = :tenant_id "
+                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
+                    "AND o.status <> 'cancelled' AND o.deleted_at IS NULL "
+                    "ORDER BY o.created_at DESC, oi.id DESC LIMIT 5"
+                ),
+                binds,
+            )
+        ).all()
+        merge_pending = int(
+            (
+                await session.execute(
+                    text(
+                        "SELECT count(*) FROM identity_merge_candidates "
+                        "WHERE tenant_id = :tenant_id AND status = 'pending' "
+                        "AND (customer_a_id = :customer_id OR customer_b_id = :customer_id)"
+                    ),
+                    binds,
+                )
+            ).scalar_one()
+        )
+        return {
+            "preferences": {"sizes": top(sizes), "colors": top(colors)},
+            "last_items": [
+                {
+                    "title": r.title,
+                    "size": r.size,
+                    "color": r.color,
+                    "quantity": int(r.quantity or 0),
+                    "created_at": _iso(r.created_at),
+                }
+                for r in item_rows
+            ],
+            "merge_pending": merge_pending,
+        }
 
     @staticmethod
     async def _orders_count(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> int:

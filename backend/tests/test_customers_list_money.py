@@ -1,10 +1,10 @@
-"""GET /customers money columns (customers page 2026-12-24).
+"""GET /customers row facts (customers page).
 
-The list table shows each customer's signed balance and nearest open
-installment due date; those facts live in customer_accounts' tables, so
-``page_extras`` reads them in one query and the summary carries a count
-for every filter chip. Sorts by balance / nearest due page on the same
-computed values the columns display.
+The main surface is apparel-focused (HAMED 2026-12-25): purchases,
+recency, sizes, channels, segments — debt/deposit has no cards,
+filters or columns there. ``page_extras`` still carries the signed
+balance for the profile's account-tab gate, plus the sizes the
+customer buys and the channels they are known on, in one query.
 """
 
 from __future__ import annotations

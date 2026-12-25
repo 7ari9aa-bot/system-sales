@@ -144,7 +144,7 @@ test("orb docked in sidebar; chips wrap; rows compact; empties distribute", asyn
       overflowX: document.scrollingElement.scrollWidth - window.innerWidth,
     };
   });
-  expect(cust.chipCount).toBe(11);
+  expect(cust.chipCount).toBe(7);
   expect(cust.chipsClipped).toBe(0);
   expect(cust.groupScrollsX).toBe(false);
   expect(Math.max(...cust.rowHeights)).toBeLessThanOrEqual(72);

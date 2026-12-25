@@ -4,9 +4,11 @@ import path from "node:path";
 
 /**
  * Customers truly-empty vs populated (HAMED 2026-12-25): an empty book
- * is a compact honest empty state — single import/add actions, no four
- * zero money cards, no intro cards, no stretched void. The populated
- * page keeps its money strip, wrapping chips and every row visible.
+ * is a compact honest empty state — single import/add actions, no
+ * intro cards, no stretched void. Debt/deposit has NO main-surface
+ * presence (uncommon in apparel shops): no money cards, no debt
+ * filters/columns; the populated page shows purchases, recency,
+ * sizes, channels and segment chips, every row visible.
  * Screenshots (1920x922) go to CUSTOMERS_SCREENS when set.
  */
 const SHOTS = process.env.CUSTOMERS_SCREENS;
@@ -21,10 +23,8 @@ const customers = Array.from({ length: 5 }, (_, i) => ({
   is_archived: false,
   created_at: "2026-12-01T00:00:00Z",
   account_balance: i === 0 ? "450" : "0",
-  has_account: i === 0,
-  nearest_due_date: i === 0 ? "2026-12-20" : null,
-  nearest_due_remaining: i === 0 ? "450" : null,
-  overdue_days: i === 0 ? 4 : null,
+  sizes: i === 0 ? ["XL", "L"] : ["M"],
+  channels: i === 0 ? ["whatsapp"] : [],
   last_purchase_at: "2026-12-24T10:00:00Z",
   orders_count: 1,
   tags: [],
@@ -67,10 +67,6 @@ async function mock(page, state) {
         ? { items: [], next_cursor: null, summary: EMPTY_SUMMARY }
         : { items: filteredOut ? [] : customers, next_cursor: null, summary: FULL_SUMMARY });
     }
-    if (p === "/customer-accounts/receivables/summary")
-      return send(state.empty
-        ? { total_owed: "0", debtors: 0, overdue_amount: "0", overdue_count: 0, due_next_7_days: "0", deposits_held: "0" }
-        : { total_owed: "450", debtors: 1, overdue_amount: "450", overdue_count: 1, due_next_7_days: "0", deposits_held: "0" });
     if (p.includes("/realtime/")) return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
     return send({});
   });
@@ -82,7 +78,7 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(SHOTS, `${name}-1920x922.png`) });
 }
 
-test("customers truly empty is compact; populated keeps strip, chips, rows", async ({ page }) => {
+test("customers truly empty is compact; populated has no debt surface", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1920, height: 922 });
   const state = { empty: true };
@@ -116,11 +112,16 @@ test("customers truly empty is compact; populated keeps strip, chips, rows", asy
   expect(empty.overflowX).toBeLessThanOrEqual(1);
   await shot(page, "customers-empty");
 
-  // Populated: money strip, all chips, all rows visible, no filler panel.
+  // Populated: no debt cards/filters/columns, sizes+channels, rows visible.
   state.empty = false;
   await page.goto("/customers", { waitUntil: "domcontentloaded" });
   await expect(page.locator("main table tbody tr").first()).toBeVisible();
-  await expect(page.getByLabel("ملخص أموال العملاء")).toBeVisible();
+  await expect(page.getByLabel("ملخص أموال العملاء")).toHaveCount(0);
+  await expect(page.getByText("إجمالي الدين على العملاء")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /عليه مبلغ/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /له عربون/ })).toHaveCount(0);
+  await expect(page.getByText("مقاساته")).toBeVisible();
+  await expect(page.locator("main table").getByText("XL").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /استيراد/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: /تصدير/ })).toHaveCount(1);
   const full = await page.evaluate(() => {
@@ -137,7 +138,7 @@ test("customers truly empty is compact; populated keeps strip, chips, rows", asy
     };
   });
   console.log("customers-populated measurements", JSON.stringify(full));
-  expect(full.chipCount).toBe(11);
+  expect(full.chipCount).toBe(7);
   expect(full.chipsClipped).toBe(0);
   expect(full.rowCount).toBe(5);
   expect(full.rowsVisible).toBe(5);
@@ -145,12 +146,12 @@ test("customers truly empty is compact; populated keeps strip, chips, rows", asy
   expect(full.overflowX).toBeLessThanOrEqual(1);
   await shot(page, "customers-populated");
 
-  // Filtered-empty (له عربون = 0): directly on the page, no boxed
+  // Filtered-empty (منقطع = 0): directly on the page, no boxed
   // enclosure, no duplicated segment cards below (HAMED 2026-12-25).
-  await page.getByRole("button", { name: /له عربون/ }).click();
-  await expect(page.getByText(/لا يوجد عملاء في «له عربون»/)).toBeVisible();
+  await page.getByRole("button", { name: /منقطع/ }).click();
+  await expect(page.getByText(/لا يوجد عملاء في «منقطع»/)).toBeVisible();
   const filtered = await page.evaluate(() => {
-    const title = [...document.querySelectorAll("main h2")].find((el) => el.textContent.includes("له عربون"));
+    const title = [...document.querySelectorAll("main h2")].find((el) => el.textContent.includes("منقطع"));
     let boxed = false;
     for (let el = title; el && el.tagName !== "MAIN"; el = el.parentElement) {
       if ((el.className || "").includes("border-border")) boxed = true;
