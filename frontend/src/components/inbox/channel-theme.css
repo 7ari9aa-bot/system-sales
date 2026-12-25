@@ -46,6 +46,7 @@
 @keyframes inbox-menu-in{from{opacity:0;transform:translateY(8px) scale(.94)}to{opacity:1;transform:none}}
 @keyframes inbox-send-pop{from{opacity:0;transform:scale(.6) rotate(-24deg)}to{opacity:1;transform:none}}
 @keyframes inbox-pill-in{from{opacity:0;transform:translateY(4px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes inbox-channel-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes inbox-typing-dot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-3px);opacity:1}}
 .inbox-msg-in{animation:inbox-msg-in .34s cubic-bezier(.16,1,.3,1) both;transform-origin:bottom center}
 .inbox-panel-in{animation:inbox-panel-in .38s cubic-bezier(.16,1,.3,1) both}
@@ -62,12 +63,11 @@
 .inbox-pill:hover{transform:translateY(-1px)}
 .inbox-pill:active{transform:scale(.95)}
 .inbox-typing-dot{animation:inbox-typing-dot 1.1s ease-in-out infinite}
+.inbox-channel-in{animation:inbox-channel-in .3s cubic-bezier(.16,1,.3,1) both}
 .inbox-typing-dot:nth-child(2){animation-delay:.15s}
 .inbox-typing-dot:nth-child(3){animation-delay:.3s}
 @media (prefers-reduced-motion:reduce){
-  .inbox-msg-in,.inbox-panel-in,.inbox-menu-in,.inbox-send-pop,.inbox-pill{animation:inbox-pill-in .28s cubic-bezier(.16,1,.3,1) both;transition:background-color .2s ease,color .2s ease,border-color .2s ease,transform .18s cubic-bezier(.16,1,.3,1)}
-.inbox-pill:hover{transform:translateY(-1px)}
-.inbox-pill:active{transform:scale(.95)}
+  .inbox-msg-in,.inbox-panel-in,.inbox-menu-in,.inbox-send-pop,.inbox-pill,.inbox-channel-in{animation:none;transition:none}
 .inbox-typing-dot{animation:none}
   .inbox-row,.inbox-press,.inbox-composer,.inbox-pill{transition:none}
   .inbox-row:active,.inbox-press:hover,.inbox-press:active,.inbox-pill:hover,.inbox-pill:active{transform:none}

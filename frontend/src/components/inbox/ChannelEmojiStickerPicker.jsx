@@ -130,11 +130,11 @@ export default function ChannelEmojiStickerPicker({
       role="dialog"
       aria-label={isAr ? "لوحة الرموز" : "Emoji picker"}
       className={cn(
-        "inbox-menu-in absolute bottom-16 start-3 z-40 rounded-2xl shadow-2xl border flex flex-col overflow-hidden",
-        isWhatsApp ? "w-[min(560px,calc(100%-1.5rem))]" : "w-[min(340px,calc(100%-1.5rem))]",
+        "inbox-menu-in absolute bottom-14 start-3 z-40 rounded-2xl shadow-2xl border flex flex-col overflow-hidden origin-bottom-start",
+        isWhatsApp ? "w-[min(500px,calc(100%-1.5rem))]" : "w-[min(320px,calc(100%-1.5rem))]",
         isWhatsApp ? "bg-[var(--wa-bg-panel)] border-[color:var(--wa-divider)] text-[color:var(--wa-text)]" : "bg-card border-border"
       )}
-      style={{ height: isWhatsApp ? "min(420px, 62dvh)" : "min(340px, 58dvh)" }} data-testid="emoji-panel"
+      style={{ height: isWhatsApp ? "min(380px, 58dvh)" : "min(300px, 52dvh)" }} data-testid="emoji-panel"
     >
       {/* Top Header Tabs */}
       <div className={cn("flex items-center justify-between border-b px-2 py-1.5", isWhatsApp ? "border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)]" : "border-border/80 bg-surface/50")}>

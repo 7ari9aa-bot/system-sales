@@ -56,7 +56,7 @@ describe("WhatsApp retest + Instagram batch 1 (2026-12-25)", () => {
 
   test("Instagram emoji panel is compact in px, not rem", () => {
     const out = renderToStaticMarkup(<ChannelEmojiStickerPicker isOpen lang="ar" closeOnSelect onClose={() => {}} onSelectEmoji={() => {}} />);
-    expect(out).toContain("min(340px");
+    expect(out).toContain("min(320px");
     expect(out).not.toContain("sm:w-96");
   });
 });

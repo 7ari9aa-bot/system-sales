@@ -8,7 +8,7 @@ import { appendLocalMessage } from "@/lib/inboxSend";
 describe("live WhatsApp defects 2026-12-25", () => {
   test("emoji panel is compact and has no tofu-prone newer emoji", () => {
     const out = renderToStaticMarkup(<ChannelEmojiStickerPicker isOpen isWhatsApp lang="ar" onClose={() => {}} onSelectEmoji={() => {}} />);
-    expect(out).toContain("min(420px");
+    expect(out).toContain("min(380px");
     const all = EMOJI_CATEGORIES.flatMap((c) => c.emojis);
     for (const e of ["🫐", "🥸", "🪙"]) expect(all).not.toContain(e);
   });
