@@ -8,6 +8,8 @@ import ContactInfoPanel from "./ContactInfoPanel";
 import MessageMenu from "./MessageMenu";
 import WhatsAppBubble from "./WhatsAppBubble";
 import ChannelEmojiStickerPicker from "../ChannelEmojiStickerPicker";
+import ChatList from "./ChatList";
+import { readFileSync } from "node:fs";
 
 const th = { out: "#d9fdd3", outText: "#111", in: "#fff", inText: "#111", tail: true };
 const now = new Date("2026-12-25T12:00:00Z");
@@ -85,5 +87,24 @@ describe("exact WhatsApp Web transfer geometry", () => {
     expect(out).toContain("grid-cols-12");
     for (const id of ["picker-tab-emoji", "picker-tab-gif", "picker-tab-sticker"]) expect(out).toContain(id);
     expect(out).toContain('data-testid="emoji-search"');
+  });
+
+  test("empty list: WhatsApp header, grey active pill row without visible scrollbar", () => {
+    const out = renderToStaticMarkup(React.createElement(ChatList, {
+      rows: [], activeId: null, lang: "ar", onOpen() {}, onChange() {},
+    }));
+    expect(out).toContain('data-testid="chat-list-header"');
+    expect(out).toContain('data-testid="chat-list-empty"');
+    expect(out).toContain("wa-pill-row");
+    expect(out).not.toContain("overflow-x-auto px-3 pb-2.5 scrollbar-thin");
+    const theme = readFileSync(new URL("./whatsapp-theme.css", import.meta.url), "utf8");
+    expect(theme).toContain("--wa-pill-active: #f0f2f5");
+    expect(theme).not.toContain("--wa-pill-active: #d9fdd3");
+  });
+
+  test("workspace grid has a divider item so chat cannot land in the 1px track", () => {
+    const src = readFileSync(new URL("../../../pages/inbox/InboxWorkspace.jsx", import.meta.url), "utf8");
+    expect(src).toContain('data-testid="wa-list-divider"');
+    expect(src).toContain("lg:grid-cols-[var(--inbox-chat-list-width)_1px_minmax(0,1fr)]");
   });
 });

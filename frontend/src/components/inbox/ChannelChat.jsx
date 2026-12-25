@@ -486,8 +486,8 @@ export default function ChannelChat({
 
   if (!conversation) {
     return (
-      <div className={cn("flex-1 grid place-items-center border bg-card text-center p-8", isWhatsApp ? "rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-[var(--ig-bg)]" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
-        <div>
+      <div className={cn("flex-1 grid h-full w-full min-w-0 place-items-center border bg-card text-center p-8", isWhatsApp ? "wa-scope rounded-xl border-[color:var(--wa-divider)] bg-[var(--wa-bg-chat)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-[var(--ig-bg)]" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
+        <div className="w-full max-w-sm">
           <div className="h-12 w-12 rounded-full bg-surface grid place-items-center mx-auto mb-3">
             <MessagesSquare aria-hidden="true" data-testid="chat-empty-icon" className="h-5 w-5 text-muted-foreground" />
           </div>
