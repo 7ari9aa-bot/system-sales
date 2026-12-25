@@ -192,6 +192,9 @@ class CustomerSummary(BaseModel):
     name: str
     phone: str | None = None  # redacted (§146) without pii:read
     email: str | None = None
+    # True when phone/email were withheld, so the list says "hidden"
+    # instead of claiming the customer has no number.
+    pii_redacted: bool = False
     lifetime_value: str = Field(
         description="str(Decimal) (§47/ADR-053) — never parse this as a float."
     )
@@ -261,7 +264,9 @@ class TagOut(BaseModel):
 class IdentityOut(BaseModel):
     id: UUID
     channel: str
-    external_id: str
+    # Redacted (§146) without pii:read, like phone/email: the channel is
+    # visible, the handle that reaches the person is not.
+    external_id: str | None = None
     # Instagram only, filled once the profile was read (None = not known, never a guess).
     username: str | None = None
     verified: bool | None = None
@@ -304,6 +309,10 @@ class CustomerDetail(BaseModel):
     name: str
     phone: str | None = None
     email: str | None = None
+    # True when phone/email/identities/addresses/notes were withheld for
+    # lack of pii:read (§146) — the client must say "hidden", never
+    # "no phone / no address / no notes", and must not echo blanks back.
+    pii_redacted: bool = False
     locale: str | None = None
     version: int = Field(description="Row version — the If-Match/ETag token (G-15).")
     lifetime_value: str = Field(description="str(Decimal) (§47).")
@@ -339,6 +348,8 @@ class Customer360Profile(BaseModel):
     name: str
     phone: str | None = None
     email: str | None = None
+    # See CustomerDetail.pii_redacted.
+    pii_redacted: bool = False
     locale: str | None = None
     lifetime_value: str = Field(description="str(Decimal) (§47).")
     # Ledger balance for the profile's account tab gate: the tab only
@@ -422,6 +433,10 @@ class Customer360Stats(BaseModel):
     # Every order the customer has, not just the page `_orders` returned: the drawer
     # labels this "Total Orders" and divides lifetime value by it.
     orders_total: int
+    # Same honesty for returns: the page is capped, the count is not, so
+    # the drawer can page older returns instead of silently truncating.
+    returns_shown: int = 0
+    returns_total: int = 0
     conversations_shown: int
     tasks_shown: int
     open_tasks: int

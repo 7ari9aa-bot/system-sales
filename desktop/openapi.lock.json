@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 937,
-    "sha256": "f4717d26e34d2dbda62273f278c5f2bd27ca493eeee4a9c576c165b764fe0b0d",
+    "sha256": "e9a0445888a11ae5dd7e9f3be848dbf55dc67a74ae2829839ca9646e472fa04b",
     "typed_operations": 485
   },
   "spec": {
@@ -10038,6 +10038,11 @@
               ],
               "title": "Phone"
             },
+            "pii_redacted": {
+              "default": false,
+              "title": "Pii Redacted",
+              "type": "boolean"
+            },
             "updated_at": {
               "anyOf": [
                 {
@@ -10162,6 +10167,16 @@
               "description": "str(Decimal) (§47); committed-not-yet-collected.",
               "title": "Outstanding",
               "type": "string"
+            },
+            "returns_shown": {
+              "default": 0,
+              "title": "Returns Shown",
+              "type": "integer"
+            },
+            "returns_total": {
+              "default": 0,
+              "title": "Returns Total",
+              "type": "integer"
             },
             "tasks_shown": {
               "title": "Tasks Shown",
@@ -10423,6 +10438,11 @@
                 }
               ],
               "title": "Phone"
+            },
+            "pii_redacted": {
+              "default": false,
+              "title": "Pii Redacted",
+              "type": "boolean"
             },
             "tags": {
               "items": {
@@ -10812,6 +10832,11 @@
                 }
               ],
               "title": "Phone"
+            },
+            "pii_redacted": {
+              "default": false,
+              "title": "Pii Redacted",
+              "type": "boolean"
             },
             "sizes": {
               "default": [],
@@ -17547,8 +17572,15 @@
               "type": "string"
             },
             "external_id": {
-              "title": "External Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "External Id"
             },
             "follower_count": {
               "anyOf": [
@@ -17613,8 +17645,7 @@
           },
           "required": [
             "id",
-            "channel",
-            "external_id"
+            "channel"
           ],
           "title": "IdentityOut",
           "type": "object"
@@ -65622,6 +65653,7 @@
       },
       "/api/v1/customers/{customer_id}": {
         "get": {
+          "description": "One customer's profile. §146 applies here exactly as on the list,\nexport and merge review: without pii:read the phone/email, identity\nhandles, addresses and internal notes are withheld (pii_redacted\ntells the client to say \"hidden\", not \"none\").",
           "operationId": "get_customer_api_v1_customers__customer_id__get",
           "parameters": [
             {
@@ -65860,7 +65892,7 @@
       },
       "/api/v1/customers/{customer_id}/360": {
         "get": {
-          "description": "Spec W5: one composed record — profile, orders, payments, conversations,\ntasks and a merged timeline, so the record page needs a single round trip.",
+          "description": "Spec W5: one composed record — profile, orders, payments, conversations,\ntasks and a merged timeline, so the record page needs a single round trip.\n\n§146 redaction follows the caller's pii:read grant, and orders /\nreturns page by offset: \"load older\" must walk past 100 rows, not\nask for a limit this route refuses.",
           "operationId": "get_customer_360_api_v1_customers__customer_id__360_get",
           "parameters": [
             {
@@ -65894,6 +65926,28 @@
                 "maximum": 200,
                 "minimum": 1,
                 "title": "Timeline Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "orders_offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Orders Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "returns_offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Returns Offset",
                 "type": "integer"
               }
             },
@@ -66575,6 +66629,7 @@
       },
       "/api/v1/customers/{customer_id}/notes": {
         "get": {
+          "description": "Internal staff notes — withheld without pii:read (§146), the same\nrule the profile and 360 now apply; this list was the side door.",
           "operationId": "list_customer_notes_api_v1_customers__customer_id__notes_get",
           "parameters": [
             {

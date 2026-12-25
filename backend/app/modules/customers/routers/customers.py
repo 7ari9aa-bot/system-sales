@@ -30,7 +30,7 @@ from app.modules.customers.schemas import (
     NoteBody,
     TagBody,
 )
-from app.modules.customers.service import CustomerService
+from app.modules.customers.service import CustomerService, redacted_customer_extra
 from app.modules.customers.timeline import Customer360Service
 from app.modules.errors import NotFoundError
 from app.modules.identity.deps import TenantContext, get_tenant_ctx
@@ -206,10 +206,19 @@ async def lookup_customer_by_phone(
     return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
-def _identity_out(identity) -> dict:
-    """An identity plus what its channel told us about the person (Instagram profile)."""
+def _identity_out(identity, *, reveal_pii: bool = False) -> dict:
+    """An identity plus what its channel told us about the person (Instagram profile).
+
+    §146: the handle (external_id / username) reaches the person, so it
+    is withheld without pii:read exactly like phone/email on the list;
+    the channel itself stays visible.
+    """
     extra = identity.extra if isinstance(getattr(identity, "extra", None), dict) else {}
-    out = {"id": str(identity.id), "channel": identity.channel, "external_id": identity.external_id}
+    out = {
+        "id": str(identity.id),
+        "channel": identity.channel,
+        "external_id": identity.external_id if reveal_pii else None,
+    }
     for key, kind in (
         ("username", str),
         ("verified", bool),
@@ -217,6 +226,8 @@ def _identity_out(identity) -> dict:
         ("follows_you", bool),
         ("you_follow", bool),
     ):
+        if key == "username" and not reveal_pii:
+            continue
         value = extra.get(key)
         if isinstance(value, kind) and not (kind is int and isinstance(value, bool)):
             out[key] = value
@@ -335,6 +346,11 @@ async def import_customers(body: ImportBody, ctx: WriteCtx):
 
 @router.get("/customers/{customer_id}", response_model=schemas.CustomerDetail)
 async def get_customer(ctx: ReadCtx, customer_id: UUID, response: Response):
+    """One customer's profile. §146 applies here exactly as on the list,
+    export and merge review: without pii:read the phone/email, identity
+    handles, addresses and internal notes are withheld (pii_redacted
+    tells the client to say "hidden", not "none")."""
+    reveal_pii = "pii:read" in ctx.permission_codes
     customer = await CustomerService.get(ctx.session, ctx.tenant_id, customer_id)
     tags = await CustomerService.list_tags(ctx.session, ctx.tenant_id, customer_id)
     identities = await CustomerService.list_identities(ctx.session, ctx.tenant_id, customer_id)
@@ -346,18 +362,19 @@ async def get_customer(ctx: ReadCtx, customer_id: UUID, response: Response):
     return {
         "id": str(customer.id),
         "name": customer.name,
-        "phone": customer.phone,
-        "email": customer.email,
+        "phone": customer.phone if reveal_pii else None,
+        "email": customer.email if reveal_pii else None,
+        "pii_redacted": not reveal_pii,
         "locale": customer.locale,
         "version": customer.version,
         "lifetime_value": str(customer.lifetime_value),
         "is_blocked": bool(customer.is_blocked),
-        "extra": customer.extra or {},
+        "extra": (customer.extra or {}) if reveal_pii else redacted_customer_extra(customer.extra),
         "deleted_at": customer.deleted_at.isoformat() if customer.deleted_at else None,
         "created_at": customer.created_at.isoformat() if customer.created_at else None,
         "updated_at": customer.updated_at.isoformat() if customer.updated_at else None,
         "tags": [{"id": str(t.id), "name": t.name, "color": t.color} for t in tags],
-        "identities": [_identity_out(i) for i in identities],
+        "identities": [_identity_out(i, reveal_pii=reveal_pii) for i in identities],
         "addresses": [
             {
                 "id": str(a.id),
@@ -371,7 +388,9 @@ async def get_customer(ctx: ReadCtx, customer_id: UUID, response: Response):
                 "is_default": a.is_default,
             }
             for a in addresses
-        ],
+        ]
+        if reveal_pii
+        else [],
         "notes": [
             {
                 "id": str(n.id),
@@ -380,7 +399,9 @@ async def get_customer(ctx: ReadCtx, customer_id: UUID, response: Response):
                 "created_at": n.created_at.isoformat() if n.created_at else None,
             }
             for n in notes
-        ],
+        ]
+        if reveal_pii
+        else [],
     }
 
 
@@ -390,15 +411,24 @@ async def get_customer_360(
     customer_id: UUID,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     timeline_limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    orders_offset: Annotated[int, Query(ge=0)] = 0,
+    returns_offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Spec W5: one composed record — profile, orders, payments, conversations,
-    tasks and a merged timeline, so the record page needs a single round trip."""
+    tasks and a merged timeline, so the record page needs a single round trip.
+
+    §146 redaction follows the caller's pii:read grant, and orders /
+    returns page by offset: "load older" must walk past 100 rows, not
+    ask for a limit this route refuses."""
     return await Customer360Service.build(
         ctx.session,
         ctx.tenant_id,
         customer_id,
         limit=limit,
         timeline_limit=timeline_limit,
+        reveal_pii="pii:read" in ctx.permission_codes,
+        orders_offset=orders_offset,
+        returns_offset=returns_offset,
     )
 
 
@@ -499,6 +529,13 @@ async def remove_customer_tag(customer_id: UUID, tag_name: str, ctx: WriteCtx):
 
 @router.get("/customers/{customer_id}/notes", response_model=list[schemas.NoteOut])
 async def list_customer_notes(ctx: ReadCtx, customer_id: UUID):
+    """Internal staff notes — withheld without pii:read (§146), the same
+    rule the profile and 360 now apply; this list was the side door."""
+    if "pii:read" not in ctx.permission_codes:
+        # Still 404 for a customer outside the tenant: an empty list for
+        # a real customer, never a probe that skips existence.
+        await CustomerService.get(ctx.session, ctx.tenant_id, customer_id)
+        return []
     notes = await CustomerService.list_notes(ctx.session, ctx.tenant_id, customer_id)
     return [
         {

@@ -30,10 +30,10 @@ beforeEach(() => {
 });
 
 test("schedule shows paid + overdue and reminder is explicit", async () => {
-  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  const open = vi.spyOn(window, "open").mockImplementation(() => ({}));
   render(
     <I18nProvider forceLang="ar">
-      <CustomerInstallments customerId="c-1" owesCents={20000} canManage reloadTick={0} />
+      <CustomerInstallments customerId="c-1" owesCents={20000} canManage canRemind reloadTick={0} />
     </I18nProvider>,
   );
   expect(await screen.findByText("متأخر")).toBeTruthy();
@@ -52,11 +52,35 @@ test("reminder refusal (no consent) is shown, nothing opens", async () => {
   const open = vi.spyOn(window, "open").mockImplementation(() => null);
   render(
     <I18nProvider forceLang="ar">
-      <CustomerInstallments customerId="c-1" owesCents={20000} canManage reloadTick={0} />
+      <CustomerInstallments customerId="c-1" owesCents={20000} canManage canRemind reloadTick={0} />
     </I18nProvider>,
   );
   fireEvent.click(await screen.findByRole("button", { name: /تذكير واتساب/ }));
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(open).not.toHaveBeenCalled();
+  open.mockRestore();
+});
+
+test("read-only (no customers:write): no reminder button to 403 on", async () => {
+  render(
+    <I18nProvider forceLang="ar">
+      <CustomerInstallments customerId="c-1" owesCents={20000} canManage={false} canRemind={false} reloadTick={0} />
+    </I18nProvider>,
+  );
+  expect(await screen.findByText("متأخر")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /تذكير واتساب/ })).toBeNull();
+});
+
+test("blocked popup: no fake success — honest error plus the link", async () => {
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  render(
+    <I18nProvider forceLang="ar">
+      <CustomerInstallments customerId="c-1" owesCents={20000} canManage canRemind reloadTick={0} />
+    </I18nProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /تذكير واتساب/ }));
+  expect(await screen.findByText(/منع فتح واتساب/)).toBeTruthy();
+  expect(screen.queryByText(/تم تسجيل التذكير وفتح واتساب/)).toBeNull();
+  expect(screen.getByRole("link", { name: /فتح واتساب بالرسالة الجاهزة/ })).toBeTruthy();
   open.mockRestore();
 });

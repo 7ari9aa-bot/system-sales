@@ -29,3 +29,24 @@ def _canonical_or_raw(raw: str | None, normalize) -> str | None:
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def redacted_customer_extra(extra: dict | None) -> dict:
+    """``customers.extra`` as a caller WITHOUT ``pii:read`` may see it (§146).
+
+    The bag is free-form (PATCH accepts it whole), so anything PII-shaped
+    at the top level goes, and the clienteling profile keeps sizes /
+    preferences but loses the birthday. The stored row is untouched —
+    this copies, never mutates.
+    """
+    from app.core.field_auth import INTERNAL_FIELDS, PII_FIELDS, SECRET_FIELDS
+
+    out = {
+        key: value
+        for key, value in dict(extra or {}).items()
+        if key not in PII_FIELDS | INTERNAL_FIELDS | SECRET_FIELDS
+    }
+    profile = out.get("profile")
+    if isinstance(profile, dict):
+        out["profile"] = {k: v for k, v in profile.items() if k != "birthday"}
+    return out

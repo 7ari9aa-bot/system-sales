@@ -44,7 +44,9 @@ def _customer_summary(customer, *, permission_codes: set[str] | None = None) -> 
         raw.update(extras)
     if permission_codes is None:
         return raw
-    return redact_customer(raw, permission_codes=permission_codes)
+    redacted = redact_customer(raw, permission_codes=permission_codes)
+    redacted["pii_redacted"] = "pii:read" not in permission_codes
+    return redacted
 
 
 def _canonicalize_contact_fields(fields: dict) -> dict:

@@ -45,7 +45,7 @@ function money(cents) {
   return formatCurrency(cents / 100);
 }
 
-export default function CustomerAccountPanel({ customerId, customerName: customerNameProp }) {
+export default function CustomerAccountPanel({ customerId, customerName: customerNameProp, onMoneyChanged }) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -258,6 +258,10 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       setReason("");
       setNotice(t(`customerAccount.done.${postKind}`, { name: customerName }));
       setReloadTick((n) => n + 1);
+      // Collection moved the balance: the profile and the customers
+      // list (summary counters + row) must refresh, not keep showing
+      // pre-collection numbers until a manual reload.
+      onMoneyChanged?.();
     } catch (err) {
       // The key is kept: pressing confirm again retries the SAME intention,
       // so a posting that landed but whose reply was lost replays instead
@@ -578,6 +582,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
           customerId={customerId}
           owesCents={Math.max(balanceCents, 0)}
           canManage={canManage}
+          canRemind={canTakeMoney}
           reloadTick={reloadTick}
         />
         </div>
@@ -655,6 +660,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
                           onDone={() => {
                             setNotice(t("customerAccount.reverse.done", { name: customerName }));
                             setReloadTick((n) => n + 1);
+                            onMoneyChanged?.();
                           }}
                         />
                       )}

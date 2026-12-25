@@ -20,7 +20,9 @@ class Customer360Query:
     """
 
     @staticmethod
-    async def get_360(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> dict:
+    async def get_360(
+        session: AsyncSession, tenant_id: UUID, customer_id: UUID, *, reveal_pii: bool = False
+    ) -> dict:
         """Return a dict with customer info, recent orders, conversations,
         lifetime_value, and memories — all read-optimized."""
         customer_row = (
@@ -37,6 +39,10 @@ class Customer360Query:
         if customer_row is None:
             raise NotFoundError(f"customer {customer_id} not found")
         customer_info = dict(customer_row._mapping)
+        if not reveal_pii:
+            # §146, same rule as every customer read: fail closed.
+            customer_info["phone"] = None
+            customer_info["email"] = None
 
         order_rows = (
             await session.execute(

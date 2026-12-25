@@ -128,7 +128,8 @@ export default function CustomerDrawer({
   const [editForm, setEditForm] = useState({ name: "", phone: "", email: "" });
   const [savingEdit, setSavingEdit] = useState(false);
   const [archiving, setArchiving] = useState(false);
-  const [ordersLimit, setOrdersLimit] = useState(50);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
   const [actionError, setActionError] = useState("");
   const [confirming, setConfirming] = useState(null); // {kind: block|archive|tag, tag?}
   const closeRef = useRef(null);
@@ -162,6 +163,10 @@ export default function CustomerDrawer({
     return () => document.removeEventListener("keydown", onKey);
   }, [isPage, customer?.id, confirming, onClose]);
 
+  const isArRef = useRef(isAr);
+  isArRef.current = isAr;
+  const PAGE_SIZE = 50;
+
   useEffect(() => {
     if (!customer?.id) {
       setRecord(null);
@@ -170,27 +175,97 @@ export default function CustomerDrawer({
     let alive = true;
     // B-07: NOTHING carries across customers — tab, draft tag/note, edit
     // form and errors all reset when the drawer opens another person.
+    // This effect is ONLY for opening a customer (or an explicit retry):
+    // paging older orders/returns must never re-run it, or the merchant
+    // is kicked back to the overview and the record blanks (and the old
+    // limit+50 walk hit the route's 100 cap and failed outright).
     setRecord(null);
     setError(null);
     setActionError("");
+    setOlderError("");
     setActiveTab("overview");
     setNewTag("");
     setNewNote("");
     setEditing(false);
-    setOrdersLimit(50);
     setLoading(true);
-    api(`/customers/${customer.id}/360?limit=${ordersLimit}&timeline_limit=100`)
+    api(`/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100`)
       .then((data) => {
         if (alive) setRecord(data);
       })
       .catch((e) => {
-        if (alive) setError(e?.message || (isAr ? "تعذر تحميل بيانات العميل الكاملة." : "Could not load the customer record."));
+        if (alive) setError(e?.message || (isArRef.current ? "تعذر تحميل بيانات العميل الكاملة." : "Could not load the customer record."));
       })
       .finally(() => {
         if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, [customer?.id, retryAttempt, isAr, ordersLimit]);
+  }, [customer?.id, retryAttempt]);
+
+  // Older orders/returns: fetch the NEXT page by offset and append.
+  // Tab, record and scroll stay exactly where the merchant left them;
+  // a failure is an inline error in the tab, not a lost record.
+  async function loadOlder() {
+    if (loadingOlder || !customer?.id || !record) return;
+    setLoadingOlder(true);
+    setOlderError("");
+    try {
+      const data = await api(
+        `/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100` +
+        `&orders_offset=${record.orders?.length || 0}&returns_offset=${record.returns?.length || 0}`,
+      );
+      setRecord((prev) => {
+        if (!prev) return prev;
+        const merge = (have, next) => {
+          const seen = new Set((have || []).map((row) => row.id));
+          return [...(have || []), ...(next || []).filter((row) => !seen.has(row.id))];
+        };
+        const orders = merge(prev.orders, data.orders);
+        const returns = merge(prev.returns, data.returns);
+        return {
+          ...prev,
+          orders,
+          returns,
+          stats: {
+            ...prev.stats,
+            ...data.stats,
+            orders_shown: orders.length,
+            returns_shown: returns.length,
+          },
+          payments: data.payments || prev.payments,
+        };
+      });
+    } catch (e) {
+      setOlderError(e?.message || (isAr ? "تعذر تحميل الأقدم. حاول مرة أخرى." : "Could not load older rows. Try again."));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  // After a collection (payment/deposit/adjustment/reversal) the money
+  // facts moved: refresh the profile balance + payments in place —
+  // keeping tab and already-loaded older pages — and tell the list so
+  // its summary counters and row stop showing pre-collection numbers.
+  async function handleMoneyChanged() {
+    if (!customer?.id) return;
+    try {
+      const data = await api(`/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100`);
+      setRecord((prev) => (prev ? {
+        ...prev,
+        customer: { ...prev.customer, ...data.customer },
+        payments: data.payments || prev.payments,
+        stats: { ...prev.stats, ...data.stats },
+      } : prev));
+      onCustomerUpdated?.({
+        id: customer.id,
+        account_balance: data.customer?.account_balance,
+        moneyChanged: true,
+      });
+    } catch {
+      // The collection itself already succeeded and the account panel
+      // reloaded its own statement; still flag the list as stale.
+      onCustomerUpdated?.({ id: customer.id, moneyChanged: true });
+    }
+  }
 
   if (!customer) return null;
 
@@ -198,6 +273,13 @@ export default function CustomerDrawer({
   const effectiveBalance =
     profile?.account_balance != null ? Number(profile.account_balance) : knownBalance;
   const hasRealBalance = effectiveBalance != null && effectiveBalance !== 0;
+  // Once the merchant is ON the account tab it stays until they leave:
+  // collecting the last pound must not unmount the panel mid-statement.
+  const showAccountTab = hasRealBalance || activeTab === "account";
+  // §146: without pii:read the server withholds phone/email/handles/
+  // addresses/notes. The UI says "hidden", never "none", and never
+  // echoes the blanks back over the real values on save.
+  const piiRedacted = Boolean(profile.pii_redacted);
   const isBlocked = Boolean(profile.is_blocked);
   const orders = record?.orders || [];
   const timeline = record?.timeline || [];
@@ -224,6 +306,7 @@ export default function CustomerDrawer({
   // (and an average order value divided by 50). Older responses without the count fall
   // back to the page length.
   const ordersCount = record?.stats?.orders_total ?? orders.length;
+  const returnsTotal = record?.stats?.returns_total ?? returns.length;
   // Average order value is over the GROSS committed purchases, not the net:
   // a 450 sale fully returned is still a 450 order — dividing the net (0)
   // by the count showed "average order EGP 0" and hid the sale again.
@@ -329,11 +412,15 @@ export default function CustomerDrawer({
     try {
       const saved = await api(`/customers/${customer.id}`, {
         method: "PATCH",
-        body: {
-          name: editForm.name.trim(),
-          phone: editForm.phone.trim() || null,
-          email: editForm.email.trim() || null,
-        },
+        // Redacted contact fields are blanks we were never shown;
+        // sending them would erase the real phone/email. Name only.
+        body: piiRedacted
+          ? { name: editForm.name.trim() }
+          : {
+              name: editForm.name.trim(),
+              phone: editForm.phone.trim() || null,
+              email: editForm.email.trim() || null,
+            },
       });
       setRecord((prev) => (prev ? { ...prev, customer: { ...prev.customer, ...saved } } : prev));
       onCustomerUpdated?.({ ...customer, ...saved });
@@ -453,7 +540,7 @@ export default function CustomerDrawer({
                 )}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
-                <span>{profile.phone ? <bdi className="tabular-nums">{profile.phone}</bdi> : profile.email ? <bdi>{profile.email}</bdi> : isAr ? "بدون رقم هاتف" : "No phone number"}</span>
+                <span>{profile.phone ? <bdi className="tabular-nums">{profile.phone}</bdi> : profile.email ? <bdi>{profile.email}</bdi> : piiRedacted ? (isAr ? "بيانات التواصل مخفية — بدون صلاحية الاطلاع عليها" : "Contact details hidden — no permission to view them") : isAr ? "بدون رقم هاتف" : "No phone number"}</span>
                 {profile.created_at && (
                   <span>
                     {isAr ? "عميل منذ " : "Customer since "}
@@ -522,7 +609,7 @@ export default function CustomerDrawer({
 
         {/* Tabs Bar */}
         <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-card text-[14px] font-medium shrink-0 scrollbar-thin">
-          {hasRealBalance && (
+          {showAccountTab && (
           <button
             type="button"
             role="tab"
@@ -585,8 +672,8 @@ export default function CustomerDrawer({
 
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
-          {activeTab === "account" && hasRealBalance && (
-            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} />
+          {activeTab === "account" && showAccountTab && (
+            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} onMoneyChanged={handleMoneyChanged} />
           )}
 
           {activeTab !== "account" && loading && (
@@ -720,8 +807,8 @@ export default function CustomerDrawer({
                     </h4>
                     <p className="text-[14px] text-muted-foreground">
                       {isAr
-                        ? `${returns.length} مرتجع بإجمالي ${formatCurrency(returns.reduce((sum, r) => sum + Number(r.amount || 0), 0))} — آخرها ${returns[0].number}`
-                        : `${returns.length} returns totalling ${formatCurrency(returns.reduce((sum, r) => sum + Number(r.amount || 0), 0))} — latest ${returns[0].number}`}
+                        ? `${returnsTotal} مرتجع بإجمالي ${formatCurrency(refunded)} — آخرها ${returns[0].number}`
+                        : `${returnsTotal} returns totalling ${formatCurrency(refunded)} — latest ${returns[0].number}`}
                     </p>
                   </div>
                   )}
@@ -741,6 +828,7 @@ export default function CustomerDrawer({
                     customerId={customer.id}
                     profileExtra={profile.extra}
                     addresses={record?.addresses || []}
+                    piiRedacted={piiRedacted}
                   />
                   {/* Edit contact details (B-25) */}
                   <div className="rounded-xl border border-border bg-card p-4 space-y-4">
@@ -763,11 +851,11 @@ export default function CustomerDrawer({
                         </label>
                         <label className="block space-y-1">
                           <span className="text-[12px] text-muted-foreground">{isAr ? "رقم الهاتف" : "Phone"}</span>
-                          <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
+                          <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr" disabled={piiRedacted} placeholder={piiRedacted ? (isAr ? "مخفي — بدون صلاحية" : "Hidden — no permission") : undefined} value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
                         </label>
                         <label className="block space-y-1">
                           <span className="text-[12px] text-muted-foreground">{isAr ? "البريد الإلكتروني" : "Email"}</span>
-                          <input type="email" autoComplete="email" dir="ltr" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
+                          <input type="email" autoComplete="email" dir="ltr" disabled={piiRedacted} placeholder={piiRedacted ? (isAr ? "مخفي — بدون صلاحية" : "Hidden — no permission") : undefined} value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} className="h-10 w-full rounded-xl border border-border bg-card px-3 text-[14px] outline-none focus:ring-2 focus:ring-primary/40" />
                         </label>
                         <div className="flex justify-end gap-3">
                           <button type="button" disabled={savingEdit} onClick={() => setEditing(false)} className="min-h-10 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-50">{isAr ? "إلغاء" : "Cancel"}</button>
@@ -831,7 +919,9 @@ export default function CustomerDrawer({
                       ))}
                       {!profile.phone && !profile.email && identities.length === 0 && (
                         <p className="text-[14px] text-muted-foreground italic col-span-2">
-                          {isAr ? "لا توجد معرّفات قنوات مسجلة بعد." : "No channel identities recorded yet."}
+                          {piiRedacted
+                            ? (isAr ? "بيانات التواصل مخفية — بدون صلاحية الاطلاع عليها." : "Contact details are hidden — no permission to view them.")
+                            : (isAr ? "لا توجد معرّفات قنوات مسجلة بعد." : "No channel identities recorded yet.")}
                         </p>
                       )}
                     </div>
@@ -909,8 +999,13 @@ export default function CustomerDrawer({
                       <span>{isAr ? "الملاحظات الداخلية للموظفين" : "Internal Staff Notes"}</span>
                     </h4>
 
+                    {piiRedacted && (
+                      <p className="text-[14px] text-muted-foreground italic">
+                        {isAr ? "الملاحظات الداخلية مخفية — بدون صلاحية الاطلاع عليها." : "Internal notes are hidden — no permission to view them."}
+                      </p>
+                    )}
                     {/* Add note composer */}
-                    {canWrite && (
+                    {canWrite && !piiRedacted && (
                     <form onSubmit={handleAddNote} className="space-y-4">
                       <textarea
                         rows={2}
@@ -933,6 +1028,7 @@ export default function CustomerDrawer({
                     )}
 
                     {/* Notes List */}
+                    {!piiRedacted && (
                     <div className="space-y-4 pt-2">
                       {notes.map((note) => (
                         <div key={note.id} className="rounded-xl border border-border/80 bg-surface/50 p-3 text-[14px]">
@@ -947,6 +1043,7 @@ export default function CustomerDrawer({
                         <p className="text-[14px] text-muted-foreground italic">{isAr ? "لا توجد ملاحظات داخلية مسجلة بعد." : "No internal notes yet."}</p>
                       )}
                     </div>
+                    )}
                   </div>
                   </>
                   )}
@@ -1028,9 +1125,18 @@ export default function CustomerDrawer({
                     </div>
                   )}
 
+                  {olderError && (
+                    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[14px] text-destructive">
+                      <span>{olderError}</span>
+                      <button type="button" onClick={loadOlder} className="shrink-0 font-semibold underline hover:opacity-80">
+                        {isAr ? "إعادة المحاولة" : "Retry"}
+                      </button>
+                    </div>
+                  )}
                   {orders.length < ordersCount && (
                     <div className="text-center">
-                      <button type="button" onClick={() => setOrdersLimit((n) => n + 50)} className="min-h-10 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface">
+                      <button type="button" disabled={loadingOlder} onClick={loadOlder} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-50">
+                        {loadingOlder && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
                         {isAr ? "تحميل طلبات أقدم" : "Load older orders"}
                       </button>
                     </div>
@@ -1043,7 +1149,9 @@ export default function CustomerDrawer({
                   {returns.length > 0 && (
                     <div className="space-y-4 pt-2">
                       <h4 className="text-[14px] font-semibold text-muted-foreground">
-                        {isAr ? `المرتجعات (${returns.length})` : `Returns (${returns.length})`}
+                        {isAr
+                          ? `المرتجعات (${returnsTotal})${returns.length < returnsTotal ? ` — معروض ${returns.length}` : ""}`
+                          : `Returns (${returnsTotal})${returns.length < returnsTotal ? ` — showing ${returns.length}` : ""}`}
                       </h4>
                       {returns.map((ret) => (
                         <div
@@ -1075,6 +1183,14 @@ export default function CustomerDrawer({
                           </div>
                         </div>
                       ))}
+                      {returns.length < returnsTotal && (
+                        <div className="text-center">
+                          <button type="button" disabled={loadingOlder} onClick={loadOlder} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-50">
+                            {loadingOlder && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
+                            {isAr ? "تحميل مرتجعات أقدم" : "Load older returns"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

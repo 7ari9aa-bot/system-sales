@@ -182,3 +182,21 @@ test("account cards sit on white, not the warm tinted surface", async () => {
   // No fixed scroll area: the statement grows with its rows.
   expect(container.querySelector('[class*="overflow-y-scroll"], [class*="overflow-scroll"]')).toBeNull();
 });
+
+test("a collection notifies the profile/list to refresh money counters", async () => {
+  const onMoneyChanged = vi.fn();
+  render(
+    <I18nProvider forceLang="ar">
+      <CustomerAccountPanel
+        customerId={CUSTOMER.id}
+        customerName={CUSTOMER.name}
+        onMoneyChanged={onMoneyChanged}
+      />
+    </I18nProvider>,
+  );
+  await screen.findByText("دين عليه");
+  fireEvent.change(screen.getByLabelText("المبلغ"), { target: { value: "100" } });
+  fireEvent.click(screen.getByRole("button", { name: "مراجعة وتأكيد" }));
+  fireEvent.click(await screen.findByRole("button", { name: "تأكيد الترحيل" }));
+  await waitFor(() => expect(onMoneyChanged).toHaveBeenCalledTimes(1));
+});
