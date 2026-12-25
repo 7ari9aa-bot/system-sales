@@ -534,7 +534,7 @@ class CustomerService:
     async def page_extras(
         session: AsyncSession, tenant_id: UUID, customer_ids: list[UUID]
     ) -> dict[UUID, dict]:
-        """Money/row facts for one page of the list, in ONE query.
+        """Row facts for one page of the list, in ONE query.
 
         The table's balance and nearest-due columns (customers page
         2026-12-24) read the ledger/installments/orders/tags of OTHER
@@ -568,7 +568,25 @@ class CustomerService:
                       coalesce((SELECT array_agg(tg.name ORDER BY tg.name)
                          FROM customer_tags ct
                          JOIN tags tg ON tg.id = ct.tag_id AND tg.tenant_id = :t
-                         WHERE ct.customer_id = c.id), '{{}}') AS tags
+                         WHERE ct.customer_id = c.id), '{{}}') AS tags,
+                      coalesce((SELECT array_agg(sz.size ORDER BY sz.n DESC, sz.size)
+                         FROM (SELECT pv.option_values->>'size' AS size,
+                                      sum(oi.quantity) AS n
+                                 FROM orders o
+                                 JOIN order_items oi
+                                   ON oi.order_id = o.id AND oi.tenant_id = :t
+                                 JOIN product_variants pv
+                                   ON pv.id = oi.variant_id AND pv.tenant_id = :t
+                                WHERE o.tenant_id = :t AND o.customer_id = c.id
+                                  AND o.status <> 'cancelled'
+                                  AND pv.option_values->>'size' IS NOT NULL
+                                GROUP BY pv.option_values->>'size'
+                                ORDER BY n DESC, size
+                                LIMIT 3) sz), '{{}}') AS sizes,
+                      coalesce((SELECT array_agg(DISTINCT ci.channel)
+                         FROM customer_identities ci
+                        WHERE ci.tenant_id = :t AND ci.customer_id = c.id),
+                        '{{}}') AS channels
                     FROM customers c
                     LEFT JOIN LATERAL (
                       SELECT i.due_date, sum(i.amount - i.paid_amount) AS remaining
@@ -606,6 +624,8 @@ class CustomerService:
                 else None,
                 "orders_count": int(row["orders_count"] or 0),
                 "tags": list(row["tags"] or []),
+                "sizes": list(row["sizes"] or []),
+                "channels": list(row["channels"] or []),
             }
             for row in rows
         }

@@ -6,7 +6,6 @@ import {
   MessageCircle,
   Inbox,
   X,
-  AlertCircle,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/dashboard/ui";
@@ -18,24 +17,18 @@ import { whatsappHref } from "@/lib/phoneLinks";
 import { isTopCustomer } from "@/lib/customerIdentity";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
-import { useNotificationSounds } from "@/hooks/useNotificationSounds";
 
 /**
- * العملاء — index + profile in one page (approved model 2026-12-24,
- * customers-page/SPEC.md). The merchant's sentence: know who owes money
- * and whose turn it is to pay, open any customer's account from their
- * name, collect or send a statement — without leaving the page.
+ * العملاء — index + profile in one page. Apparel-shop focus
+ * (HAMED 2026-12-25): purchases, recency, sizes, channels and
+ * segments. Debt/deposit is uncommon in clothing shops, so it has
+ * NO cards, filters, columns or sorts on this main surface; a real
+ * nonzero balance lives only inside the customer's profile.
  *
- * Clean work header (no hero image — spec proposal, flagged to HAMED),
- * white surface, one prominent money card, filter chips wrap fully
- * visible (never clipped in a horizontal scroll), table fills the
- * remaining height
- * with internal scroll only. State comes from the data: a truly empty
- * book (no live or archived customers) is a compact empty state with a
- * single set of actions and no zero money/intro cards, first-day ≠
- * filtered-empty ≠ search-empty (those keep chips + money context),
- * and a failed receivables read is a visible error with retry — never
- * a silently missing strip.
+ * Clean work header, white surface, filter chips wrap fully visible,
+ * table fills the remaining height with internal scroll only. A truly
+ * empty book is a compact unboxed empty state; filtered/search-empty
+ * keep their chips context.
  */
 
 const IMPORT_REASONS = {
@@ -72,8 +65,8 @@ export default function Customers() {
 
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all");
-  const [sortBy, setSortBy] = useState("due_asc");
-  const seed = () => peekCache("/customers?limit=150&segment=all&sort=due_asc");
+  const [sortBy, setSortBy] = useState("ltv_desc");
+  const seed = () => peekCache("/customers?limit=150&segment=all&sort=ltv_desc");
   const [customers, setCustomers] = useState(() => seed()?.items ?? null);
   const [summary, setSummary] = useState(() => seed()?.summary ?? null);
   const [selected, setSelected] = useState(null);
@@ -83,10 +76,6 @@ export default function Customers() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState(null);
-  const [receivables, setReceivables] = useState(null);
-  const [receivablesError, setReceivablesError] = useState(null);
-  const { playFor } = useNotificationSounds();
-  const overdueSeenRef = useRef(null);
   const openerRef = useRef(null);
 
   // Write buttons follow the caller's grant (customers:write). Unknown
@@ -103,34 +92,6 @@ export default function Customers() {
   }, []);
   const canWrite = !access || access.unknown || access.permissions?.has?.("customers:write");
 
-  useEffect(() => {
-    let alive = true;
-    api("/customer-accounts/receivables/summary")
-      .then((summaryAnswer) => {
-        if (!alive) return;
-        setReceivables(summaryAnswer);
-        setReceivablesError(null);
-        const overdue = summaryAnswer?.overdue_count ?? 0;
-        // Sound axis: ring the shared chime (user's sound setting + quiet
-        // hours honoured inside playFor) only when overdue grows.
-        if (overdueSeenRef.current !== null && overdue > overdueSeenRef.current) {
-          playFor({ kind: "customer_installment_overdue" });
-        }
-        overdueSeenRef.current = overdue;
-      })
-      .catch((err) => {
-        if (!alive) return;
-        // A failed money read must SAY so: the strip used to vanish
-        // silently (catch→null) and the merchant read "no debt".
-        setReceivablesError(
-          err?.message ||
-            (isAr
-              ? "تعذر تحميل ملخص الدين والعربون — الأرصدة في الجدول قد لا تكون محدثة."
-              : "Could not load the debt/deposit summary — table balances may be stale."),
-        );
-      });
-    return () => { alive = false; };
-  }, [reloadAttempt, isAr]);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState("");
@@ -356,10 +317,6 @@ export default function Customers() {
 
   const segments = [
     { id: "all", label: isAr ? "الكل" : "All", count: metrics?.total },
-    { id: "debtors", label: isAr ? "عليه مبلغ" : "Owes money", count: summary?.debtors },
-    { id: "overdue", label: isAr ? "متأخر" : "Overdue", count: summary?.overdue },
-    { id: "due_7", label: isAr ? "قسط خلال 7 أيام" : "Due in 7 days", count: summary?.due_7_days },
-    { id: "deposits", label: isAr ? "له عربون" : "Has deposit", count: summary?.deposits },
     { id: "vip", label: "VIP", count: metrics?.vips },
     { id: "loyal", label: isAr ? "منتظم" : "Regular", count: summary?.loyal },
     { id: "at_risk", label: isAr ? "معرض للانقطاع" : "At risk", count: summary?.at_risk },
@@ -384,68 +341,31 @@ export default function Customers() {
   const isFilteredEmpty =
     !isFirstDay && customers !== null && filtered.length === 0 && !debouncedQuery && filterSegment !== "all" && !error;
 
-  // The populated page always carries the money strip. On a truly
-  // empty book an all-zero strip is four filler zero cards, so it
-  // goes; nonzero money (a ledger fact with no live customer) still
-  // shows. Gated on the customers answer too, so zero cards never
-  // flash while the book is still loading.
-  const moneyIsAllZero =
-    receivables != null &&
-    [receivables.total_owed, receivables.overdue_amount, receivables.due_next_7_days, receivables.deposits_held].every(
-      (value) => Number(value || 0) === 0,
-    );
-  const hasMoney = Boolean(receivables) && customers !== null && !(isFirstDay && moneyIsAllZero);
-  const overdueAmount = Number(receivables?.overdue_amount || 0);
   const searchLooksLikePhone = /^[+0-9][0-9 \-]{5,}$/.test(debouncedQuery);
 
-  function balanceCell(customer) {
-    const balance = Number(customer.account_balance || 0);
-    if (balance > 0) {
-      return (
-        <span className="font-semibold tabular-nums">
-          {isAr ? "عليه " : "Owes "}
-          {formatCurrency(balance)}
-        </span>
-      );
-    }
-    if (balance < 0) {
-      return (
-        <span className="font-semibold tabular-nums text-success">
-          {isAr ? "له عربون " : "Deposit "}
-          {formatCurrency(Math.abs(balance))}
-        </span>
-      );
-    }
-    return <span className="text-muted-foreground">{isAr ? "مسدد" : "Settled"}</span>;
-  }
-
-  function dueCell(customer) {
-    if (!customer.nearest_due_date) return <span className="text-muted-foreground">—</span>;
-    const overdueDays = customer.overdue_days;
-    // Days until due, Cairo-dated like the server's overdue_days.
-    const cairoToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
-    const dueInDays = Math.round(
-      (Date.parse(`${customer.nearest_due_date}T12:00:00Z`) - Date.parse(`${cairoToday}T12:00:00Z`)) / 86400000,
-    );
+  const CHANNEL_LABELS = {
+    whatsapp: isAr ? "واتساب" : "WhatsApp",
+    instagram: isAr ? "إنستجرام" : "Instagram",
+    messenger: isAr ? "ماسنجر" : "Messenger",
+    telegram: isAr ? "تيليجرام" : "Telegram",
+    webchat: isAr ? "شات الموقع" : "Web chat",
+    facebook: isAr ? "فيسبوك" : "Facebook",
+  };
+  function sizesCell(customer) {
+    const sizes = customer.sizes || [];
+    if (!sizes.length) return <span className="text-muted-foreground">—</span>;
     return (
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="tabular-nums">{formatArabicDate(customer.nearest_due_date, isAr)}</span>
-        {customer.nearest_due_remaining != null && Number(customer.nearest_due_remaining) > 0 ? (
-          <span className="text-[12px] leading-[18px] text-muted-foreground tabular-nums">
-            {isAr ? "المتبقي " : "Remaining "}{formatCurrency(Number(customer.nearest_due_remaining))}
-          </span>
-        ) : null}
-        {overdueDays != null && overdueDays > 0 ? (
-          <Badge tone="destructive">
-            {isAr ? `متأخر ${overdueDays} يوم` : `${overdueDays}d overdue`}
-          </Badge>
-        ) : dueInDays === 0 ? (
-          <Badge tone="warning">{isAr ? "اليوم" : "Today"}</Badge>
-        ) : dueInDays > 0 && dueInDays <= 7 ? (
-          <Badge tone="warning">{isAr ? `خلال ${dueInDays} أيام` : `In ${dueInDays}d`}</Badge>
-        ) : null}
+      <span className="flex flex-wrap gap-1" title={sizes.join(isAr ? "، " : ", ")}>
+        {sizes.map((size) => (
+          <span key={size} className="rounded-md bg-surface px-1.5 py-0.5 text-[12px] font-semibold tabular-nums">{size}</span>
+        ))}
       </span>
     );
+  }
+  function channelsCell(customer) {
+    const channels = customer.channels || [];
+    if (!channels.length) return <span className="text-muted-foreground">{isAr ? "المحل" : "In store"}</span>;
+    return <span>{channels.map((c) => CHANNEL_LABELS[c] || c).join(isAr ? "، " : ", ")}</span>;
   }
 
   function statusCell(customer) {
@@ -517,67 +437,6 @@ export default function Customers() {
     );
   }
 
-  const moneyCards = hasMoney
-    ? [
-        {
-          key: "owed",
-          label: isAr ? "إجمالي الدين على العملاء" : "Total owed by customers",
-          value: Number(receivables.total_owed),
-          badge: (
-            <Badge tone="primary">
-              <span className="tabular-nums">{fmtCount(receivables.debtors)}</span> {isAr ? "عميل" : "customers"}
-            </Badge>
-          ),
-          basis: isAr ? "كل الحسابات المفتوحة، شامل المتأخر" : "All open accounts, including overdue",
-          important: true,
-        },
-        {
-                key: "overdue",
-                label: isAr ? "متأخر عن الاستحقاق" : "Overdue",
-                value: overdueAmount,
-                badge: <Badge tone="destructive">{isAr ? "يحتاج متابعة" : "Needs follow-up"}</Badge>,
-                basis:
-                  summary?.overdue != null
-                    ? isAr
-                      ? `${fmtCount(summary.overdue)} عميل فات موعد قسطه`
-                      : `${fmtCount(summary.overdue)} customers past their installment date`
-                    : isAr
-                      ? `${fmtCount(receivables.overdue_count)} قسط فات موعده`
-                      : `${fmtCount(receivables.overdue_count)} installments past due`,
-                important: false,
-        },
-        {
-                key: "due7",
-                label: isAr ? "مستحق خلال 7 أيام" : "Due in 7 days",
-                value: Number(receivables.due_next_7_days),
-                badge: <Badge tone="warning">{isAr ? "قريب" : "Soon"}</Badge>,
-                basis:
-                  summary?.due_7_days != null
-                    ? isAr
-                      ? `${fmtCount(summary.due_7_days)} عميل يستحق حتى ${formatArabicDate(new Date(Date.now() + 7 * 86400000).toISOString(), isAr)}`
-                      : `${fmtCount(summary.due_7_days)} customers due by ${formatArabicDate(new Date(Date.now() + 7 * 86400000).toISOString(), isAr)}`
-                    : isAr
-                      ? "أقساط قادمة هذا الأسبوع"
-                      : "Installments due this week",
-                important: false,
-        },
-        {
-                key: "deposits",
-                label: isAr ? "عربون لهم عندنا" : "Deposits held for them",
-                value: Number(receivables.deposits_held),
-                badge: <Badge tone="success">{isAr ? "التزام علينا" : "We owe them"}</Badge>,
-                basis:
-                  summary?.deposits != null
-                    ? isAr
-                      ? `${fmtCount(summary.deposits)} عميل دفع مقدمًا`
-                      : `${fmtCount(summary.deposits)} customers paid in advance`
-                    : isAr
-                      ? "دفعوه مقدمًا ويُخصم من فواتيرهم"
-                      : "Paid in advance, deducted from invoices",
-                important: false,
-        },
-      ]
-    : [];
 
   return (
     <div
@@ -609,8 +468,8 @@ export default function Customers() {
                     : "No customers yet"
                 : metrics
                   ? isAr
-                    ? `${fmtCount(metrics.total)} عميل · الأرصدة محدثة حتى ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · اليوم ${formatArabicDate(new Date().toISOString(), isAr)}`
-                    : `${fmtCount(metrics.total)} customers · balances updated to ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · today ${formatArabicDate(new Date().toISOString(), isAr)}`
+                    ? `${fmtCount(metrics.total)} عميل · محدثة حتى ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · اليوم ${formatArabicDate(new Date().toISOString(), isAr)}`
+                    : `${fmtCount(metrics.total)} customers · updated to ${formatArabicDate((updatedAt || new Date()).toISOString(), isAr)} · today ${formatArabicDate(new Date().toISOString(), isAr)}`
                   : isAr
                     ? "جارٍ تحميل العملاء…"
                     : "Loading customers…"}
@@ -656,51 +515,6 @@ export default function Customers() {
           </div>
         )}
 
-        {receivablesError && (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-[14px] text-destructive">
-            <span className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {receivablesError}
-            </span>
-            <button
-              type="button"
-              onClick={() => setReloadAttempt((a) => a + 1)}
-              className="shrink-0 font-semibold underline hover:opacity-80"
-            >
-              {isAr ? "إعادة المحاولة" : "Retry"}
-            </button>
-          </div>
-        )}
-
-        {/* Money strip (populated page; never four zero cards on a
-            truly empty book). One prominent card, the rest neutral. */}
-        {hasMoney && (
-          <section aria-label={isAr ? "ملخص أموال العملاء" : "Customer money summary"}>
-            <div
-              className="grid gap-3"
-              style={{ gridTemplateColumns: moneyCards.length === 4 ? "1.25fr 1fr 1fr 0.85fr" : `repeat(${moneyCards.length}, minmax(0, 1fr))` }}
-            >
-              {moneyCards.map((card) => (
-                <div
-                  key={card.key}
-                  className={cn(
-                    "min-w-0 rounded-xl border bg-card px-3 py-2",
-                    card.important ? "border-primary/60 bg-primary/5" : "border-border",
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-[14px] font-semibold leading-5 text-muted-foreground">{card.label}</span>
-                    {card.badge}
-                  </div>
-                  <div className="text-[20px] font-bold leading-6 tabular-nums">
-                    {formatCurrency(card.value)}
-                  </div>
-                  <p className="text-[12px] leading-[18px] text-muted-foreground">{card.basis}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
 
         {/* Filters: chips WRAP onto as many rows as they need — every
             chip fully visible, never clipped inside a horizontal
@@ -768,8 +582,6 @@ export default function Customers() {
             onChange={(e) => setSortBy(e.target.value)}
             className="h-9 shrink-0 rounded-lg border border-border bg-card px-2 text-[14px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/40"
           >
-            <option value="due_asc">{isAr ? "الأقرب استحقاقًا" : "Nearest due first"}</option>
-            <option value="balance_desc">{isAr ? "الأعلى رصيدًا عليه" : "Highest balance owed"}</option>
             <option value="ltv_desc">{isAr ? "الأعلى مشتريات" : "Highest purchases"}</option>
             <option value="newest">{isAr ? "الأحدث تسجيلاً" : "Newest"}</option>
             <option value="name_asc">{isAr ? "الاسم أ–ي" : "Name (A–Z)"}</option>
@@ -922,8 +734,8 @@ export default function Customers() {
                       <span className="shrink-0 text-end">{statusCell(customer)}</span>
                     </button>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-                      <span>{balanceCell(customer)}</span>
-                      <span>{dueCell(customer)}</span>
+                      <span>{sizesCell(customer)}</span>
+                      <span>{channelsCell(customer)}</span>
                       <span className="ms-auto">{rowActions(customer)}</span>
                     </div>
                   </div>
@@ -960,8 +772,8 @@ export default function Customers() {
                       <th className="px-3 py-2 text-end">{t("customers.col.purchases")}</th>
                       <th className="px-3 py-2 text-end">{t("customers.col.ordersCount")}</th>
                       <th className="px-3 py-2 text-end">{t("customers.col.avgPurchase")}</th>
-                      <th className="px-3 py-2 text-end">{t("customers.col.balance")}</th>
-                      <th className="px-3 py-2 text-start">{t("customers.col.nearestDue")}</th>
+                      <th className="px-3 py-2 text-start">{t("customers.col.sizes")}</th>
+                      <th className="px-3 py-2 text-start">{t("customers.col.channel")}</th>
                       <th className="px-3 py-2 text-start">{t("customers.col.customerSince")}</th>
                       <th className="px-3 py-2 text-start">{t("customers.col.status")}</th>
                       <th className="px-3 py-2 text-end">{t("customers.col.actions")}</th>
@@ -1023,8 +835,8 @@ export default function Customers() {
                             ? formatCurrency(Number(customer.lifetime_value || 0) / Number(customer.orders_count))
                             : "—"}
                         </td>
-                        <td className="px-3 py-2 text-end text-[14px]">{balanceCell(customer)}</td>
-                        <td className="px-3 py-2 text-[14px]">{dueCell(customer)}</td>
+                        <td className="px-3 py-2 text-[14px]">{sizesCell(customer)}</td>
+                        <td className="px-3 py-2 text-[14px]">{channelsCell(customer)}</td>
                         <td className="px-3 py-2 text-[14px] tabular-nums">
                           {customer.created_at ? formatArabicDate(customer.created_at, isAr) : "—"}
                           {(customer.tags || []).length > 0 ? (
@@ -1061,7 +873,7 @@ export default function Customers() {
         </div>
       </div>
 
-      {/* Customer profile inside the page (account first when in debt). */}
+      {/* Customer profile inside the page; account tab only on a real balance. */}
       {selected && (
         <CustomerDrawer
           key={selected.id}

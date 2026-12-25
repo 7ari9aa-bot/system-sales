@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 934,
-    "sha256": "7492a1a8577a868f778dc66b792f145c15a718fd2fac3b60c8d8e0e8cfb94f90",
+    "sha256": "208cef7b40fe02608ef480024e2bba7eab7e5989a99d25257acb4fe020c9677a",
     "typed_operations": 485
   },
   "spec": {
@@ -9685,6 +9685,19 @@
               "title": "Identities",
               "type": "array"
             },
+            "last_items": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/CustomerLastItem"
+              },
+              "title": "Last Items",
+              "type": "array"
+            },
+            "merge_pending": {
+              "default": 0,
+              "title": "Merge Pending",
+              "type": "integer"
+            },
             "notes": {
               "items": {
                 "$ref": "#/components/schemas/NoteOut"
@@ -9701,6 +9714,13 @@
             },
             "payments": {
               "$ref": "#/components/schemas/Customer360Payments"
+            },
+            "preferences": {
+              "$ref": "#/components/schemas/CustomerPreferences",
+              "default": {
+                "colors": [],
+                "sizes": []
+              }
             },
             "returns": {
               "items": {
@@ -9935,6 +9955,11 @@
         },
         "Customer360Profile": {
           "properties": {
+            "account_balance": {
+              "default": "0",
+              "title": "Account Balance",
+              "type": "string"
+            },
             "created_at": {
               "anyOf": [
                 {
@@ -10295,6 +10320,11 @@
         },
         "CustomerDetail": {
           "properties": {
+            "account_balance": {
+              "default": "0",
+              "title": "Account Balance",
+              "type": "string"
+            },
             "addresses": {
               "items": {
                 "$ref": "#/components/schemas/AddressOut"
@@ -10433,6 +10463,57 @@
           "title": "CustomerDetail",
           "type": "object"
         },
+        "CustomerLastItem": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "quantity": {
+              "default": 0,
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "title": "CustomerLastItem",
+          "type": "object"
+        },
         "CustomerList": {
           "properties": {
             "items": {
@@ -10538,6 +10619,28 @@
           "title": "CustomerPhotoCard",
           "type": "object"
         },
+        "CustomerPreferences": {
+          "properties": {
+            "colors": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Colors",
+              "type": "array"
+            },
+            "sizes": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Sizes",
+              "type": "array"
+            }
+          },
+          "title": "CustomerPreferences",
+          "type": "object"
+        },
         "CustomerProfileBody": {
           "description": "Apparel clienteling facts; null clears a field.",
           "properties": {
@@ -10591,6 +10694,14 @@
               "default": "0",
               "title": "Account Balance",
               "type": "string"
+            },
+            "channels": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Channels",
+              "type": "array"
             },
             "created_at": {
               "anyOf": [
@@ -10701,6 +10812,14 @@
                 }
               ],
               "title": "Phone"
+            },
+            "sizes": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Sizes",
+              "type": "array"
             },
             "tags": {
               "default": [],

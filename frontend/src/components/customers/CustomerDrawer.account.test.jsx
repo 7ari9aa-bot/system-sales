@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
- * Opening a customer's profile shows their account (دين/عربون) first:
- * balance, statement and the settlement form, with no trip to a separate
- * /customers/account screen (HAMED, 2026-12-23).
+ * Debt/deposit is uncommon in apparel shops (HAMED 2026-12-25): the
+ * profile opens on the overview and the account tab exists ONLY on a
+ * real nonzero balance, inside the profile — never on the main
+ * customers surface and never as a separate screen.
  */
 import React from "react";
 vi.setConfig({ testTimeout: 20000 });
 import { expect, test, vi, beforeEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n";
 import CustomerDrawer from "./CustomerDrawer";
 
@@ -18,7 +19,7 @@ const { apiMock, accessMock } = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({ api: apiMock }));
 vi.mock("@/lib/settingsAccess", () => ({ loadSettingsAccess: accessMock }));
 
-const CUSTOMER = { id: "c-1", name: "أحمد سمير", phone: "01001234567", is_blocked: false };
+const CUSTOMER = { id: "c-1", name: "أحمد سمير", phone: "01001234567", is_blocked: false, account_balance: "250.00" };
 
 beforeEach(() => {
   cleanup();
@@ -32,8 +33,12 @@ beforeEach(() => {
     const p = String(path);
     if (p.startsWith("/customers/c-1/360")) {
       return Promise.resolve({
-        customer: CUSTOMER, orders: [], timeline: [], identities: [],
-        tags: [], notes: [], returns: [], payments: {}, stats: { orders_total: 0 },
+        customer: { ...CUSTOMER, account_balance: globalThis.__mockBalance ?? "250.00" }, orders: [], timeline: [], identities: [],
+        tags: [], notes: [], returns: [{ id: "r1", number: "POS-RET-1", amount: "450" }],
+        preferences: { sizes: ["XL", "L"], colors: ["أسود"] },
+        last_items: [{ title: "قميص كتان", size: "XL", color: "أسود", quantity: 1, created_at: "2026-12-20T10:00:00Z" }],
+        merge_pending: 1,
+        payments: {}, stats: { orders_total: 3, last_order_at: "2026-12-20T10:00:00Z" },
       });
     }
     if (p === "/customer-accounts/c-1") {
@@ -54,7 +59,7 @@ beforeEach(() => {
   });
 });
 
-test("the profile opens on the account: balance, statement, settlement", async () => {
+test("real balance: overview first, account tab inside the profile", async () => {
   render(
     <I18nProvider forceLang="ar">
       <CustomerDrawer customer={CUSTOMER} onClose={() => {}} onCustomerUpdated={() => {}} />
@@ -62,9 +67,11 @@ test("the profile opens on the account: balance, statement, settlement", async (
   );
 
   const accountTab = screen.getByRole("tab", { name: "حساب العميل (دين/عربون)" });
-  expect(accountTab.getAttribute("aria-selected")).toBe("true");
+  expect(accountTab.getAttribute("aria-selected")).toBe("false");
+  expect(screen.getByRole("tab", { name: "نظرة عامة" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(accountTab);
 
-  // Balance + statement + settlement are there on open, no tab click needed.
+  // Balance + statement + settlement inside the profile tab.
   expect(await screen.findByText("دين عليه")).toBeTruthy();
   expect(await screen.findByText("بيع آجل (دين)")).toBeTruthy();
   expect(screen.getByText("كشف الحساب")).toBeTruthy();
@@ -78,4 +85,31 @@ test("the profile opens on the account: balance, statement, settlement", async (
   expect(document.querySelector('[class*="overflow-y-scroll"], [class*="overflow-scroll"]')).toBeNull();
   const body = document.querySelector(".overflow-y-auto");
   expect(body).toBeTruthy();
+});
+
+test("zero balance: no account tab at all", async () => {
+  globalThis.__mockBalance = "0";
+  render(
+    <I18nProvider forceLang="ar">
+      <CustomerDrawer customer={{ ...CUSTOMER, account_balance: "0" }} onClose={() => {}} onCustomerUpdated={() => {}} />
+    </I18nProvider>,
+  );
+  expect(await screen.findByRole("tab", { name: "نظرة عامة" })).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "حساب العميل (دين/عربون)" })).toBeNull();
+  delete globalThis.__mockBalance;
+});
+
+test("overview is organised apparel read: taste, last items, returns, consent, merge", async () => {
+  render(
+    <I18nProvider forceLang="ar">
+      <CustomerDrawer customer={CUSTOMER} onClose={() => {}} onCustomerUpdated={() => {}} />
+    </I18nProvider>,
+  );
+  expect(await screen.findByText("من مشترياته: مقاسات وألوان وآخر قطع")).toBeTruthy();
+  expect(screen.getByText("قميص كتان")).toBeTruthy();
+  expect(screen.getAllByText("XL").length).toBeGreaterThan(0);
+  expect(screen.getByText(/اشترى 3 مرة/)).toBeTruthy();
+  expect(screen.getByText(/1 مرتجع/)).toBeTruthy();
+  expect(screen.getByText("موافقات التواصل")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "مراجعة الدمج" })).toBeTruthy();
 });
