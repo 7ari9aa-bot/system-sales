@@ -64,6 +64,12 @@
     var data = event.data || {};
     if (data.type !== "fihrist-webchat" || !SIZES[data.state]) return;
     state = data.state;
+    // The widget's configured side anchors the frame itself; positioning
+    // only inside a frame pinned to the other side was a dead setting.
+    if (data.position === "start" || data.position === "end") {
+      frame.style.insetInlineEnd = data.position === "end" ? "0" : "auto";
+      frame.style.insetInlineStart = data.position === "start" ? "0" : "auto";
+    }
     frame.style.width = SIZES[state][0];
     frame.style.height = SIZES[state][1];
     frame.style.pointerEvents = state === "hidden" ? "none" : "auto";

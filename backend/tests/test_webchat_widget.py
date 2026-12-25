@@ -322,3 +322,59 @@ async def test_blocked_visitor_cannot_send(db, tenant_ctx):
     assert webchat_adapter.parse_inbound({"session_key": "x", "body": "y"})
     assert IngestService is not None
     assert Conversation is not None
+
+
+async def test_webchat_upload_body_limit_and_config_robustness():
+    # The 1 MiB default body cap refused every real visitor photo while the
+    # widget advertised 10-25 MB; the upload route carries its own ceiling.
+    from app.core.middleware import (
+        MAX_BODY_BYTES,
+        MAX_WEBCHAT_UPLOAD_BYTES,
+        BodySizeLimitMiddleware,
+    )
+    from app.modules.conversations.webchat_media import ABSOLUTE_MAX_BYTES
+
+    assert MAX_WEBCHAT_UPLOAD_BYTES >= ABSOLUTE_MAX_BYTES
+
+    async def _app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    async def _status(path, size):
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+
+        async def receive():
+            return {"type": "http.request", "body": b"x" * size, "more_body": False}
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": path,
+            "headers": [(b"content-length", str(size).encode())],
+        }
+        await BodySizeLimitMiddleware(_app)(scope, receive, send)
+        return next(m["status"] for m in sent if m["type"] == "http.response.start")
+
+    assert await _status("/api/v1/webchat/pk1/uploads", 5 * 1024 * 1024) == 200
+    assert await _status("/api/v1/webchat/pk1/uploads", MAX_WEBCHAT_UPLOAD_BYTES + 1) == 413
+    assert await _status("/api/v1/webchat/pk1/messages", MAX_BODY_BYTES + 1) == 413
+
+    with pytest.raises(ValidationError):
+        clean_widget_config({"allowed_domains": "shop.example.com"})
+    with pytest.raises(ValidationError):
+        clean_widget_config({"proactive_delay_seconds": True})
+
+
+async def test_upload_cap_per_session():
+    from app.modules.conversations.webchat_service import MAX_UPLOADS_PER_HOUR, allow_upload
+
+    key = f"pk-{uuid.uuid4().hex[:8]}"
+    session_key = uuid.uuid4().hex
+    for _ in range(MAX_UPLOADS_PER_HOUR):
+        assert await allow_upload(key, session_key) is True
+    assert await allow_upload(key, session_key) is False
+    # Another visitor is unaffected.
+    assert await allow_upload(key, uuid.uuid4().hex) is True

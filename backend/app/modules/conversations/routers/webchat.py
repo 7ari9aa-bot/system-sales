@@ -53,6 +53,7 @@ from app.modules.conversations.webchat_media import (
 from app.modules.conversations.webchat_service import (
     WebchatSettingsService,
     allow_new_session,
+    allow_upload,
     clean_contact,
     clean_page_context,
     is_typing,
@@ -108,8 +109,12 @@ def _bearer_token(request: Request) -> str | None:
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    return forwarded or (request.client.host if request.client else "unknown")
+    # The shared answer: X-Forwarded-For trusted only to the configured
+    # proxy depth. The first entry is attacker-injectable, so keying the
+    # new-session cap on it let a script rotate it freely.
+    from app.core.client_ip import client_ip
+
+    return client_ip(request)
 
 
 async def _resolve_widget(session, public_key: str) -> uuid.UUID:
@@ -260,6 +265,20 @@ async def webchat_inbound(
         )
         if conversation_id is not None:
             accepted += 1
+    if attachment is not None and conversation_id is None and body.client_message_id:
+        # A deduped retry: the message already exists; claim the file onto
+        # it instead of leaving an orphan the visitor thinks was sent.
+        existing = (
+            await session.execute(
+                select(Message).where(
+                    Message.tenant_id == tenant_id,
+                    Message.channel_message_id
+                    == f"webchat:{session_key}:{body.client_message_id.strip()}",
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            conversation_id = existing.conversation_id
     if conversation_id is not None:
         conversation = await ConversationService.get(session, tenant_id, conversation_id)
         if name or phone or email:
@@ -267,19 +286,21 @@ async def webchat_inbound(
                 session, tenant_id, conversation.customer_id, name=name, phone=phone, email=email
             )
         if attachment is not None:
-            # Tie the stored file to the message the ingest just created, and
-            # stamp the canonical media kind so every surface renders it right.
-            created = (
-                await session.execute(
-                    select(Message)
-                    .where(
-                        Message.tenant_id == tenant_id,
-                        Message.conversation_id == conversation_id,
-                        Message.direction == "inbound",
-                    )
-                    .order_by(Message.created_at.desc())
-                    .limit(1)
+            # Tie the stored file to THIS message (by its client id when the
+            # widget sent one — "latest inbound" races a concurrent send),
+            # and stamp the canonical media kind so every surface renders it.
+            stmt = select(Message).where(
+                Message.tenant_id == tenant_id,
+                Message.conversation_id == conversation_id,
+                Message.direction == "inbound",
+            )
+            if body.client_message_id:
+                stmt = stmt.where(
+                    Message.channel_message_id
+                    == f"webchat:{session_key}:{body.client_message_id.strip()}"
                 )
+            created = (
+                await session.execute(stmt.order_by(Message.created_at.desc()).limit(1))
             ).scalar_one_or_none()
             if created is not None:
                 kind = (attachment.kind or "document").strip()
@@ -328,6 +349,8 @@ async def webchat_upload(public_key: str, request: Request, session: DbSession):
     await _guard_visitor(
         session, tenant_id, session_key, widget, request.headers.get("x-page-origin")
     )
+    if not await allow_upload(public_key, session_key):
+        raise RateLimitExceededError("too many files in this chat; try again later")
     chunks = bytearray()
     async for chunk in request.stream():
         chunks.extend(chunk)
@@ -583,6 +606,10 @@ async def webchat_visitor_typing(
     tenant_id, session_key, _conversation = await _visitor_conversation(
         session, request, public_key
     )
+    if body.typing and await WebchatSettingsService.customer_blocked(
+        session, tenant_id, session_key
+    ):
+        raise PermissionDeniedError("this visitor is blocked")
     await set_typing(tenant_id, session_key, "visitor", body.typing)
     return {"ok": True}
 
@@ -631,6 +658,8 @@ async def webchat_visitor_csat(
     tenant_id, _session_key, conversation = await _visitor_conversation(
         session, request, public_key
     )
+    if await WebchatSettingsService.customer_blocked(session, tenant_id, _session_key):
+        raise PermissionDeniedError("this visitor is blocked")
     if conversation is None:
         raise NotFoundError("no chat to rate yet")
     widget = (await WebchatSettingsService.get(session, tenant_id))["widget"]
@@ -767,6 +796,9 @@ async def staff_webchat_csat_request(
     conversation = await _staff_webchat_conversation(ctx, conversation_id)
     if conversation.status == "closed":
         raise ValidationError("conversation is closed")
+    widget = (await WebchatSettingsService.get(ctx.session, ctx.tenant_id))["widget"]
+    if not widget["csat_enabled"]:
+        raise ValidationError("visitor ratings are turned off in the widget settings")
     message = await ConversationService.add_message(
         ctx.session,
         ctx.tenant_id,

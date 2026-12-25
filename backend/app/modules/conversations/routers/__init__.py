@@ -59,9 +59,11 @@ from app.modules.conversations.routers.templates import (
 from app.modules.conversations.routers.webchat import (
     WebchatInbound,
     public_router,
-    staff_router as _webchat_staff_router,
     webchat_inbound,
     webchat_list_messages,
+)
+from app.modules.conversations.routers.webchat import (
+    staff_router as _webchat_staff_router,
 )
 from app.modules.conversations.routers.webhooks import (
     _WEBHOOK_CHANNELS,

@@ -108,7 +108,10 @@
   function postState(state) {
     if (!embedded) return;
     window.parent.postMessage(
-      { type: "fihrist-webchat", state: state, unread: unreadCount }, "*"
+      {
+        type: "fihrist-webchat", state: state, unread: unreadCount,
+        position: config && config.widget ? config.widget.position : "end",
+      }, "*"
     );
   }
 
@@ -157,6 +160,7 @@
           : STR.sub;
         if (data.uploads && data.uploads.accept) fileInput.accept = data.uploads.accept;
         scheduleProactive(widget);
+        postState(panel.classList.contains("open") ? "open" : "closed");
         startPolling();
       })
       .catch(function () { /* defaults stand; sending still works */ startPolling(); });
@@ -282,7 +286,9 @@
   /* ------------------------------------------------------------- prechat */
   function maybePrechat() {
     if (!config || !config.widget || !config.widget.prechat_enabled) return;
-    if (identity() || readToken() || messagesEl.querySelector(".msg, #prechat")) return;
+    var requiredName = config.widget.prechat_required && !(identity() && identity().name);
+    if (!requiredName && (identity() || readToken() || messagesEl.querySelector(".msg"))) return;
+    if (messagesEl.querySelector("#prechat")) return;
     var card = document.createElement("div");
     card.className = "card"; card.id = "prechat";
     var required = !!config.widget.prechat_required;
@@ -359,6 +365,8 @@
         if (!res.ok) throw new Error("csat");
         card.innerHTML = "<p style=\"text-align:center;font-size:15px;margin:4px 0\"></p>";
         card.querySelector("p").textContent = STR.csatThanks;
+        card.id = "csat-thanks";
+        csatShown = false;
       }).catch(function () { send.disabled = false; showError(STR.error); });
     });
     messagesEl.insertBefore(card, typingEl);
@@ -379,11 +387,23 @@
     if (panel.classList.contains("open") && unreadCount > 0) markRead();
     postState(panel.classList.contains("open") ? "open" : teaser.classList.contains("show") ? "teaser" : "closed");
   }
+  function clearDeadToken(res) {
+    if (res.status !== 400 && res.status !== 403) return;
+    res.clone().json().catch(function () { return {}; }).then(function (data) {
+      if (/session/.test(JSON.stringify(data || {}))) {
+        storeSet("token", "");
+        cursor = null; olderCursor = null; hasOlder = false;
+      }
+    });
+  }
   function poll() {
     if (!key || !readToken()) return;
     var url = "/messages?limit=50" + (cursor ? "&after=" + encodeURIComponent(cursor) : "");
     api(url, { headers: headers(false) })
-      .then(function (res) { if (!res.ok) throw new Error("poll"); return res.json(); })
+      .then(function (res) {
+        if (!res.ok) { clearDeadToken(res); throw new Error("poll"); }
+        return res.json();
+      })
       .then(applyPoll)
       .catch(function () { /* a failed poll is silent; the next tick retries */ });
   }
@@ -526,7 +546,21 @@
         }
         return api("/messages", { method: "POST", headers: headers(true), body: JSON.stringify(payload) });
       })
-      .then(function (res) { if (!res.ok) throw new Error("send"); return res.json(); })
+      .then(function (res) {
+        if (!res.ok) {
+          // A dead token (expired/forged) would fail every send forever;
+          // drop it so the visitor's next press mints a fresh session.
+          if (res.status === 400 || res.status === 403) {
+            return res.clone().json().catch(function () { return {}; }).then(function (data) {
+              var msg = JSON.stringify(data || {});
+              if (/session|blocked|not allowed/.test(msg) && /session/.test(msg)) storeSet("token", "");
+              throw new Error("send");
+            });
+          }
+          throw new Error("send");
+        }
+        return res.json();
+      })
       .then(function (data) {
         if (data.session_token) storeSet("token", data.session_token);
         identitySent = true;

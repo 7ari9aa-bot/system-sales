@@ -74,6 +74,8 @@ def clean_widget_config(raw: dict | None) -> dict:
         raise ValidationError("proactive text is at most 200 characters")
     out["proactive_text"] = proactive_text
     out["proactive_enabled"] = bool(raw.get("proactive_enabled")) and bool(proactive_text)
+    if isinstance(raw.get("proactive_delay_seconds"), bool):
+        raise ValidationError("proactive delay must be a number of seconds")
     try:
         delay = int(raw.get("proactive_delay_seconds", 20))
     except (TypeError, ValueError):
@@ -81,8 +83,11 @@ def clean_widget_config(raw: dict | None) -> dict:
     if not 3 <= delay <= 300:
         raise ValidationError("proactive delay must be between 3 and 300 seconds")
     out["proactive_delay_seconds"] = delay
+    raw_domains = raw.get("allowed_domains") or []
+    if not isinstance(raw_domains, list):
+        raise ValidationError("allowed domains must be a list")
     domains: list[str] = []
-    for item in raw.get("allowed_domains") or []:
+    for item in raw_domains:
         domain = str(item or "").strip().lower()
         domain = re.sub(r"^https?://", "", domain).split("/")[0].split(":")[0]
         if not domain:
@@ -204,11 +209,14 @@ async def is_typing(tenant_id: uuid.UUID, session_key: str, who: str) -> bool:
 #: mints one per browser; a spam script mints hundreds (each creating a
 #: customer + waking the AI). Existing sessions are never capped here.
 MAX_NEW_SESSIONS_PER_HOUR = 10
+#: Visitor files one session may store per hour. Each is up to 25 MB of
+#: durable storage; without a cap one session is a disk-fill vector even
+#: inside the per-IP public rate bucket.
+MAX_UPLOADS_PER_HOUR = 30
 _local_sessions: dict[str, tuple[int, float]] = {}
 
 
-async def allow_new_session(public_key: str, ip: str) -> bool:
-    key = f"webchat:newsession:{public_key}:{ip}"
+async def _hourly_allow(key: str, limit: int) -> bool:
     try:
         from app.core.redis import get_redis_or_none
 
@@ -217,7 +225,7 @@ async def allow_new_session(public_key: str, ip: str) -> bool:
             count = await client.incr(key)
             if count == 1:
                 await client.expire(key, 3600)
-            return count <= MAX_NEW_SESSIONS_PER_HOUR
+            return count <= limit
     except Exception:  # noqa: BLE001 — fall through to the local counter
         logger.debug("webchat.spam_redis_failed", exc_info=True)
     now = time.monotonic()
@@ -226,7 +234,15 @@ async def allow_new_session(public_key: str, ip: str) -> bool:
         count, window_start = 0, now
     count += 1
     _local_sessions[key] = (count, window_start)
-    return count <= MAX_NEW_SESSIONS_PER_HOUR
+    return count <= limit
+
+
+async def allow_new_session(public_key: str, ip: str) -> bool:
+    return await _hourly_allow(f"webchat:newsession:{public_key}:{ip}", MAX_NEW_SESSIONS_PER_HOUR)
+
+
+async def allow_upload(public_key: str, session_key: str) -> bool:
+    return await _hourly_allow(f"webchat:upload:{public_key}:{session_key}", MAX_UPLOADS_PER_HOUR)
 
 
 # ------------------------------------------------------------------ storage --
@@ -267,8 +283,11 @@ class WebchatSettingsService:
         config = dict(row[1]) if isinstance(row[1], dict) else {}
         config["widget"] = clean_widget_config(widget)
         await session.execute(
-            text("UPDATE integrations SET config = CAST(:c AS jsonb) WHERE id = :id"),
-            {"c": json.dumps(config), "id": row[0]},
+            text(
+                "UPDATE integrations SET config = CAST(:c AS jsonb) "
+                "WHERE id = :id AND tenant_id = :t"
+            ),
+            {"c": json.dumps(config), "id": row[0], "t": tenant_id},
         )
         await session.flush()
         return await WebchatSettingsService.get(session, tenant_id)
