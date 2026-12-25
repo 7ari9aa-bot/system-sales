@@ -7,6 +7,7 @@ import { FB } from "@/components/facebook/fbTheme";
 import { FbClock } from "@/components/facebook/fbIcons";
 import { fetchScheduled } from "@/lib/facebookApi";
 import FacebookNewPostDialog from "@/components/facebook/FacebookNewPostDialog";
+import FacebookPageTools from "@/components/facebook/FacebookPageTools";
 import { useFacebookData } from "./useFacebookData";
 
 function Scheduled({ lang, enabled }) {
@@ -58,6 +59,7 @@ export default function FacebookPostsPage() {
             <span className="flex-1 rounded-full bg-[var(--ms-hover)] px-4 py-2.5 text-[15px]" style={{ color: FB.text2 }}>{ar ? "اكتب منشورًا للصفحة…" : "Write a post for the Page…"}</span>
           </button>
         )}
+        {canAct && <FacebookPageTools lang={lang} />}
         <Scheduled lang={lang} enabled={canAct} />
         {shown.map((post) => (
           <FbPostCard key={post.id} post={post} pageName={pageName} pageAvatar={pageAvatar} lang={lang} actions={actions} onOpenInsights={setInsights} />

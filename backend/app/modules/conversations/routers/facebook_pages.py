@@ -42,8 +42,9 @@ class TextRequest(BaseModel):
 class ReplyRequest(BaseModel):
     """A reply, optionally tagging people who commented on the post (Meta's @mention)."""
 
-    text: str = Field(min_length=1, max_length=8000)
+    text: str = Field(default="", max_length=8000)
     mention: list[str] = Field(default_factory=list, max_length=5)
+    attachment_url: str | None = Field(default=None, max_length=2000, pattern=r"^https://")
 
 
 class HideRequest(BaseModel):
@@ -71,6 +72,9 @@ class PublishRequest(BaseModel):
         description="Several picture files (base64), posted as one album.",
     )
     schedule_at: datetime | None = None
+    # A post dated in the past (Meta backdated_time), or audience targeting.
+    backdated_at: datetime | None = None
+    targeting: dict[str, Any] | None = None
 
 
 def _decode_picture(value: str) -> bytes:
@@ -190,6 +194,8 @@ async def publish_post(
             link=body.link,
             photo_url=body.photo_url,
             schedule_at=body.schedule_at,
+            backdated_at=body.backdated_at,
+            targeting=body.targeting,
         )
     return {"id": post_id, "scheduled": body.schedule_at is not None}
 
@@ -451,6 +457,7 @@ async def comment_or_reply(
         body.text,
         user_id=ctx.user.id,
         mention=body.mention,
+        attachment_url=body.attachment_url,
     )
     return _comment_out(row)
 
@@ -637,3 +644,173 @@ async def mark_page_activity_read(
 
 
 __all__ = ["router", "ValidationError"]
+
+
+class BlockRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=64)
+    blocked: bool = True
+
+
+class AlbumRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class AlbumPhotoRequest(BaseModel):
+    photo_url: str = Field(max_length=2000, pattern=r"^https://")
+    caption: str | None = Field(default=None, max_length=2000)
+
+
+class LiveRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class PictureRequest(BaseModel):
+    photo_url: str = Field(max_length=2000, pattern=r"^https://")
+
+
+@router.patch("/facebook/comments/{comment_id}")
+async def edit_comment(
+    comment_id: str,
+    body: TextRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Edit the Page's own comment; Meta refuses anyone else's."""
+    creds = await _credentials(ctx, send=True)
+    await facebook_pages.edit_comment(creds, comment_id, body.text)
+    return {"id": comment_id, "edited": True}
+
+
+@router.get("/facebook/blocked")
+async def list_blocked(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.list_blocked(creds)}
+
+
+@router.post("/facebook/blocked")
+async def set_blocked(
+    body: BlockRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    creds = await _credentials(ctx, send=True)
+    await facebook_pages.set_blocked(creds, body.user_id, body.blocked)
+    return {"user_id": body.user_id, "blocked": body.blocked}
+
+
+@router.get("/facebook/albums")
+async def list_albums(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.list_albums(creds)}
+
+
+@router.post("/facebook/albums", status_code=201)
+async def create_album(
+    body: AlbumRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    creds = await _credentials(ctx, send=True)
+    album_id = await facebook_pages.create_album(
+        creds, name=body.name, description=body.description
+    )
+    return {"id": album_id}
+
+
+@router.post("/facebook/albums/{album_id}/photos", status_code=201)
+async def add_album_photo(
+    album_id: str,
+    body: AlbumPhotoRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    creds = await _credentials(ctx, send=True)
+    photo_id = await facebook_pages.add_album_photo(
+        creds, album_id, photo_url=body.photo_url, caption=body.caption
+    )
+    return {"id": photo_id}
+
+
+@router.get("/facebook/live")
+async def list_live(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.list_live_videos(creds)}
+
+
+@router.post("/facebook/live", status_code=201)
+async def create_live(
+    body: LiveRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Create a live broadcast; stream_url/key go to the owner's encoder."""
+    creds = await _credentials(ctx, send=True)
+    return await facebook_pages.create_live_video(
+        creds, title=body.title, description=body.description
+    )
+
+
+@router.post("/facebook/live/{live_video_id}/end")
+async def end_live(
+    live_video_id: str,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    creds = await _credentials(ctx, send=True)
+    await facebook_pages.end_live_video(creds, live_video_id)
+    return {"id": live_video_id, "ended": True}
+
+
+@router.post("/facebook/page/picture")
+async def set_profile_picture(
+    body: PictureRequest,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    creds = await _credentials(ctx, send=True)
+    await facebook_pages.set_profile_picture(creds, photo_url=body.photo_url)
+    return {"updated": True}
+
+
+@router.post("/facebook/page/cover")
+async def set_cover_photo(
+    body: PictureRequest,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    creds = await _credentials(ctx, send=True)
+    await facebook_pages.set_cover_photo(creds, photo_url=body.photo_url)
+    return {"updated": True}
+
+
+@router.get("/facebook/page/call-to-actions")
+async def call_to_actions(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.get_call_to_actions(creds)}
+
+
+@router.get("/facebook/page/roles")
+async def page_roles(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.list_roles(creds)}
+
+
+@router.get("/facebook/page/settings")
+async def page_settings(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.get_page_settings(creds)}
+
+
+@router.get("/facebook/page/editable-fields")
+async def editable_page_fields(
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    """Current values, so the edit form shows what is there (not blind writes)."""
+    creds = await _credentials(ctx, send=False)
+    return await facebook_pages.get_editable_page_fields(creds)
+
+
+@router.get("/facebook/tagged")
+async def tagged_posts(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.list_tagged_posts(creds)}
+
+
+@router.get("/facebook/visitor-posts")
+async def visitor_posts(ctx: TenantContext = Depends(require_permission("conversations:read"))):
+    creds = await _credentials(ctx, send=False)
+    return {"items": await facebook_pages.list_visitor_posts(creds)}

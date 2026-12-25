@@ -532,6 +532,7 @@ class FacebookService:
         *,
         user_id=None,
         mention: list[str] | None = None,
+        attachment_url: str | None = None,
     ):
         """Comment on a post, or reply to a comment (Facebook threads are one level deep)."""
         post = await FacebookService.get_post(session, tenant_id, object_id)
@@ -560,7 +561,9 @@ class FacebookService:
             )
             tags = FacebookService.resolve_mentions(thread, mention)
         try:
-            new_id = await facebook_pages.comment(credentials, root, text, mention=tags or None)
+            new_id = await facebook_pages.comment(
+                credentials, root, text, mention=tags or None, attachment_url=attachment_url
+            )
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         now = datetime.now(UTC)
