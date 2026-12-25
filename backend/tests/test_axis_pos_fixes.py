@@ -240,6 +240,6 @@ async def test_orders_api_discount_ceiling_binds_and_manager_exempt(db, tenant_c
     )
     with pytest.raises(ValidationError, match="10"):
         await orders_router.create_order(body, ctx)
-    ctx.permission_codes = {"orders:write", "pos:override"}
+    ctx.permission_codes = {"orders:write", "orders:money"}
     created = await orders_router.create_order(body, ctx)
     assert created["grand_total"] == "50.00"

@@ -22,6 +22,8 @@ evidence about stock, not an instruction about money.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -347,12 +349,13 @@ class ReturnsService:
 #
 # Exchange: the replacement is a NEW order (its own picking, waybill and
 # COD difference), priced by the server at today's variant price with no
-# fresh offers. The returned value rides over as an `exchange_credit`
-# payment on the replacement; the slice of it the shop had actually
-# collected is refunded off the original payments (oldest first), so the
-# original balances and the excess over a cheaper replacement stays as
-# refund due. The unpaid slice needs no refund row: reducing the original
-# total already removed it from what the customer owes there.
+# fresh offers. Only the COLLECTED slice of the returned value rides
+# over as an `exchange_credit` payment on the replacement, refunded off
+# the original payments (oldest first), so the original balances and
+# the excess over a cheaper replacement stays as refund due. The unpaid
+# slice grants no credit: reducing the original total already removed
+# it from what the customer owes there, and the replacement balance is
+# what they still owe for the new piece.
 #
 # Both are idempotent on a caller key recorded in `orders.extra["returns"]`
 # under the order row lock: a replay answers the recorded facts and moves
@@ -389,9 +392,20 @@ async def _prepare_return_lines(
     # The order-level discount is shared over the lines: a returned piece
     # is worth its line total scaled by what the goods part of the total
     # actually was, never the pre-discount figure.
+    #
+    # The factor is the ORIGINAL sale's, reconstructed by adding back
+    # what earlier returns already took out. Reading it off the current
+    # (already-reduced) grand_total shrank the factor on every
+    # sequential return — the second piece came back worth a share of
+    # the reduced total, not of what was paid for it, and the customer
+    # silently lost the difference.
     goods_total = sum((_money(item.total) for item in items.values()), Decimal("0.00"))
+    already_returned = sum((entry["amount"] for entry in already.values()), Decimal("0.00"))
     goods_paid_for = max(
-        _money(order.grand_total) - _money(order.shipping_total) - _money(order.tax_total),
+        _money(order.grand_total)
+        - _money(order.shipping_total)
+        - _money(order.tax_total)
+        + already_returned,
         Decimal("0.00"),
     )
     factor = (goods_paid_for / goods_total) if goods_total > 0 else Decimal("1")
@@ -431,9 +445,18 @@ async def _prepare_return_lines(
             / Decimal(int(item.quantity))
         ).quantize(Decimal("0.01"))
         amount = cumulative - before["amount"]
-        gross = (_money(item.total) * Decimal(quantity) / Decimal(int(item.quantity))).quantize(
-            Decimal("0.01")
-        )
+        # Gross on the same cumulative basis as the amount, so
+        # sequential returns of one line sum to the line total exactly
+        # instead of drifting a cent per slice.
+        gross_cumulative = (
+            _money(item.total)
+            * Decimal(int(before["quantity"]) + quantity)
+            / Decimal(int(item.quantity))
+        ).quantize(Decimal("0.01"))
+        gross_before = (
+            _money(item.total) * Decimal(int(before["quantity"])) / Decimal(int(item.quantity))
+        ).quantize(Decimal("0.01"))
+        gross = gross_cumulative - gross_before
         prepared.append(
             {
                 "item": item,
@@ -496,6 +519,48 @@ def _apply_returned_value(order: Order, prepared: list[dict[str, Any]]) -> Decim
     return returned_amount
 
 
+def _canonical_request_lines(lines: list[dict], *, exchange: bool) -> list[dict[str, Any]]:
+    """The request's lines merged and sorted — the identity a replay
+    must match. Duplicate lines for one item are one return of the
+    summed quantity, in either order."""
+    merged: dict[str, dict[str, Any]] = {}
+    for line in lines or []:
+        item_id = str(line.get("order_item_id"))
+        quantity = line.get("quantity")
+        entry = merged.setdefault(
+            item_id,
+            {
+                "order_item_id": item_id,
+                "quantity": 0,
+                **(
+                    {"replacement_variant_id": str(line.get("replacement_variant_id"))}
+                    if exchange
+                    else {}
+                ),
+            },
+        )
+        if exchange and entry["replacement_variant_id"] != str(line.get("replacement_variant_id")):
+            raise ValidationError("one order item cannot exchange to two replacement variants")
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("return quantity must be a positive whole number")
+        entry["quantity"] += quantity
+    return [merged[key] for key in sorted(merged)]
+
+
+def _request_fingerprint(
+    *, kind: str, lines: list[dict], reason: str | None, shipping_total: object
+) -> str:
+    payload = {
+        "kind": kind,
+        "lines": lines,
+        "reason": reason,
+        "shipping_total": (None if shipping_total is None else str(_money(shipping_total))),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
 def _record_return(
     order: Order,
     *,
@@ -507,11 +572,15 @@ def _record_return(
     reason: str | None = None,
     replacement: Order | None = None,
     credit_applied: Decimal | None = None,
+    request_fingerprint: str | None = None,
+    shipping_total: object = None,
 ) -> dict[str, Any]:
     record: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "kind": kind,
         "idempotency_key": idempotency_key,
+        "request_fingerprint": request_fingerprint,
+        "shipping_total": (None if shipping_total is None else str(_money(shipping_total))),
         "reason": reason,
         "lines": [
             {
@@ -543,10 +612,50 @@ def _record_return(
     return record
 
 
-def _replay(order: Order, idempotency_key: str) -> dict[str, Any] | None:
+def _replay(
+    order: Order,
+    idempotency_key: str,
+    *,
+    kind: str,
+    canonical_lines: list[dict[str, Any]],
+    fingerprint: str,
+) -> dict[str, Any] | None:
+    """The recorded return for this key — only if it IS this request.
+
+    A key reused with different content is not a replay: answering the
+    old record told staff a return/exchange had happened when nothing
+    moved (the UI kept one key across edits after a failed submit).
+    That is a conflict the caller resolves with a fresh key. Records
+    written before fingerprints existed compare on kind + lines.
+    """
     for record in (order.extra or {}).get("returns") or []:
-        if record.get("idempotency_key") == idempotency_key:
+        if record.get("idempotency_key") != idempotency_key:
+            continue
+        recorded = record.get("request_fingerprint")
+        if recorded:
+            if recorded != fingerprint:
+                raise ConflictError(
+                    "idempotency_key was already used for a different "
+                    "return/exchange request — use a new key"
+                )
             return record
+        recorded_lines = _canonical_request_lines(
+            [
+                {
+                    "order_item_id": line.get("order_item_id"),
+                    "quantity": line.get("quantity"),
+                    "replacement_variant_id": line.get("replacement_variant_id"),
+                }
+                for line in record.get("lines") or []
+            ],
+            exchange=record.get("kind") == "exchange",
+        )
+        if record.get("kind") != kind or recorded_lines != canonical_lines:
+            raise ConflictError(
+                "idempotency_key was already used for a different "
+                "return/exchange request — use a new key"
+            )
+        return record
     return None
 
 
@@ -596,7 +705,17 @@ class PartialReturnsService:
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
-        replay = _replay(order, idempotency_key)
+        canonical = _canonical_request_lines(lines, exchange=False)
+        fingerprint = _request_fingerprint(
+            kind="partial_return", lines=canonical, reason=reason, shipping_total=None
+        )
+        replay = _replay(
+            order,
+            idempotency_key,
+            kind="partial_return",
+            canonical_lines=canonical,
+            fingerprint=fingerprint,
+        )
         if replay is not None:
             return await _result_facts(session, tenant_id, order, replay)
         if order.status not in PARTIAL_RETURNABLE_STATUSES:
@@ -615,6 +734,7 @@ class PartialReturnsService:
             idempotency_key=idempotency_key,
             by_user_id=by_user_id,
             reason=reason,
+            request_fingerprint=fingerprint,
         )
         await session.flush()
         # Every piece back: the order is a return, closed through the one
@@ -679,7 +799,17 @@ class PartialReturnsService:
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
-        replay = _replay(order, idempotency_key)
+        canonical = _canonical_request_lines(lines, exchange=True)
+        fingerprint = _request_fingerprint(
+            kind="exchange", lines=canonical, reason=None, shipping_total=shipping_total
+        )
+        replay = _replay(
+            order,
+            idempotency_key,
+            kind="exchange",
+            canonical_lines=canonical,
+            fingerprint=fingerprint,
+        )
         if replay is not None:
             return await _result_facts(session, tenant_id, order, replay)
         if order.status not in PARTIAL_RETURNABLE_STATUSES:
@@ -751,39 +881,59 @@ class PartialReturnsService:
             "exchange_of_order_id": str(order.id),
             "exchange_of_order_number": order.number,
         }
-        credit_applied = min(returned_amount, _money(replacement.grand_total))
-
-        # Refund the collected slice of the credit off the original
-        # payments (oldest first); the uncollected slice is already out
-        # of the original total. The credit then pays the replacement.
+        # Credit is money that ARRIVED, moved. It is capped at the
+        # collected excess over the reduced original total AND at the
+        # refundable capacity of captured payments: granting the full
+        # returned value on an unpaid order minted a captured
+        # exchange_credit payment nobody had paid for, which a later
+        # cancel/refund of the replacement cashed out. The uncollected
+        # slice needs no credit — reducing the original total already
+        # removed it from what the customer owes there, and the
+        # replacement balance states what is still due.
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
         net_held = max(settled - refunded, Decimal("0.00"))
-        # After the total reduction, money beyond the reduced total is the
-        # refundable slice; cap the transfer at the credit applied.
         excess = max(net_held - _money(order.grand_total), Decimal("0.00"))
-        to_refund = min(credit_applied, excess)
+        payments = list(
+            (
+                await session.execute(
+                    select(OrderPayment)
+                    .where(
+                        OrderPayment.tenant_id == tenant_id,
+                        OrderPayment.order_id == order.id,
+                        OrderPayment.status.in_(("captured", "partially_refunded")),
+                        OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
+                    )
+                    .order_by(OrderPayment.created_at.asc(), OrderPayment.id.asc())
+                    .with_for_update()
+                )
+            )
+            .scalars()
+            .all()
+        )
+        refunded_by = await OrderService.refunded_by_payment(
+            session, tenant_id, [p.id for p in payments]
+        )
+        refundable_capacity = sum(
+            (
+                max(
+                    _money(payment.amount) - refunded_by.get(payment.id, Decimal("0.00")),
+                    Decimal("0.00"),
+                )
+                for payment in payments
+            ),
+            Decimal("0.00"),
+        )
+        credit_applied = min(
+            returned_amount,
+            _money(replacement.grand_total),
+            excess,
+            refundable_capacity,
+        )
+        # Refund the credit slice off the original payments (oldest
+        # first); the credit then pays the replacement.
+        to_refund = credit_applied
         credit_method = "cash"
         if to_refund > 0:
-            payments = list(
-                (
-                    await session.execute(
-                        select(OrderPayment)
-                        .where(
-                            OrderPayment.tenant_id == tenant_id,
-                            OrderPayment.order_id == order.id,
-                            OrderPayment.status.in_(("captured", "partially_refunded")),
-                            OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
-                        )
-                        .order_by(OrderPayment.created_at.asc(), OrderPayment.id.asc())
-                        .with_for_update()
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            refunded_by = await OrderService.refunded_by_payment(
-                session, tenant_id, [p.id for p in payments]
-            )
             remaining = to_refund
             for payment in payments:
                 if remaining <= 0:
@@ -836,6 +986,8 @@ class PartialReturnsService:
             by_user_id=by_user_id,
             replacement=replacement,
             credit_applied=credit_applied,
+            request_fingerprint=fingerprint,
+            shipping_total=shipping_total,
         )
         await session.flush()
         await OrderService._recompute_lifetime_value(session, tenant_id, order.id)

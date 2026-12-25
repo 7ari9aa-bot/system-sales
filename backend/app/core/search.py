@@ -15,7 +15,7 @@ from typing import Protocol
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.contact_norm import phone_search_candidates, phone_search_digits
+from app.core.contact_norm import email_candidates, phone_search_candidates, phone_search_digits
 from app.core.sql import (
     arabic_name_regex,
     arabic_regex,
@@ -194,11 +194,29 @@ class PostgresSearch:
             # (010…/0512…): the raw term alone never substring-matches the
             # stored form. The same search normalisation every other
             # surface uses (contact_norm) supplies the forms to try.
-            phone_patterns = {like_pattern(v) for v in phone_search_candidates(term)}
-            if national := phone_search_digits(term):
-                phone_patterns.add(like_pattern(national))
-            phone_binds = {f"pq{i}": p for i, p in enumerate(sorted(phone_patterns))}
-            phone_sql = "".join(rf" OR phone ILIKE :{name} ESCAPE '\'" for name in phone_binds)
+            # §146: substring contact matching is pii:read work — without
+            # it this arm was a probing oracle for the redacted phone/
+            # email (type fragments, watch who appears). A non-PII caller
+            # matches contacts EXACTLY (the full number/address they were
+            # handed) and names by substring, exactly as the customers
+            # list now does.
+            contact_binds: dict[str, str] = {}
+            if reveal_pii:
+                phone_patterns = {like_pattern(v) for v in phone_search_candidates(term)}
+                if national := phone_search_digits(term):
+                    phone_patterns.add(like_pattern(national))
+                contact_binds = {f"pq{i}": p for i, p in enumerate(sorted(phone_patterns))}
+                contact_sql = r" OR email ILIKE :q ESCAPE '\'" + "".join(
+                    rf" OR phone ILIKE :{name} ESCAPE '\'" for name in contact_binds
+                )
+            else:
+                exact = phone_search_candidates(term)
+                contact_binds = {f"pq{i}": v for i, v in enumerate(exact)}
+                contact_sql = "".join(f" OR phone = :{name}" for name in contact_binds)
+                emails = email_candidates(term)
+                email_binds = {f"eq{i}": v.lower() for i, v in enumerate(emails)}
+                contact_binds.update(email_binds)
+                contact_sql += "".join(f" OR lower(email) = :{name}" for name in email_binds)
             # A person's name matches spelling variants only
             # (arabic_name_regex): the product widening turned «محمود»
             # into «محمد» through the skeleton and «حقيبة» into «شنطة»
@@ -209,16 +227,29 @@ class PostgresSearch:
             if is_postgres:
                 name_binds = {f"nt{i}": arabic_name_regex(tok) for i, tok in enumerate(tokens)}
                 name_sql = " AND ".join(f"name ~* :{name}" for name in name_binds)
+                # search_ts carries email/phone tokens: without pii:read
+                # the FTS arm reads the NAME vector only, or a token of
+                # the address would confirm the row the snippet hides.
+                fts_sql = (
+                    "search_ts @@ websearch_to_tsquery('simple', :raw_q) "
+                    if reveal_pii
+                    else "to_tsvector('simple', coalesce(name, '')) "
+                    "@@ websearch_to_tsquery('simple', :raw_q) "
+                )
+                rank_sql = (
+                    "search_ts" if reveal_pii else "to_tsvector('simple', coalesce(name, ''))"
+                )
                 sql = (
                     "SELECT id, name, email, phone FROM customers "
                     "WHERE tenant_id = :t AND deleted_at IS NULL "
                     "AND merged_into_customer_id IS NULL AND ("
-                    "search_ts @@ websearch_to_tsquery('simple', :raw_q) "
-                    f"OR ({name_sql}) "
-                    r"OR email ILIKE :q ESCAPE '\'"
-                    r" OR phone ILIKE :q ESCAPE '\'" + phone_sql + ") "
-                    "ORDER BY ts_rank("
-                    "search_ts, websearch_to_tsquery('simple', :raw_q)"
+                    + fts_sql
+                    + f"OR ({name_sql})"
+                    + (r" OR phone ILIKE :q ESCAPE '\'" if reveal_pii else "")
+                    + contact_sql
+                    + ") "
+                    f"ORDER BY ts_rank({rank_sql}, "
+                    "websearch_to_tsquery('simple', :raw_q)"
                     ") DESC, name LIMIT :limit"
                 )
             else:
@@ -228,9 +259,10 @@ class PostgresSearch:
                     "SELECT id, name, email, phone FROM customers "
                     "WHERE tenant_id = :t AND deleted_at IS NULL "
                     "AND merged_into_customer_id IS NULL AND ("
-                    f"({name_sql}) "
-                    r"OR email ILIKE :q ESCAPE '\'"
-                    r" OR phone ILIKE :q ESCAPE '\'" + phone_sql + ") "
+                    f"({name_sql})"
+                    + (r" OR phone ILIKE :q ESCAPE '\'" if reveal_pii else "")
+                    + contact_sql
+                    + ") "
                     "ORDER BY name LIMIT :limit"
                 )
             rows, truncated = arm(
@@ -243,7 +275,7 @@ class PostgresSearch:
                             "raw_q": term,
                             "limit": fetch_limit,
                             **name_binds,
-                            **phone_binds,
+                            **contact_binds,
                         },
                     )
                 ).all()
@@ -503,11 +535,19 @@ class PostgresSearch:
             # resolved by the caller: a channel an admin disabled for
             # this user is absent here exactly as in the inbox, not a
             # side door around it.
-            phone_patterns = {like_pattern(v) for v in phone_search_candidates(term)}
-            if national := phone_search_digits(term):
-                phone_patterns.add(like_pattern(national))
-            phone_binds = {f"cp{i}": p for i, p in enumerate(sorted(phone_patterns))}
-            phone_sql = "".join(rf" OR c.phone ILIKE :{name} ESCAPE '\'" for name in phone_binds)
+            # Same §146 rule as the customer arm: substring phone
+            # matching only with pii:read, exact full number otherwise.
+            if reveal_pii:
+                phone_patterns = {like_pattern(v) for v in phone_search_candidates(term)}
+                if national := phone_search_digits(term):
+                    phone_patterns.add(like_pattern(national))
+                phone_binds = {f"cp{i}": p for i, p in enumerate(sorted(phone_patterns))}
+                phone_sql = "".join(
+                    rf" OR c.phone ILIKE :{name} ESCAPE '\'" for name in phone_binds
+                )
+            else:
+                phone_binds = {f"cp{i}": v for i, v in enumerate(phone_search_candidates(term))}
+                phone_sql = "".join(f" OR c.phone = :{name}" for name in phone_binds)
             channel_binds: dict[str, str] = {}
             channel_sql = ""
             if allowed_channels is not None:

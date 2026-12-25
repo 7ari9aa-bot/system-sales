@@ -9,6 +9,7 @@ import {
   canReturnOrder,
   confirmBlockers,
   cappedAmount,
+  contentBoundKey,
   centsMoney,
   codStages,
   describeError,
@@ -349,7 +350,7 @@ describe("stageForOrder mirrors the server predicates", () => {
       [
         {
           number: "=2+5",
-          customer_name: "@SUM(A1:A9)",
+          customer_name: " @SUM(A1:A9)",
           customer_phone: "+20100",
           status: "shipped",
           channel: "whatsapp",
@@ -366,7 +367,7 @@ describe("stageForOrder mirrors the server predicates", () => {
     );
     const row = csv.split("\n")[1];
     expect(row).toContain("'=2+5");
-    expect(row).toContain("'@SUM(A1:A9)");
+    expect(row).toContain("' @SUM(A1:A9)");
     expect(row).toContain("'+20100");
   });
 
@@ -427,5 +428,19 @@ describe("history note localisation", () => {
     expect(localizeHistoryNote("sale recorded", true)).toBe("اتسجلت البيعة");
     expect(localizeHistoryNote("العميل طلب التأجيل", true)).toBe("العميل طلب التأجيل");
     expect(placeLabel({ channel: "pos" }, true)).toBe("في المحل");
+  });
+});
+
+describe("content-bound idempotency key", () => {
+  it("reuses the key for a retry of the same content, remints on edit", () => {
+    let n = 0;
+    const mint = () => `key-${++n}`;
+    const first = contentBoundKey(null, "return:item:1", mint);
+    expect(first.key).toBe("key-1");
+    // Retry after a failed/ambiguous submit: same content, same key.
+    expect(contentBoundKey(first, "return:item:1", mint)).toBe(first);
+    // Edited quantity or mode: a new request needs a new key.
+    expect(contentBoundKey(first, "return:item:2", mint).key).toBe("key-2");
+    expect(contentBoundKey(first, "exchange:item:1", mint).key).toBe("key-3");
   });
 });

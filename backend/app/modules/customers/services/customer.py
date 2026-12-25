@@ -293,6 +293,7 @@ class CustomerService:
         before_created_at: datetime | None = None,
         before_id: UUID | None = None,
         before_value: str | None = None,
+        may_search_contact: bool = False,
     ) -> list[Customer]:
         """Tenant-scoped listing with optional name/phone/email search.
 
@@ -334,14 +335,32 @@ class CustomerService:
             # know which market the number was typed in, so it tries every
             # market's canonical form (a Saudi «0512…» is not an Egyptian
             # number) plus the national digits both stored forms contain.
-            patterns = {like_pattern(term)}
-            patterns |= {like_pattern(v) for v in phone_search_candidates(term)}
-            if national := phone_search_digits(term):
-                patterns.add(like_pattern(national))
-            patterns |= {like_pattern(v) for v in email_candidates(term)}
-            clauses = []
-            for column in (Customer.name, Customer.phone, Customer.email):
-                clauses.extend(column.ilike(pattern, escape=LIKE_ESCAPE) for pattern in patterns)
+            #
+            # §146: substring contact search is pii:read work. Without it
+            # the redacted list was a probing oracle — type fragments of a
+            # number/email and watch which customer appears, reconstructing
+            # the very value the response withholds. A non-PII caller may
+            # still find the customer by the FULL number/address they were
+            # handed (exact candidates only, the cashier workflow) and by
+            # name substring, which is not redacted.
+            clauses = [Customer.name.ilike(like_pattern(term), escape=LIKE_ESCAPE)]
+            if may_search_contact:
+                patterns = {like_pattern(term)}
+                patterns |= {like_pattern(v) for v in phone_search_candidates(term)}
+                if national := phone_search_digits(term):
+                    patterns.add(like_pattern(national))
+                patterns |= {like_pattern(v) for v in email_candidates(term)}
+                for column in (Customer.phone, Customer.email):
+                    clauses.extend(
+                        column.ilike(pattern, escape=LIKE_ESCAPE) for pattern in patterns
+                    )
+            else:
+                exact_phone = phone_search_candidates(term)
+                if exact_phone:
+                    clauses.append(Customer.phone.in_(exact_phone))
+                exact_email = email_candidates(term)
+                if exact_email:
+                    clauses.append(func.lower(Customer.email).in_([v.lower() for v in exact_email]))
             # S-02: a number typed in FULL must land on the row that HOLDS it.
             # The clauses above are substring matches, and the page is ordered
             # by created_at — so a shop with a customer called "0100" (or a

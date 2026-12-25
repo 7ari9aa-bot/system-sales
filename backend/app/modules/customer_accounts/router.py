@@ -269,7 +269,15 @@ async def cancel_installments(plan_id: uuid.UUID, body: CancelPlanRequest, ctx: 
 @router.post("/installments/{installment_id}/remind", response_model=ReminderOut)
 async def remind_installment(installment_id: uuid.UUID, ctx: FrontCtx, lang: str = "ar"):
     """Explicit staff reminder: consent-checked, logged, never auto-sent.
-    Returns a prefilled WhatsApp link for the human to send."""
+    Returns a prefilled WhatsApp link for the human to send.
+
+    The link IS the customer's number (wa.me/<digits>), so preparing
+    one is pii:read work on top of customers:write — without it this
+    door handed the redacted number to any frontline login."""
+    if "pii:read" not in ctx.permission_codes:
+        from app.modules.errors import PermissionDeniedError
+
+        raise PermissionDeniedError("missing permission: pii:read")
     return await InstallmentService.prepare_reminder(
         ctx.session, ctx.tenant_id, installment_id, lang=lang, actor_user_id=ctx.user.id
     )

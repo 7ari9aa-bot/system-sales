@@ -53,7 +53,11 @@ def parse_csv(content: str) -> list[dict]:
         raise ValidationError("الملف يحتاج عمود name (أو الاسم) على الأقل")
     rows = []
     for raw_row in reader:
-        row = {mapping[k]: (v or "").strip() for k, v in raw_row.items() if k in mapping}
+        row = {
+            mapping[k]: _unescape_cell((v or "").strip())
+            for k, v in raw_row.items()
+            if k in mapping
+        }
         if not any(row.values()):
             continue
         rows.append(row)
@@ -128,10 +132,33 @@ async def import_customers(
 
 
 def _safe_cell(value: object) -> str:
+    """A cell a spreadsheet reads as text, never as a formula.
+
+    Spreadsheets trim leading whitespace before deciding, so the
+    check runs on the lstripped value: " =2+5" executed under a
+    first-char-only guard. The apostrophe also keeps a +20… phone as
+    text instead of a number that loses its plus; ``_unescape_cell``
+    reverses exactly this guard on import so our own export
+    round-trips.
+    """
     text_value = "" if value is None else str(value)
-    if text_value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+    if text_value.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@", "|"):
         return "'" + text_value
     return text_value
+
+
+def _unescape_cell(value: str) -> str:
+    """Reverse ``_safe_cell``'s apostrophe guard (one layer, only where
+    the guard would have been added)."""
+    if value[:1] == "'" and value[1:].lstrip(" \t\r\n")[:1] in (
+        "=",
+        "+",
+        "-",
+        "@",
+        "|",
+    ):
+        return value[1:]
+    return value
 
 
 async def export_csv(
@@ -143,8 +170,23 @@ async def export_csv(
     include_contacts: bool = True,
 ) -> str:
     customers = await CustomerService.list_customers(
-        session, tenant_id, segment=segment, search=search, sort="name_asc", limit=MAX_EXPORT_ROWS
+        session,
+        tenant_id,
+        segment=segment,
+        search=search,
+        sort="name_asc",
+        limit=MAX_EXPORT_ROWS + 1,
+        # The export search must not probe contacts the export itself
+        # withholds: substring contact search only with the contacts.
+        may_search_contact=include_contacts,
     )
+    if len(customers) > MAX_EXPORT_ROWS:
+        # Never a silent truncation labelled as the whole book: the
+        # merchant narrows the segment/search, as the operations-log
+        # export already requires past its cap.
+        raise ValidationError(
+            f"export exceeds {MAX_EXPORT_ROWS} customers; narrow the segment or search"
+        )
     tags_by_customer: dict[str, list[str]] = {}
     if customers:
         rows = (

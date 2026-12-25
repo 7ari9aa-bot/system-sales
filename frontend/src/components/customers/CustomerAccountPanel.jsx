@@ -45,7 +45,7 @@ function money(cents) {
   return formatCurrency(cents / 100);
 }
 
-export default function CustomerAccountPanel({ customerId, customerName: customerNameProp, onMoneyChanged }) {
+export default function CustomerAccountPanel({ customerId, customerName: customerNameProp, onMoneyChanged, piiRedacted = false }) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -295,7 +295,9 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
     const lines = [["date", "type", "amount", "balance_after", "reason"]];
     for (const e of statement) {
       lines.push([e.created_at, e.entry_type, e.amount, e.balance_after,
-        `"${String(e.reason || "").replaceAll('"', '""')}"`]);
+        // Reason is staff-typed text: guard the spreadsheet formula
+        // door (leading whitespace included) like every other export.
+        `"${(/^[=+\-@|]/.test(String(e.reason || "").trimStart()) ? "'" : "") + String(e.reason || "").replaceAll('"', '""')}"`]);
     }
     const blob = new Blob(["\ufeff" + lines.map((l) => l.join(",")).join("\n")],
       { type: "text/csv;charset=utf-8" });
@@ -582,7 +584,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
           customerId={customerId}
           owesCents={Math.max(balanceCents, 0)}
           canManage={canManage}
-          canRemind={canTakeMoney}
+          canRemind={canTakeMoney && !piiRedacted}
           reloadTick={reloadTick}
         />
         </div>

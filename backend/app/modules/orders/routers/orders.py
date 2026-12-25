@@ -350,11 +350,14 @@ async def create_order(
         )
     # The shop's discount ceiling binds this API too: without it, anyone
     # with orders:write could discount 100% here while the till refused
-    # the same discount. A manager (pos:override) is exempt, as at the till.
+    # the same discount. The exemption is this surface's money
+    # authority, orders:money — NOT pos:override, which is the till's
+    # override grant: holding it for voids/shift overrides must not
+    # silently lift the discount cap on manual orders.
     from app.modules.settings.service import SettingsService
 
     ceiling = None
-    if "pos:override" not in ctx.permission_codes:
+    if "orders:money" not in ctx.permission_codes:
         ceiling = await SettingsService(ctx.session, ctx.tenant_id).value("pos.max_discount_pct")
     order = await OrderService.create_order(
         ctx.session,

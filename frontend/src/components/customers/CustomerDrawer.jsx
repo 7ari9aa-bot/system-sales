@@ -673,7 +673,7 @@ export default function CustomerDrawer({
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
           {activeTab === "account" && showAccountTab && (
-            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} onMoneyChanged={handleMoneyChanged} />
+            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} onMoneyChanged={handleMoneyChanged} piiRedacted={piiRedacted} />
           )}
 
           {activeTab !== "account" && loading && (

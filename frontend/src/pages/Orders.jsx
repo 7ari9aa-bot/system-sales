@@ -61,6 +61,7 @@ import {
   resolveStage,
   shipBlockers,
   stageForOrder,
+  contentBoundKey,
 } from "@/lib/ordersAction";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
@@ -3166,10 +3167,25 @@ function OrderDetailBody({
                 );
                 return;
               }
-              if (!returnKeyRef.current) {
-                returnKeyRef.current = `orders-ui-${order.id}-${Date.now()}`;
-              }
-              const key = returnKeyRef.current;
+              // The key is bound to this exact content: a retry of the
+              // same submit replays, an edit after a failure is a new
+              // request with a new key (never the old key + new lines).
+              const signature = JSON.stringify({
+                mode: returnMode,
+                lines,
+                replacements:
+                  returnMode === "exchange"
+                    ? lines.map((line) => replacementVariants[line.order_item_id] || null)
+                    : null,
+                shipping: returnMode === "exchange" ? exchangeShipping.trim() : null,
+              });
+              returnKeyRef.current = contentBoundKey(
+                returnKeyRef.current,
+                signature,
+                () =>
+                  `orders-ui-${order.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+              );
+              const key = returnKeyRef.current.key;
               setFormError(null);
               let ok = false;
               if (returnMode === "exchange") {

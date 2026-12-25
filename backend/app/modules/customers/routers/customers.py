@@ -142,6 +142,7 @@ async def list_customers(
         before_created_at=before_created_at,
         before_id=before_id,
         before_value=before_value,
+        may_search_contact="pii:read" in ctx.permission_codes,
     )
     page = rows[:limit]
     extras = await CustomerService.page_extras(ctx.session, ctx.tenant_id, [c.id for c in page])

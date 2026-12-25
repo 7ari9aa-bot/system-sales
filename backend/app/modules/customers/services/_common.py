@@ -34,19 +34,23 @@ def _now() -> datetime:
 def redacted_customer_extra(extra: dict | None) -> dict:
     """``customers.extra`` as a caller WITHOUT ``pii:read`` may see it (§146).
 
-    The bag is free-form (PATCH accepts it whole), so anything PII-shaped
-    at the top level goes, and the clienteling profile keeps sizes /
-    preferences but loses the birthday. The stored row is untouched —
-    this copies, never mutates.
+    The bag is free-form (PATCH accepts it whole), so this is an
+    ALLOWLIST, never a denylist: a denylist of known PII key names
+    leaked every other spelling and every nested shape
+    (``whatsapp_number``, ``contact: {mobile: ...}``, ``dob``...).
+    Only the facts the profile screen actually shows a non-PII caller
+    survive: the acquisition ``source`` and the clienteling sizes /
+    preferences. The birthday is PII and stays out. The stored row is
+    untouched — this copies, never mutates.
     """
-    from app.core.field_auth import INTERNAL_FIELDS, PII_FIELDS, SECRET_FIELDS
-
-    out = {
-        key: value
-        for key, value in dict(extra or {}).items()
-        if key not in PII_FIELDS | INTERNAL_FIELDS | SECRET_FIELDS
-    }
-    profile = out.get("profile")
+    raw = dict(extra or {})
+    out: dict = {}
+    source = raw.get("source")
+    if isinstance(source, str) and source:
+        out["source"] = source
+    profile = raw.get("profile")
     if isinstance(profile, dict):
-        out["profile"] = {k: v for k, v in profile.items() if k != "birthday"}
+        kept = {key: profile[key] for key in ("sizes", "preferences") if key in profile}
+        if kept:
+            out["profile"] = kept
     return out

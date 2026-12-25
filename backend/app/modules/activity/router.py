@@ -360,6 +360,13 @@ _CSV_HEADERS = {
 }
 
 
+def _csv_cell(value: object) -> str:
+    """Text a spreadsheet never runs as a formula (leading whitespace
+    is trimmed by Excel/Sheets before the decision, so check lstripped)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@", "|") else text
+
+
 @router.get("/export.csv")
 async def export_csv(
     ctx: ExportCtx,
@@ -392,17 +399,17 @@ async def export_csv(
         writer.writerow(
             [
                 r["occurred_at"].isoformat(),
-                r["kind"],
-                r["doc"] or "",
-                r["actor_name"] or "",
-                r["approver_name"] or "",
-                r["subject"] or "",
-                r["before_value"] or "",
-                r["after_value"] or "",
+                _csv_cell(r["kind"]),
+                _csv_cell(r["doc"] or ""),
+                _csv_cell(r["actor_name"] or ""),
+                _csv_cell(r["approver_name"] or ""),
+                _csv_cell(r["subject"] or ""),
+                _csv_cell(r["before_value"] or ""),
+                _csv_cell(r["after_value"] or ""),
                 "" if r["amount"] is None else f"{Decimal(str(r['amount'])):.2f}",
                 "" if r["quantity"] is None else r["quantity"],
-                r["reason"] or "",
-                r["detail"] or "",
+                _csv_cell(r["reason"] or ""),
+                _csv_cell(r["detail"] or ""),
                 "1" if r["severity"] == "exception" else "",
             ]
         )

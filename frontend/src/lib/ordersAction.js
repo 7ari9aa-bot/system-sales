@@ -578,7 +578,8 @@ function csvCell(value) {
   let text = String(value ?? "");
   // Formula injection: a customer name starting with = + - @ (or a tab)
   // must open as text in a spreadsheet, never as a formula.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // Leading whitespace is trimmed by spreadsheets first: " =2+5" is a formula.
+  if (/^[=+\-@|]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
@@ -760,4 +761,21 @@ export function localizeHistoryNote(note, isAr) {
   const known = HISTORY_NOTES[text];
   if (known) return isAr ? known[0] : known[1];
   return text;
+}
+
+/**
+ * An idempotency key bound to the CONTENT it was minted for.
+ *
+ * The return/exchange form kept one key across a failed submit so a
+ * retry of the SAME request replays instead of double-restocking.
+ * But if staff then edited the lines/mode/shipping, the old key went
+ * out with new content and the server answered the old record as
+ * success for a return that never happened. The stored pair is
+ * {key, signature}: same signature reuses the key (a true retry),
+ * any edit mints a fresh one. The server enforces the same binding
+ * and conflicts on a mismatched reuse.
+ */
+export function contentBoundKey(stored, signature, mint) {
+  if (stored && stored.signature === signature && stored.key) return stored;
+  return { key: mint(), signature };
 }

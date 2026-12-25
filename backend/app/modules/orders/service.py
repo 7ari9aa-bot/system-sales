@@ -39,6 +39,7 @@ from app.modules.orders.models import (
 )
 from app.modules.orders.money import (
     COLLECTED_PAYMENT_STATUSES,
+    MAX_TYPED_MONEY,
     SETTLED_PAYMENT_STATUSES,
     compute_totals,
     net_collected,
@@ -153,6 +154,14 @@ SHIPMENT_FAILURE_REASONS = frozenset({"refused", "address_wrong", "no_answer", "
 #: payment with this provider so it can ride COD settlement — and excluded
 #: from every goods-money equation, or it would read as a refund due.
 REFUSAL_FEE_PROVIDER = "refusal_fee"
+#: Provider names the ledger itself mints. Each changes how a payment
+#: row is counted (refusal fees leave the goods equation, exchange
+#: credit is moved value, manual COD is courier cash), so a caller
+#: naming one on a manual payment spoofs that accounting: a captured
+#: "refusal_fee" payment never counted toward the balance and could be
+#: recorded without limit. Only the internal legs that own these
+#: names may write them.
+RESERVED_PAYMENT_PROVIDERS = frozenset({REFUSAL_FEE_PROVIDER, "exchange_credit", "manual_cod"})
 #: The catalog vocabulary is draft | active | archived (`catalog/models.py`),
 #: and only one of those is an offer to the customer (§M4): `draft` is a
 #: merchant's note pad and `archived` is a withdrawal.
@@ -2784,6 +2793,7 @@ class OrderService:
         currency: str | None = None,
         actor_user_id: UUID | None = None,
         force_stock_deduction: bool = False,
+        internal_provider: bool = False,
     ) -> OrderPayment:
         """Capture a payment; a paid pending order becomes confirmed.
 
@@ -2801,6 +2811,15 @@ class OrderService:
             raise ValidationError(
                 f"method must be one of {sorted(_PAYMENT_METHODS)}, got {method!r}"
             )
+        provider = (provider or "").strip() or None
+        if provider is not None and len(provider) > 31:
+            raise ValidationError("provider is too long")
+        if (
+            provider is not None
+            and provider.casefold() in RESERVED_PAYMENT_PROVIDERS
+            and not internal_provider
+        ):
+            raise ValidationError(f"provider {provider!r} is reserved for the ledger's own legs")
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
@@ -2809,7 +2828,12 @@ class OrderService:
                 f"order {order.number} is payable in {order.currency}, not "
                 f"{currency.upper()} — the amount received is not the amount owed"
             )
-        if order.status in ("cancelled", "refunded"):
+        if order.status in ("cancelled", "refunded", "returned"):
+            # Returned included: the goods are back, so new captured
+            # money on the order is a refund due invented by typing —
+            # and it slipped the shipped-order attestation rules, whose
+            # status list never named "returned". Courier cash already
+            # collected still settles through the COD door.
             raise ConflictError(f"cannot pay a {order.status} order")
         try:
             captured = positive_money(amount)
@@ -3264,6 +3288,25 @@ class OrderService:
         if payment is None:
             raise NotFoundError(f"payment {payment_id} not found for order {order_id}")
 
+        # A provider report can only resolve a PROVIDER payment. Cash,
+        # manual and COD rows have no provider to report: reconciling
+        # an authorized COD row to captured skipped courier settlement
+        # (and its split/audit), and a reserved-provider row (refusal
+        # fee, exchange credit) is the ledger's own leg, not a gateway
+        # intent. Staff asserting "the provider said captured" for
+        # those invents money.
+        if (
+            payment.method in ("cash", "manual", "cod")
+            or not (payment.provider or "").strip()
+            or payment.provider.casefold() in RESERVED_PAYMENT_PROVIDERS
+        ):
+            raise ConflictError(
+                "only a provider payment can be reconciled — cash, manual "
+                "and COD money move through their own doors"
+            )
+        if provider_ref and payment.provider_ref and provider_ref.strip() != payment.provider_ref:
+            raise ConflictError("provider reference does not match the payment on record")
+
         refusal = reconciliation_refusal(payment.status, status)
         if refusal is not None:
             # A money state may only move forward: a human resolves the
@@ -3275,6 +3318,21 @@ class OrderService:
                 payment.provider_ref = provider_ref
                 await session.flush()
             return payment
+
+        if status == "captured" and payment.status != "authorized":
+            # The capture joins the settled side: it may not take the
+            # order past its total. Two intents for the same basket, or
+            # an intent left over after a manual payment, would
+            # otherwise over-collect into a cashable refund due. (An
+            # authorized row is already settled-side; capturing it
+            # adds nothing.)
+            settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+            remaining = order_balance(order.grand_total, settled, refunded)
+            if to_money(payment.amount, "amount") > remaining:
+                raise ConflictError(
+                    "reconciled capture exceeds order balance: "
+                    f"remaining={remaining}, captured={payment.amount}"
+                )
 
         payment.status = status
         if provider_ref:
@@ -4000,6 +4058,17 @@ class OrderService:
             raise ValidationError(str(exc)) from exc
         if fee_amount < 0 or fee_collected < 0:
             raise ValidationError("refusal fee amounts must not be negative")
+        if fee_amount > MAX_TYPED_MONEY or fee_collected > MAX_TYPED_MONEY:
+            raise ValidationError("refusal fee amount is too large")
+        # The fee is the courier's shipping charge for THIS parcel: it
+        # cannot exceed what the order itself was worth plus its
+        # shipping. Beyond that it is invented customer debt (the fee
+        # lives in extra JSON, so no column ever refused it).
+        fee_cap = to_money(order.grand_total, "grand_total") + to_money(
+            order.shipping_total, "shipping_total"
+        )
+        if fee_amount > fee_cap:
+            raise ValidationError(f"refusal fee {fee_amount} exceeds the order value {fee_cap}")
         if fee_collected > fee_amount:
             raise ValidationError("fee collected cannot exceed the refusal fee amount")
         if waive_fee and fee_collected > 0:

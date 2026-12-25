@@ -74,7 +74,8 @@ async def _payment_in(db, tenant_id, *, status: str) -> tuple[Order, OrderPaymen
     payment = OrderPayment(
         tenant_id=tenant_id,
         order_id=order.id,
-        method="manual",
+        method="card",
+        provider="test-gateway",
         status=status,
         amount=Decimal("100.00"),
         currency="EGP",
