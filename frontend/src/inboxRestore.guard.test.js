@@ -5,7 +5,7 @@ describe("inbox original shape", () => {
   it("voice SAFE_GUTTER at lg; 60px icon rail (status dot + unread); facebook own page; no all-channels", () => {
     // 2026-12-15 live review: lg:pr-24 reserves the voice-circle strip
     // (FloatingVoiceCall.gutter.test.jsx pins the same contract).
-    expect(read("./components/dashboard/DashboardLayout.jsx")).toContain("lg:pr-24");
+    expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("lg:h-dvh lg:pr-24"); // HAMED 2026-12-25: no right void beside channel rail
     const ws = read("./pages/inbox/InboxWorkspace.jsx");
     expect(ws).toContain("grid-cols-[minmax(0,1fr)_60px]");
     expect(ws).toContain('navigate("/facebook/posts"');

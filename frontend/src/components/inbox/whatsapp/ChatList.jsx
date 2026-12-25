@@ -61,7 +61,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" aria-label={w.tabs} className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-2.5">
+          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-2.5">
             {tabs.map((id) => (
               <button
                 key={id}
@@ -79,7 +79,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
                 )}
               >
                 {w[id]}
-                {id !== "all" && counts[id] > 0 && <span className="ms-1 tabular-nums">{counts[id]}</span>}
+                {id !== "all" && counts[id] > 0 && <bdi className="ms-1 tabular-nums">{counts[id]}</bdi>}
               </button>
             ))}
           </div>

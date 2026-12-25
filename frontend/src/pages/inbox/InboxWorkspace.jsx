@@ -17,6 +17,7 @@ export default function InboxWorkspace({ embedded = false }) {
     FILTERS,
     activeChannel,
     activeChannelReadOnly,
+    hideConnectionNotices,
     approvalLoadError,
     assignees,
     assigneesError,
@@ -116,7 +117,7 @@ export default function InboxWorkspace({ embedded = false }) {
       <h1 className="sr-only">{t("inbox.title")}</h1>
       {/* Unconnected WhatsApp/Telegram opened on seeded demo data:
           say so plainly, above everything, for as long as it is open. */}
-      {activeChannelReadOnly && (
+      {activeChannelReadOnly && !hideConnectionNotices && (
         <p
           role="status"
           data-testid="channel-preview-notice"
@@ -245,7 +246,7 @@ export default function InboxWorkspace({ embedded = false }) {
                   )}
                 >
                   {item.label}
-                  {item.count > 0 && <span className="ms-1 tabular-nums">{item.count}</span>}
+                  {item.count > 0 && <bdi className="ms-1 tabular-nums">{item.count}</bdi>}
                 </button>
               ))}
             </div>}
@@ -418,6 +419,7 @@ export default function InboxWorkspace({ embedded = false }) {
           onRetryMessages={() => setMessageRetryAttempt((attempt) => attempt + 1)}
           sending={sending}
           readOnlyReason={activeChannelReadOnly ? t("inbox.sendDisabledNotConnected") : ""}
+          hideConnectionNotices={hideConnectionNotices}
           pendingDecision={pendingDecision}
           error={null}
           sendError={error || ""}
@@ -486,7 +488,7 @@ function AssignmentFilterRow({ FILTERS, filter, setFilter, lang, variant }) {
           )}
         >
           {item.label}
-          {item.count > 0 && <span className="ms-1 tabular-nums">{item.count}</span>}
+          {item.count > 0 && <bdi className="ms-1 tabular-nums">{item.count}</bdi>}
         </button>
       ))}
     </div>

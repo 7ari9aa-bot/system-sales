@@ -49,7 +49,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
-            <span dir="auto" className={cn("truncate text-[17px] leading-[21px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
+            <span dir="auto" title={row.customer} className={cn("min-w-0 flex-1 truncate text-start text-[17px] leading-[21px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
             <span dir="ltr" className={cn("shrink-0 text-[12px]", unread && !muted ? "font-medium text-[#1fa855]" : "text-[color:var(--wa-text-secondary)]")}>
               {listTimestamp(row.lastAt, lang)}
             </span>
