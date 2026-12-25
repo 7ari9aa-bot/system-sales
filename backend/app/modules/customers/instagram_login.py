@@ -162,10 +162,26 @@ async def exchange_code(
 #: Webhook fields an Instagram Login account must subscribe to, or no DM,
 #: comment, reaction or seen receipt ever arrives while the channel reads
 #: "connected". Same names as the dashboard `instagram` object fields.
+#: `messaging_optins` (the customer opted in on a Meta surface) and `standby`
+#: (another app owns the thread) are part of the set: unsubscribed, those
+#: events are simply never delivered. `story_insights` is NOT in the base
+#: set: it needs the insights permission, which is only requested when
+#: `meta_instagram_insights_enabled` is on (App Review gate — asking for the
+#: field/scope before the app holds the permission can refuse the whole
+#: subscription/dialog), so it joins only then.
 INSTAGRAM_WEBHOOK_FIELDS = (
     "messages,messaging_postbacks,messaging_seen,message_reactions,"
-    "message_edit,comments,mentions,live_comments,story_insights"
+    "message_edit,comments,mentions,live_comments,messaging_optins,standby"
 )
+
+
+def instagram_webhook_fields() -> str:
+    """The subscribed fields for this deployment; story insights only with its permission."""
+    from app.core.config import get_settings
+
+    if getattr(get_settings(), "meta_instagram_insights_enabled", False):
+        return INSTAGRAM_WEBHOOK_FIELDS + ",story_insights"
+    return INSTAGRAM_WEBHOOK_FIELDS
 
 
 async def subscribe_webhooks(
@@ -182,7 +198,7 @@ async def subscribe_webhooks(
         http,
         "POST",
         f"{_GRAPH}/{account_id}/subscribed_apps",
-        params={"subscribed_fields": INSTAGRAM_WEBHOOK_FIELDS, "access_token": access_token},
+        params={"subscribed_fields": instagram_webhook_fields(), "access_token": access_token},
     )
 
 

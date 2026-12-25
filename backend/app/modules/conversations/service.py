@@ -414,7 +414,11 @@ class ConversationService:
                 session, tenant_id, conversation_id
             )
         )
-        if direction == "outbound" and not demo_local:
+        # History imported from the provider (Conversations API backfill) was ALREADY sent,
+        # days ago, outside this system. It is not a send: the window policy must not refuse
+        # it, and it must never sit in `queued` where the send worker would deliver it again.
+        backfilled = bool((provider_metadata or {}).get("backfilled"))
+        if direction == "outbound" and not demo_local and not backfilled:
             decision = await MessagingPolicyService.evaluate_for_conversation(
                 session,
                 tenant_id,
@@ -501,7 +505,11 @@ class ConversationService:
             },
             template_name=template_name,
             template_vars=template_vars or {},
-            status="received" if direction == "inbound" else ("sent" if demo_local else "queued"),
+            status=(
+                "received"
+                if direction == "inbound"
+                else ("sent" if demo_local or backfilled else "queued")
+            ),
         )
         session.add(message)
         now = datetime.now(UTC)
@@ -525,7 +533,7 @@ class ConversationService:
         # §46: an agent or AI reply satisfies the first-response SLA. A no-op
         # when no SLA is running, and only for real replies — a system message
         # must not stop the clock.
-        if direction == "outbound" and sender_type in ("agent", "ai"):
+        if direction == "outbound" and sender_type in ("agent", "ai") and not backfilled:
             from app.modules.operations.sla import SlaService
 
             await SlaService.mark_met(session, tenant_id, conversation_id=conversation_id)

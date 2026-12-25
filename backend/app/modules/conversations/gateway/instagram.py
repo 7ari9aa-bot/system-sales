@@ -246,6 +246,11 @@ class InstagramAdapter(ChannelAdapter):
             for event in entry.get("messaging", []) or []:
                 if isinstance(event, dict):
                     yield event
+            # Standby: delivered while another app owns the thread. Same event shape, marked
+            # so ingest stores it without answering (Meta: do not respond to standby).
+            for event in entry.get("standby", []) or []:
+                if isinstance(event, dict):
+                    yield {**event, "_standby": True}
             for change in entry.get("changes", []) or []:
                 value = change.get("value") if isinstance(change, dict) else None
                 if not isinstance(value, dict):
@@ -306,6 +311,37 @@ class InstagramAdapter(ChannelAdapter):
                             "timestamp": event.get("timestamp"),
                         }
                     )
+        return out
+
+    def parse_optins(self, payload: dict) -> list[dict]:
+        """A ``messaging_optins`` event: the customer opted in on a Meta surface.
+
+        Shape is Messenger's (``event.optin`` with ``ref``/``payload`` and, for the retired
+        recurring-notifications flow, a token + expiry + title). The token itself is a
+        credential and is NEVER carried forward — only that one was present, its expiry and
+        the title. An opt-in is recorded as what it is; it is not manufactured into marketing
+        consent (Meta deprecated Marketing Messages opt-ins on 2026-02-10).
+        """
+        out: list[dict] = []
+        for event in self._messaging_events(payload):
+            optin = event.get("optin")
+            if not isinstance(optin, dict):
+                continue
+            customer_ref = str((event.get("sender") or {}).get("id", ""))
+            if not customer_ref:
+                continue
+            out.append(
+                {
+                    "customer_ref": customer_ref,
+                    "ref": optin.get("ref"),
+                    "payload": optin.get("payload"),
+                    "type": optin.get("type"),
+                    "title": optin.get("title"),
+                    "has_notification_token": bool(optin.get("notification_messages_token")),
+                    "token_expiry_timestamp": optin.get("token_expiry_timestamp"),
+                    "timestamp": event.get("timestamp"),
+                }
+            )
         return out
 
     @staticmethod
@@ -404,11 +440,27 @@ class InstagramAdapter(ChannelAdapter):
                 )
                 continue
             for event in entry.get("messaging", []) or []:
-                out.extend(self._parse_event(event, payload))
+                if isinstance(event, dict):
+                    out.extend(self._parse_event(event, payload))
+            # Standby messages are real customer messages another app is answering. They are
+            # stored (staff must see the thread whole) and marked, so ingest never answers
+            # them: Meta's rule is "do not respond to standby messages".
+            for event in entry.get("standby", []) or []:
+                if isinstance(event, dict):
+                    out.extend(self._parse_event({**event, "_standby": True}, payload))
         return out
 
     def _parse_event(self, event: dict, payload: dict) -> list[InboundMessage]:
         """One webhook event -> its messages. Usually one; an album is one per picture."""
+        messages = self._parse_event_inner(event, payload)
+        if event.get("_standby"):
+            for message in messages:
+                raw = dict(message.raw or {})
+                raw["_ig"] = {**(raw.get("_ig") or {}), "standby": True}
+                message.raw = raw
+        return messages
+
+    def _parse_event_inner(self, event: dict, payload: dict) -> list[InboundMessage]:
         sender = event.get("sender") or {}
         recipient = event.get("recipient") or {}
 

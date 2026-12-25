@@ -23,6 +23,7 @@ from app.core.errors import (
     ValidationError,
 )
 from app.modules.conversations.gateway.instagram import instagram_adapter
+from app.modules.conversations.instagram_insights import insights_permission_state
 from app.modules.conversations.models import SocialComment, SocialPost
 from app.modules.conversations.routers._deps import (
     TenantContext,
@@ -174,7 +175,11 @@ async def account_insights(
     things, and a card that shows 0 for a quiet week is a lie.
     """
     creds = await _credentials(ctx, send=False)
-    return {"metrics": await instagram_adapter.get_account_insights(creds)}
+    gate = insights_permission_state(creds)
+    if gate["state"] != "available":
+        # Honest surface, no Graph call Meta would refuse: the scope was never granted.
+        return {"metrics": {}, "state": gate["state"], "reason": gate["reason"]}
+    return {"metrics": await instagram_adapter.get_account_insights(creds), "state": "available"}
 
 
 @router.get("/social/account/fields")
@@ -268,8 +273,16 @@ async def post_insights(
     post = await SocialService.get_post(ctx.session, ctx.tenant_id, post_id)
     if post is None:
         raise NotFoundError("post not found")
+    gate = insights_permission_state(creds)
+    if gate["state"] != "available":
+        return {
+            "post_id": post.post_id,
+            "metrics": {},
+            "state": gate["state"],
+            "reason": gate["reason"],
+        }
     metrics = await instagram_adapter.get_media_insights(creds, post.post_id, post.media_type)
-    return {"post_id": post.post_id, "metrics": metrics}
+    return {"post_id": post.post_id, "metrics": metrics, "state": "available"}
 
 
 @router.post("/social/comments/{comment_id}/reply", status_code=201)

@@ -82,6 +82,10 @@ DASHBOARD_FIELDS = {
         "mentions",
         "live_comments",
         "story_insights",
+        # The customer opted in on a Meta surface, and messages arriving while another
+        # app owns the thread. Both are parsed and handled; unticked, Meta never sends them.
+        "messaging_optins",
+        "standby",
     ),
     "whatsapp_business_account": (
         "messages",

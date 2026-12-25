@@ -72,6 +72,17 @@ class MessengerBackfillService:
                 return pid
         return None
 
+    @staticmethod
+    def customer_name(conversation: dict, page_id: str) -> str | None:
+        """The other participant's name/username, when Meta sent one (Instagram does)."""
+        participants = ((conversation.get("participants") or {}).get("data")) or []
+        for participant in participants:
+            pid = str((participant or {}).get("id") or "")
+            if pid and pid != str(page_id):
+                name = (participant or {}).get("username") or (participant or {}).get("name")
+                return str(name) if name else None
+        return None
+
     @classmethod
     async def persist(
         cls,
@@ -101,21 +112,32 @@ class MessengerBackfillService:
                 continue
 
             customer = await CustomerService.get_or_create_by_identity(
-                session, tenant_id, channel=channel, external_id=customer_ref, name=None
+                session,
+                tenant_id,
+                channel=channel,
+                external_id=customer_ref,
+                name=cls.customer_name(conversation_row, page_id),
             )
             conversation = await ConversationService.get_or_create(
                 session, tenant_id, customer_id=customer.id, channel=channel
             )
             window_anchor_before = conversation.last_customer_message_at
+            unread_before = conversation.unread_count or 0
+            last_message_before = getattr(conversation, "last_message_at", None)
             newest_inbound: datetime | None = None
+            newest_any: datetime | None = None
             stored_here = 0
 
             for message in messages[: max(0, max_messages_per_conversation)]:
                 mid = str((message or {}).get("id") or "")
                 body = message.get("message")
-                if not mid or not isinstance(body, str) or not body:
+                media_url = message.get("media_url")
+                media_type = message.get("media_type")
+                if not mid or (not (isinstance(body, str) and body) and not media_url):
                     # A sticker, an attachment or a message we cannot represent is counted, never
-                    # invented: a row with a guessed body would be a lie in the thread.
+                    # invented: a row with a guessed body would be a lie in the thread. A row
+                    # Meta gave a real media URL for (Instagram shares/attachments) is stored
+                    # as media with no invented caption.
                     skipped += 1
                     continue
                 already = (
@@ -140,32 +162,47 @@ class MessengerBackfillService:
                     conversation_id=conversation.id,
                     direction="outbound" if outbound else "inbound",
                     sender_type="agent" if outbound else "customer",
-                    body=body,
+                    body=body if isinstance(body, str) and body else None,
+                    media_url=str(media_url) if media_url else None,
+                    media_type=str(media_type) if media_type else None,
+                    content_type=(
+                        str(media_type)
+                        if media_url and media_type in ("image", "video", "audio", "file", "share")
+                        else "text"
+                    ),
                     channel_message_id=mid,
                     payload={
-                        "source": "messenger_backfill",
+                        "source": f"{channel}_backfill",
                         "provider_conversation_id": provider_conversation_id,
                     },
                     provider_metadata={"backfilled": True},
                 )
                 stored += 1
                 stored_here += 1
-                if not outbound:
-                    sent_at = _created_at(message.get("created_time"))
-                    if sent_at and (newest_inbound is None or sent_at > newest_inbound):
+                sent_at = _created_at(message.get("created_time"))
+                if sent_at and (newest_any is None or sent_at > newest_any):
+                    newest_any = sent_at
+                if not outbound and sent_at:
+                    if newest_inbound is None or sent_at > newest_inbound:
                         newest_inbound = sent_at
 
             if stored_here:
                 threads += 1
                 # History must not arrive as unread, and must not re-open the messaging window
-                # at "now". Meta's own numbers replace the ones add_message just wrote.
+                # at "now". Meta's own numbers replace the ones add_message just wrote. Where
+                # Meta sends no unread count (Instagram's list has none), the count the live
+                # path already earned is restored — history neither adds to it nor wipes it.
                 raw_unread = conversation_row.get("unread_count")
                 conversation.unread_count = (
-                    max(0, int(raw_unread)) if isinstance(raw_unread, int) else 0
+                    max(0, int(raw_unread)) if isinstance(raw_unread, int) else unread_before
                 )
                 if newest_inbound is not None:
                     conversation.last_customer_message_at = max(
                         newest_inbound, window_anchor_before or newest_inbound
+                    )
+                if newest_any is not None:
+                    conversation.last_message_at = max(
+                        newest_any, last_message_before or newest_any
                     )
 
         summary = {

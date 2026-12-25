@@ -234,6 +234,7 @@ async def evaluate_outbound_consent(
 __all__ = [
     "consent_signal",
     "record_customer_consent_signal",
+    "record_meta_messaging_optin",
     "record_whatsapp_marketing_preference",
     "CONSENT_PURPOSES",
     "CONSENT_REQUIRED_PURPOSES",
@@ -434,3 +435,63 @@ async def record_whatsapp_marketing_preference(
         },
     )
     return status
+
+
+async def record_meta_messaging_optin(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    customer_id: uuid.UUID,
+    channel: str,
+    proof: dict,
+) -> str | None:
+    """A ``messaging_optins`` webhook: the customer opted in on a Meta surface.
+
+    Recorded under ``service_messages`` — the conversation they just agreed to — and
+    deliberately NOT under ``marketing``: an opt-in tap is not a marketing grant in this
+    ledger's semantics, and Meta deprecated the recurring-notifications opt-in flow that
+    used to make it one (2026-02-10). Manufacturing marketing consent from it would let
+    campaigns reach people who never agreed to marketing.
+
+    Idempotent: a redelivery while the latest service-messages decision is already a grant
+    from this source writes nothing twice. The caller must never put a notification token
+    in ``proof`` — it is a credential, not evidence.
+    """
+    latest = (
+        await session.execute(
+            text(
+                """
+                SELECT status, source
+                  FROM consents
+                 WHERE tenant_id = :tenant_id AND customer_id = :customer_id
+                   AND channel = :channel AND purpose = 'service_messages'
+                 ORDER BY GREATEST(captured_at, COALESCE(revoked_at, captured_at)) DESC,
+                          (status = 'revoked') DESC
+                 LIMIT 1
+                """
+            ),
+            {"tenant_id": tenant_id, "customer_id": customer_id, "channel": channel},
+        )
+    ).first()
+    if latest is not None and latest.status == "granted" and latest.source == "meta_optin":
+        return None
+    await session.execute(
+        text(
+            """
+            INSERT INTO consents
+                (id, tenant_id, customer_id, channel, purpose, status, source,
+                 proof, captured_at, revoked_at, created_at)
+            VALUES
+                (:id, :tenant_id, :customer_id, :channel, 'service_messages', 'granted',
+                 'meta_optin', CAST(:proof AS jsonb), now(), NULL, now())
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "tenant_id": tenant_id,
+            "customer_id": customer_id,
+            "channel": channel,
+            "proof": json.dumps(proof, default=str),
+        },
+    )
+    return "granted"

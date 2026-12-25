@@ -35,6 +35,51 @@ def is_below_threshold(value: object) -> bool:
     return value == BELOW_THRESHOLD
 
 
+#: Either login family grants insights; a token holds only one of the two names.
+INSIGHTS_SCOPES = ("instagram_manage_insights", "instagram_business_manage_insights")
+
+
+def insights_permission_state(config: dict | None) -> dict:
+    """May this connection's insights be read, and if not, whose move is it?
+
+    The insights scope IS requested in both OAuth dialogs — but only when
+    ``meta_instagram_insights_enabled`` is on, because requesting a permission the Meta app
+    does not hold yet (Instagram product + App Review for advanced access) makes Meta reject
+    the WHOLE connect dialog ("Invalid Scopes", live 2026-12-09) and blocks core DMs for an
+    analytics tab. So with the flag off the token was never asked for insights, and calling
+    Meta anyway just earns a refusal the screen cannot explain. This gate says so honestly
+    instead: ``needs_permission`` with the reason, no Graph call spent.
+
+    A connection that DID grant the scope (flag was on when it linked) keeps working even if
+    the flag is later turned off — the grant is measured, the flag only governs asking.
+    """
+    from app.core.config import get_settings
+
+    connection = (config or {}).get("_connection")
+    granted = connection.get("granted_scopes") if isinstance(connection, dict) else None
+    if isinstance(granted, (list, tuple, set)) and any(s in granted for s in INSIGHTS_SCOPES):
+        return {"state": "available", "reason": None}
+    if isinstance(granted, (list, tuple, set)):
+        return {
+            "state": "needs_permission",
+            "reason": (
+                "صلاحية إحصاءات إنستجرام غير ممنوحة لهذا الربط. أعد ربط إنستجرام بعد تفعيل "
+                "الصلاحية في تطبيق Meta (مراجعة Meta) لمنحها."
+            ),
+        }
+    # Scopes were never measured (Instagram Login has no debug_token): the flag is the only
+    # evidence of whether the dialog even asked.
+    if getattr(get_settings(), "meta_instagram_insights_enabled", False):
+        return {"state": "available", "reason": None}
+    return {
+        "state": "needs_permission",
+        "reason": (
+            "صلاحية إحصاءات إنستجرام غير مفعّلة بعد في تطبيق Meta (تحتاج مراجعة Meta)، "
+            "فلم تُطلب عند الربط. الرسائل والتعليقات والنشر تعمل بدونها."
+        ),
+    }
+
+
 class StoryInsightsService:
     @staticmethod
     async def apply(

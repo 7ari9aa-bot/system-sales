@@ -218,6 +218,7 @@ _MESSAGING_EVENT_FIELDS = {
     "pass_thread_control": "messaging_handovers",
     "take_thread_control": "messaging_handovers",
     "request_thread_control": "messaging_handovers",
+    "optin": "messaging_optins",
 }
 
 
@@ -237,6 +238,9 @@ def webhook_fields(payload: dict) -> list[str]:
             field = change.get("field") if isinstance(change, dict) else None
             if isinstance(field, str) and field:
                 seen.append(field)
+        if entry.get("standby"):
+            # Delivered while another app owns the thread: proof the standby field is ticked.
+            seen.append("standby")
         for event in entry.get("messaging", []) or []:
             if not isinstance(event, dict):
                 continue
