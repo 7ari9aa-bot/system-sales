@@ -236,7 +236,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       <aside
         id="main-sidebar"
         className={cn(
-          "fixed z-40 inset-y-0 left-0 bg-sidebar border-r border-sidebar-border flex flex-col transition-all duration-300 lg:translate-x-0 lg:visible",
+          "fixed z-40 inset-y-0 left-0 bg-sidebar border-r border-sidebar-border flex flex-col transition-[width,transform] duration-300 lg:translate-x-0 lg:visible",
           open ? "translate-x-0 w-[248px]" : "-translate-x-full max-lg:invisible w-[248px]",
           collapsed ? "lg:translate-x-0 lg:w-[68px]" : "lg:w-[248px]"
         )}

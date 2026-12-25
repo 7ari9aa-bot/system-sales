@@ -362,12 +362,25 @@ export default function FloatingVoiceCall() {
   const [dockMount, setDockMount] = React.useState(null);
   React.useEffect(() => {
     if (typeof document === "undefined") return undefined;
+    let queued = false;
+    const dockRef = { current: null };
     const find = () => {
+      queued = false;
       const el = document.querySelector("[data-voice-orb-mount]");
+      dockRef.current = el;
       setDockMount((current) => (current === el ? current : el));
     };
     find();
-    const observer = new MutationObserver(find);
+    // Whole-body subtree observer: every DOM change anywhere (typing,
+    // list renders, toasts) used to run a querySelector synchronously.
+    // Coalesce bursts into one check per frame, and skip entirely
+    // while the current dock mount is still connected.
+    const observer = new MutationObserver(() => {
+      if (queued) return;
+      if (dockRef.current?.isConnected) return;
+      queued = true;
+      requestAnimationFrame(find);
+    });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, []);

@@ -4,6 +4,7 @@
  *  غياب WebGL في البيئة دي مش عيب نستره: ده نفس مسار متصفح قديم أو جهاز مقفول الرسومات،
  *  ولازم يطلع بديل يعمل بدل شاشة فاضية.
  */
+import { readFileSync } from 'node:fs';
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -93,5 +94,10 @@ describe("VoiceOrb", () => {
     const markup = html(<VoiceOrb state="idle" forceFallback />);
     expect(markup).toContain("h-[76%]");
     expect(markup).not.toContain("h-[62%]");
+  });
+  it("idle fallback runs no rAF loop (HAMED 2026-12-25: heavy control)", () => {
+    const src = readFileSync(new URL('./VoiceOrb.jsx', import.meta.url), 'utf8');
+    expect(src).toContain('if (!meter?.read) return undefined;');
+    expect(src).toContain('now - lastPaint < 33');
   });
 });
