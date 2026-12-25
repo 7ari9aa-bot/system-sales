@@ -233,7 +233,12 @@ async def test_cancel_confirmed_order_releases(db: AsyncSession, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     customer, variant, wh = await _customer_and_variant(db, tenant_id, stock=6)
     order = await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 2}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 2}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     await OrderService.change_status(db, tenant_id, order.id, "confirmed")
     cancelled = await OrderService.cancel_order(db, tenant_id, order.id)
@@ -246,7 +251,12 @@ async def test_cancel_after_processing_conflicts(db: AsyncSession, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     customer, variant, _wh = await _customer_and_variant(db, tenant_id, stock=6)
     order = await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 1}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     for status in ("confirmed", "processing"):
         await OrderService.change_status(db, tenant_id, order.id, status)
@@ -274,14 +284,48 @@ async def test_full_lifecycle_writes_history_and_events(db: AsyncSession, tenant
     tenant_id = tenant_ctx.tenant_id
     customer, variant, _wh = await _customer_and_variant(db, tenant_id, stock=6)
     order = await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 1}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
 
     path = ["confirmed", "processing", "shipped", "delivered", "completed", "refunded"]
     for to_status in path:
-        await OrderService.change_status(
-            db, tenant_id, order.id, to_status, by_user_id=tenant_ctx.user.id
-        )
+        if to_status == "shipped":
+            # Item 17: shipping is the waybill record, not a bare jump.
+            items = (
+                (
+                    await db.execute(
+                        select(OrderItem).where(
+                            OrderItem.tenant_id == tenant_id,
+                            OrderItem.order_id == order.id,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            await OrderService.save_picking(
+                db,
+                tenant_id,
+                order.id,
+                [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+            )
+            await OrderService.create_shipment(
+                db,
+                tenant_id,
+                order.id,
+                carrier="Courier",
+                tracking_number="WB-LIFECYCLE",
+                by_user_id=tenant_ctx.user.id,
+            )
+        else:
+            await OrderService.change_status(
+                db, tenant_id, order.id, to_status, by_user_id=tenant_ctx.user.id
+            )
         assert order.status == to_status
     await db.flush()
 
@@ -323,7 +367,12 @@ async def test_add_payment_confirms_pending_order(db: AsyncSession, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     customer, variant, _wh = await _customer_and_variant(db, tenant_id, stock=6)
     order = await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 1}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
 
     payment = await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount="25.50")

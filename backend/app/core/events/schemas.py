@@ -215,7 +215,12 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "order.cancelled",
     "order.created",
     "order.deposit_policy_changed",
+    "order.exchanged",
+    "order.partial_returned",
     "order.refunded",
+    "order.refusal_fee_recorded",
+    "order.reshipped",
+    "order.shipment_failed",
     "order.shipping_updated",
     "order.status_changed",
     # §189: the POS session close is the cash reconciliation record — the

@@ -23,15 +23,28 @@ evidence about stock, not an instruction about money.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit import write_audit_row
+from app.core.events.writer import add_outbox_event
 from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
 from app.modules.errors import ConflictError, ValidationError
-from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.orders.service import OrderService, _now, reservation_ttl
+from app.modules.orders.models import (
+    Order,
+    OrderItem,
+    OrderPayment,
+    OrderStatusHistory,
+)
+from app.modules.orders.service import (
+    REFUSAL_FEE_PROVIDER,
+    OrderService,
+    _now,
+    reservation_ttl,
+)
 
 
 def _inventory_service():
@@ -265,7 +278,11 @@ SagaManager.register(RETURN_SAGA_TYPE, 1, CloseReturnedOrder())
 
 
 class ReturnsService:
-    """The entry point: run the return to the end, or back to the start."""
+    """The entry point: run the return to the end, or back to the start.
+
+    Partial return / exchange live in ``PartialReturnsService`` below and
+    are re-exported here after its definition, so callers have one door.
+    """
 
     @staticmethod
     async def process_return(
@@ -292,6 +309,13 @@ class ReturnsService:
                 f"cannot return a {order.status} order: the goods must have left "
                 "the warehouse first"
             )
+        if (order.extra or {}).get("returns"):
+            # Part of this order already came back through the partial /
+            # exchange door; restocking every line here would invent stock.
+            raise ConflictError(
+                "part of this order was already returned — return the "
+                "remaining pieces through the partial return instead"
+            )
 
         saga = await SagaManager.create_saga(
             session,
@@ -307,3 +331,552 @@ class ReturnsService:
         while saga.status == SagaStatus.RUNNING.value:
             saga = await SagaManager.execute_next(session, tenant_id, saga.id)
         return saga
+
+
+# ------------------------------------------------- partial return / exchange ----
+#
+# Item 14. A customer keeps part of a delivered/completed order and sends
+# the rest back, or swaps a size/colour. The whole-order saga above cannot
+# say either: it restocks every line and closes the order.
+#
+# Money shape, kept inside the one equation (total = in-shop + courier +
+# remaining): the returned value leaves `grand_total` (and `subtotal`, with
+# the discount re-derived so the components still add up). Money already
+# collected beyond the reduced total is then exactly the refund due, and
+# the existing refund door gives it back — no second money system.
+#
+# Exchange: the replacement is a NEW order (its own picking, waybill and
+# COD difference), priced by the server at today's variant price with no
+# fresh offers. The returned value rides over as an `exchange_credit`
+# payment on the replacement; the slice of it the shop had actually
+# collected is refunded off the original payments (oldest first), so the
+# original balances and the excess over a cheaper replacement stays as
+# refund due. The unpaid slice needs no refund row: reducing the original
+# total already removed it from what the customer owes there.
+#
+# Both are idempotent on a caller key recorded in `orders.extra["returns"]`
+# under the order row lock: a replay answers the recorded facts and moves
+# no stock or money twice.
+
+PARTIAL_RETURNABLE_STATUSES = frozenset({"delivered", "completed"})
+
+
+def _money(value: object) -> Decimal:
+    return Decimal(str(value or 0)).quantize(Decimal("0.01"))
+
+
+async def _prepare_return_lines(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    order: Order,
+    lines: list[dict],
+) -> list[dict[str, Any]]:
+    """Validate return lines and value them against what is still returnable."""
+    if not lines:
+        raise ValidationError("a return needs at least one line")
+    items = {
+        item.id: item for item in await OrderService._order_items(session, tenant_id, order.id)
+    }
+    already: dict[str, dict[str, Any]] = {}
+    for record in (order.extra or {}).get("returns") or []:
+        for line in record.get("lines") or []:
+            entry = already.setdefault(
+                str(line.get("order_item_id")), {"quantity": 0, "amount": Decimal("0.00")}
+            )
+            entry["quantity"] += int(line.get("quantity") or 0)
+            entry["amount"] += _money(line.get("amount"))
+
+    # The order-level discount is shared over the lines: a returned piece
+    # is worth its line total scaled by what the goods part of the total
+    # actually was, never the pre-discount figure.
+    goods_total = sum((_money(item.total) for item in items.values()), Decimal("0.00"))
+    goods_paid_for = max(
+        _money(order.grand_total) - _money(order.shipping_total) - _money(order.tax_total),
+        Decimal("0.00"),
+    )
+    factor = (goods_paid_for / goods_total) if goods_total > 0 else Decimal("1")
+    if factor > 1:
+        factor = Decimal("1")
+
+    merged: dict[uuid.UUID, dict[str, Any]] = {}
+    for line in lines:
+        try:
+            item_id = uuid.UUID(str(line.get("order_item_id")))
+        except (ValueError, TypeError) as exc:
+            raise ValidationError("each return line needs an order_item_id") from exc
+        item = items.get(item_id)
+        if item is None:
+            raise ValidationError(f"order item {item_id} is not on this order")
+        quantity = line.get("quantity")
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+            raise ValidationError("return quantity must be a positive whole number")
+        entry = merged.setdefault(item_id, {"item": item, "quantity": 0, "raw": line})
+        entry["quantity"] += quantity
+
+    prepared: list[dict[str, Any]] = []
+    for item_id, entry in merged.items():
+        item = entry["item"]
+        quantity = entry["quantity"]
+        before = already.get(str(item_id), {"quantity": 0, "amount": Decimal("0.00")})
+        returnable = int(item.quantity) - int(before["quantity"])
+        if quantity > returnable:
+            raise ConflictError(
+                f"cannot return {quantity} of {item.title}: {returnable} "
+                "still returnable (the rest was already returned)"
+            )
+        line_value_total = (_money(item.total) * factor).quantize(Decimal("0.01"))
+        cumulative = (
+            line_value_total
+            * Decimal(int(before["quantity"]) + quantity)
+            / Decimal(int(item.quantity))
+        ).quantize(Decimal("0.01"))
+        amount = cumulative - before["amount"]
+        gross = (_money(item.total) * Decimal(quantity) / Decimal(int(item.quantity))).quantize(
+            Decimal("0.01")
+        )
+        prepared.append(
+            {
+                "item": item,
+                "quantity": quantity,
+                "amount": amount,
+                "gross": gross,
+                "raw": entry["raw"],
+            }
+        )
+    return prepared
+
+
+async def _restock_returned(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    order: Order,
+    prepared: list[dict[str, Any]],
+    *,
+    by_user_id: uuid.UUID | None,
+) -> None:
+    """Put returned pieces back, settling the sale first if it never settled.
+
+    A delivered order whose stock was never deducted (COD, deduct-on-pay)
+    still holds its pieces in `on_hand` under a reservation. Converting
+    first books the sale the customer physically took, then the return
+    movement puts the returned pieces back — net stock is the kept pieces,
+    and a later COD settlement cannot deduct the returned ones again.
+    """
+    await OrderService._convert_reservations(session, tenant_id, order.id, by_user_id)
+    warehouse_id = await _order_warehouse_id(session, tenant_id, order)
+    InventoryService = _inventory_service().InventoryService
+    for entry in prepared:
+        await InventoryService.move(
+            session,
+            tenant_id,
+            entry["item"].variant_id,
+            warehouse_id,
+            direction="in",
+            quantity=entry["quantity"],
+            reason="return",
+            reference_type="order",
+            reference_id=order.id,
+        )
+
+
+def _apply_returned_value(order: Order, prepared: list[dict[str, Any]]) -> Decimal:
+    """Take the returned value out of the order totals, keeping the identity
+    grand = subtotal - discount + shipping + tax exact to the cent."""
+    returned_amount = sum((entry["amount"] for entry in prepared), Decimal("0.00"))
+    gross = sum((entry["gross"] for entry in prepared), Decimal("0.00"))
+    order.subtotal = max(_money(order.subtotal) - gross, Decimal("0.00"))
+    order.grand_total = max(_money(order.grand_total) - returned_amount, Decimal("0.00"))
+    discount = (
+        _money(order.subtotal)
+        + _money(order.shipping_total)
+        + _money(order.tax_total)
+        - _money(order.grand_total)
+    )
+    order.discount_total = max(discount, Decimal("0.00"))
+    return returned_amount
+
+
+def _record_return(
+    order: Order,
+    *,
+    kind: str,
+    prepared: list[dict[str, Any]],
+    returned_amount: Decimal,
+    idempotency_key: str,
+    by_user_id: uuid.UUID | None,
+    reason: str | None = None,
+    replacement: Order | None = None,
+    credit_applied: Decimal | None = None,
+) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "id": str(uuid.uuid4()),
+        "kind": kind,
+        "idempotency_key": idempotency_key,
+        "reason": reason,
+        "lines": [
+            {
+                "order_item_id": str(entry["item"].id),
+                "variant_id": str(entry["item"].variant_id),
+                "title": entry["item"].title,
+                "quantity": entry["quantity"],
+                "amount": str(entry["amount"]),
+                **(
+                    {"replacement_variant_id": str(entry["replacement_variant_id"])}
+                    if entry.get("replacement_variant_id")
+                    else {}
+                ),
+            }
+            for entry in prepared
+        ],
+        "returned_amount": str(returned_amount),
+        "replacement_order_id": str(replacement.id) if replacement else None,
+        "replacement_order_number": replacement.number if replacement else None,
+        "replacement_total": str(replacement.grand_total) if replacement else None,
+        "credit_applied": str(credit_applied) if credit_applied is not None else None,
+        "recorded_by": str(by_user_id) if by_user_id else None,
+        "recorded_at": _now().isoformat(),
+    }
+    order.extra = {
+        **(order.extra or {}),
+        "returns": [*((order.extra or {}).get("returns") or []), record],
+    }
+    return record
+
+
+def _replay(order: Order, idempotency_key: str) -> dict[str, Any] | None:
+    for record in (order.extra or {}).get("returns") or []:
+        if record.get("idempotency_key") == idempotency_key:
+            return record
+    return None
+
+
+async def _result_facts(
+    session: AsyncSession, tenant_id: uuid.UUID, order: Order, record: dict[str, Any]
+) -> dict[str, Any]:
+    position = await OrderService.refund_position(session, tenant_id, order.id)
+    replacement_total = record.get("replacement_total")
+    credit = _money(record.get("credit_applied"))
+    return {
+        "id": record["id"],
+        "kind": record["kind"],
+        "order_id": str(order.id),
+        "order_status": order.status,
+        "returned_amount": record["returned_amount"],
+        "refund_due": str(position["refund_due"]),
+        "remaining": str(position["remaining"]),
+        "replacement_order_id": record.get("replacement_order_id"),
+        "replacement_order_number": record.get("replacement_order_number"),
+        "replacement_total": replacement_total,
+        "credit_applied": record.get("credit_applied"),
+        "amount_due": (
+            str(max(_money(replacement_total) - credit, Decimal("0.00")))
+            if replacement_total is not None
+            else None
+        ),
+        "lines": record["lines"],
+    }
+
+
+class PartialReturnsService:
+    """Partial return and size/colour exchange on a delivered order."""
+
+    @staticmethod
+    async def process_partial_return(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_id: uuid.UUID,
+        *,
+        lines: list[dict],
+        reason: str = "customer_return",
+        idempotency_key: str,
+        by_user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        if not (idempotency_key or "").strip():
+            raise ValidationError("a partial return needs an idempotency_key")
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        replay = _replay(order, idempotency_key)
+        if replay is not None:
+            return await _result_facts(session, tenant_id, order, replay)
+        if order.status not in PARTIAL_RETURNABLE_STATUSES:
+            raise ConflictError(
+                f"cannot partially return a {order.status} order: the goods "
+                "must be with the customer (delivered/completed) first"
+            )
+        prepared = await _prepare_return_lines(session, tenant_id, order, lines)
+        await _restock_returned(session, tenant_id, order, prepared, by_user_id=by_user_id)
+        returned_amount = _apply_returned_value(order, prepared)
+        record = _record_return(
+            order,
+            kind="partial_return",
+            prepared=prepared,
+            returned_amount=returned_amount,
+            idempotency_key=idempotency_key,
+            by_user_id=by_user_id,
+            reason=reason,
+        )
+        await session.flush()
+        # Every piece back: the order is a return, closed through the one
+        # transition path (history, event, account reversal).
+        items = await OrderService._order_items(session, tenant_id, order.id)
+        returned = OrderService._returned_map(order)
+        if items and all(returned.get(str(item.id), 0) >= int(item.quantity) for item in items):
+            await OrderService._transition(
+                session,
+                tenant_id,
+                order,
+                "returned",
+                by_user_id=by_user_id,
+                note=f"returned ({reason})",
+            )
+        await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
+        await add_outbox_event(
+            session,
+            aggregate_type="order",
+            aggregate_id=order.id,
+            event_type="order.partial_returned",
+            tenant_id=tenant_id,
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "return_id": record["id"],
+                "returned_amount": returned_amount,
+                "lines": record["lines"],
+            },
+            aggregate_version=order.version,
+        )
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.partial_returned",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=None,
+            after={"return_id": record["id"], "returned_amount": str(returned_amount)},
+        )
+        return await _result_facts(session, tenant_id, order, record)
+
+    @staticmethod
+    async def process_exchange(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_id: uuid.UUID,
+        *,
+        lines: list[dict],
+        shipping_total: object = None,
+        idempotency_key: str,
+        by_user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Swap size/colour: return lines, replacement order, price difference.
+
+        The replacement variant must be the SAME product (a size/colour
+        swap, not a new sale in disguise) and is priced by the server.
+        """
+        if not (idempotency_key or "").strip():
+            raise ValidationError("an exchange needs an idempotency_key")
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        replay = _replay(order, idempotency_key)
+        if replay is not None:
+            return await _result_facts(session, tenant_id, order, replay)
+        if order.status not in PARTIAL_RETURNABLE_STATUSES:
+            raise ConflictError(
+                f"cannot exchange on a {order.status} order: the goods must "
+                "be with the customer (delivered/completed) first"
+            )
+        prepared = await _prepare_return_lines(session, tenant_id, order, lines)
+
+        replacement_lines: list[dict[str, Any]] = []
+        for entry in prepared:
+            raw_replacement = entry["raw"].get("replacement_variant_id")
+            try:
+                replacement_id = uuid.UUID(str(raw_replacement))
+            except (ValueError, TypeError) as exc:
+                raise ValidationError("each exchange line needs a replacement_variant_id") from exc
+            # Same-product check by read-model SQL (no new catalog import:
+            # the module-boundary ratchet counts every cross import).
+            product_rows = (
+                await session.execute(
+                    text(
+                        "SELECT id, product_id FROM product_variants "
+                        "WHERE tenant_id = :tid AND id = ANY(:ids)"
+                    ),
+                    {
+                        "tid": tenant_id,
+                        "ids": [entry["item"].variant_id, replacement_id],
+                    },
+                )
+            ).all()
+            product_by_variant = {row[0]: row[1] for row in product_rows}
+            if (
+                entry["item"].variant_id not in product_by_variant
+                or replacement_id not in product_by_variant
+                or product_by_variant[replacement_id]
+                != product_by_variant[entry["item"].variant_id]
+            ):
+                raise ValidationError(
+                    "an exchange swaps size/colour of the same product — the "
+                    "replacement variant belongs to a different product"
+                )
+            entry["replacement_variant_id"] = replacement_id
+            replacement_lines.append({"variant_id": replacement_id, "quantity": entry["quantity"]})
+
+        # Restock first inside the transaction: a same-variant swap can
+        # then reserve the piece that just came back. Any later failure
+        # rolls the whole exchange back — stock and money move together.
+        await _restock_returned(session, tenant_id, order, prepared, by_user_id=by_user_id)
+        returned_amount = _apply_returned_value(order, prepared)
+
+        warehouse_raw = (order.extra or {}).get("warehouse_id")
+        replacement = await OrderService.create_order(
+            session,
+            tenant_id,
+            order.customer_id,
+            replacement_lines,
+            channel=order.channel if order.channel != "pos" else "dashboard",
+            shipping_address=order.shipping_address,
+            warehouse_id=uuid.UUID(str(warehouse_raw)) if warehouse_raw else None,
+            shipping_total=shipping_total,
+            note=f"exchange for order {order.number}",
+            conversation_id=order.conversation_id,
+            apply_offers=False,
+            fulfillment_type=order.fulfillment_type,
+            pickup_warehouse_id=order.pickup_warehouse_id,
+        )
+        replacement.extra = {
+            **(replacement.extra or {}),
+            "exchange_of_order_id": str(order.id),
+            "exchange_of_order_number": order.number,
+        }
+        credit_applied = min(returned_amount, _money(replacement.grand_total))
+
+        # Refund the collected slice of the credit off the original
+        # payments (oldest first); the uncollected slice is already out
+        # of the original total. The credit then pays the replacement.
+        settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+        net_held = max(settled - refunded, Decimal("0.00"))
+        # After the total reduction, money beyond the reduced total is the
+        # refundable slice; cap the transfer at the credit applied.
+        excess = max(net_held - _money(order.grand_total), Decimal("0.00"))
+        to_refund = min(credit_applied, excess)
+        credit_method = "cash"
+        if to_refund > 0:
+            payments = list(
+                (
+                    await session.execute(
+                        select(OrderPayment)
+                        .where(
+                            OrderPayment.tenant_id == tenant_id,
+                            OrderPayment.order_id == order.id,
+                            OrderPayment.status.in_(("captured", "partially_refunded")),
+                            OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
+                        )
+                        .order_by(OrderPayment.created_at.asc(), OrderPayment.id.asc())
+                        .with_for_update()
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            refunded_by = await OrderService.refunded_by_payment(
+                session, tenant_id, [p.id for p in payments]
+            )
+            remaining = to_refund
+            for payment in payments:
+                if remaining <= 0:
+                    break
+                capacity = _money(payment.amount) - refunded_by.get(payment.id, Decimal("0.00"))
+                if capacity <= 0:
+                    continue
+                slice_amount = min(capacity, remaining)
+                # One refund writer in the module: register_refund owns
+                # the capture/over-refund checks and the ledger row.
+                await OrderService.register_refund(
+                    session,
+                    tenant_id,
+                    order.id,
+                    payment.id,
+                    amount=slice_amount,
+                    reason=f"exchange credit for order {replacement.number}",
+                    by_user_id=by_user_id,
+                    close_if_fully_refunded=False,
+                )
+                credit_method = payment.method if payment.method != "cod" else "cash"
+                remaining -= slice_amount
+            if remaining > 0:
+                raise ConflictError(
+                    "exchange credit exceeds the refundable payments on the original order"
+                )
+            await session.flush()
+        if credit_applied > 0:
+            session.add(
+                OrderPayment(
+                    tenant_id=tenant_id,
+                    order_id=replacement.id,
+                    method=credit_method,
+                    status="captured",
+                    amount=credit_applied,
+                    currency=replacement.currency,
+                    provider="exchange_credit",
+                    provider_ref=order.number,
+                    paid_at=_now(),
+                )
+            )
+            await session.flush()
+
+        record = _record_return(
+            order,
+            kind="exchange",
+            prepared=prepared,
+            returned_amount=returned_amount,
+            idempotency_key=idempotency_key,
+            by_user_id=by_user_id,
+            replacement=replacement,
+            credit_applied=credit_applied,
+        )
+        await session.flush()
+        await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
+        await OrderService._recompute_lifetime_value(session, tenant_id, replacement.id)
+        await add_outbox_event(
+            session,
+            aggregate_type="order",
+            aggregate_id=order.id,
+            event_type="order.exchanged",
+            tenant_id=tenant_id,
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "return_id": record["id"],
+                "returned_amount": returned_amount,
+                "replacement_order_id": str(replacement.id),
+                "replacement_total": _money(replacement.grand_total),
+                "credit_applied": credit_applied,
+                "amount_due": max(
+                    _money(replacement.grand_total) - credit_applied, Decimal("0.00")
+                ),
+            },
+            aggregate_version=order.version,
+        )
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.exchanged",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=None,
+            after={
+                "return_id": record["id"],
+                "replacement_order_id": str(replacement.id),
+                "returned_amount": str(returned_amount),
+                "credit_applied": str(credit_applied),
+            },
+        )
+        return await _result_facts(session, tenant_id, order, record)
+
+
+ReturnsService.process_partial_return = staticmethod(PartialReturnsService.process_partial_return)
+ReturnsService.process_exchange = staticmethod(PartialReturnsService.process_exchange)

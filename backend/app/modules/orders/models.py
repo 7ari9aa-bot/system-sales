@@ -187,6 +187,17 @@ class Shipment(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     tracking_number: Mapped[str | None] = mapped_column(String(127))
     # allowed: pending | picked_up | in_transit | delivered | returned | failed
     status: Mapped[str] = mapped_column(String(15), server_default="pending")
+    # Why a delivery failed, in the closed vocabulary the retry /
+    # return-to-shop decision reads: refused | address_wrong | no_answer |
+    # damaged | other. NULL = not a failure (or recorded before the column).
+    failure_reason: Mapped[str | None] = mapped_column(String(31), nullable=True)
+    # A reshipment names the failed attempt it replaces, so the parcel's
+    # history is a chain, not a pile of unrelated waybills.
+    parent_shipment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("shipments.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     label_url: Mapped[str | None] = mapped_column(Text)

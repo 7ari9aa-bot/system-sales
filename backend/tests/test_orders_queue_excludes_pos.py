@@ -92,13 +92,18 @@ async def test_counter_sale_excluded_from_action_queue_online_order_stays(
         customer.id,
         [{"variant_id": variant.id, "quantity": 1}],
         channel="website",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     await OrderService.change_status(db, tenant_id, online.id, "confirmed")
 
     # A legacy row with no channel recorded: unknown origin is not a
     # counter sale, so the queue must keep asking for its preparation.
     legacy = await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 1}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     await OrderService.change_status(db, tenant_id, legacy.id, "confirmed")
 

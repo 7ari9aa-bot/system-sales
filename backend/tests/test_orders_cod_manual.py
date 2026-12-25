@@ -24,7 +24,7 @@ from app.modules.customers.service import CustomerService
 from app.modules.errors import ConflictError, ValidationError
 from app.modules.inventory.models import Warehouse
 from app.modules.inventory.service import InventoryService
-from app.modules.orders.models import OrderPayment
+from app.modules.orders.models import OrderItem, OrderPayment
 from app.modules.orders.service import OrderService
 
 PRICE = Decimal("40.00")
@@ -62,10 +62,32 @@ async def _shipped_order(db: AsyncSession, tenant_id: uuid.UUID):
         reason="purchase",
     )
     order = await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 1}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     await OrderService.change_status(db, tenant_id, order.id, "confirmed")
     await OrderService.change_status(db, tenant_id, order.id, "processing")
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+    )
     await OrderService.create_shipment(
         db, tenant_id, order.id, carrier="Manual courier", tracking_number="TRK-1"
     )
@@ -94,7 +116,7 @@ async def test_collection_is_authorized_not_captured(db: AsyncSession, tenant_ct
         await db.execute(
             text(
                 "SELECT action FROM audit_logs WHERE tenant_id = :tid "
-                "AND resource_id = :rid ORDER BY created_at DESC LIMIT 1"
+                "AND resource_id = :rid AND action = 'order.cod_collected'"
             ),
             {"tid": tenant_id, "rid": str(order.id)},
         )

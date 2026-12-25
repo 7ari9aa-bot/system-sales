@@ -209,7 +209,8 @@ beforeEach(() => {
       shipmentsById[owner][0].status = opts.body.status;
       if (opts.body.status === "delivered") ordersById[owner].status = "delivered";
       if (opts.body.status === "failed" || opts.body.status === "returned") {
-        ordersById[owner].status = "returned";
+        // Item 15: the problem path opens, the order stays shipped.
+        shipmentsById[owner][0].failure_reason = opts.body.failure_reason;
       }
       return Promise.resolve(shipmentsById[owner][0]);
     }
@@ -275,6 +276,109 @@ beforeEach(() => {
         },
       ];
       return Promise.resolve(paymentsById[id].at(-1));
+    }
+    const pickingMatch = /^\/orders\/([\w-]+)\/picking$/.exec(p);
+    if (pickingMatch && opts?.method === "PATCH") {
+      const order = ordersById[pickingMatch[1]];
+      order.items = order.items.map((item) => {
+        const line = opts.body.lines.find((l) => l.order_item_id === item.id);
+        return line ? { ...item, picked_quantity: line.picked_quantity } : item;
+      });
+      order.gate_blockers = (order.gate_blockers || []).filter(
+        (code) => code !== "picking",
+      );
+      return Promise.resolve({ ok: true });
+    }
+    const retryMatch = /^\/orders\/([\w-]+)\/shipments\/([\w-]+)\/retry$/.exec(p);
+    if (retryMatch && opts?.method === "POST") {
+      const [, id, shipmentId] = retryMatch;
+      const retry = {
+        id: "s2",
+        order_id: id,
+        carrier: opts.body.carrier,
+        tracking_number: opts.body.tracking_number,
+        status: "pending",
+        parent_shipment_id: shipmentId,
+        shipped_at: "2026-12-21T14:00:00Z",
+        delivered_at: null,
+        label_url: null,
+      };
+      shipmentsById[id] = [...shipmentsById[id], retry];
+      return Promise.resolve(retry);
+    }
+    const returnShopMatch =
+      /^\/orders\/([\w-]+)\/shipments\/([\w-]+)\/return-to-shop$/.exec(p);
+    if (returnShopMatch && opts?.method === "POST") {
+      const id = returnShopMatch[1];
+      ordersById[id].status = "returned";
+      if (opts.body.refusal_fee_amount && !opts.body.waive_fee) {
+        const amount = Number(opts.body.refusal_fee_amount);
+        const collected = Number(opts.body.fee_collected_amount || 0);
+        ordersById[id].refusal_fee = {
+          amount: amount.toFixed(2),
+          collected: collected.toFixed(2),
+          due: (amount - collected).toFixed(2),
+          status: collected >= amount ? "collected" : "due",
+        };
+      }
+      return Promise.resolve({ ok: true });
+    }
+    const feeCollectMatch = /^\/orders\/([\w-]+)\/refusal-fee\/collect$/.exec(p);
+    if (feeCollectMatch && opts?.method === "POST") {
+      const order = ordersById[feeCollectMatch[1]];
+      const collected = Number(order.refusal_fee.collected) + Number(opts.body.amount);
+      order.refusal_fee = {
+        ...order.refusal_fee,
+        collected: collected.toFixed(2),
+        due: (Number(order.refusal_fee.amount) - collected).toFixed(2),
+      };
+      return Promise.resolve({ ok: true });
+    }
+    const feeWaiveMatch = /^\/orders\/([\w-]+)\/refusal-fee\/waive$/.exec(p);
+    if (feeWaiveMatch && opts?.method === "POST") {
+      const order = ordersById[feeWaiveMatch[1]];
+      order.refusal_fee = { ...order.refusal_fee, due: "0.00", status: "waived" };
+      return Promise.resolve({ ok: true });
+    }
+    const partialMatch = /^\/orders\/([\w-]+)\/partial-return$/.exec(p);
+    if (partialMatch && opts?.method === "POST") {
+      const order = ordersById[partialMatch[1]];
+      order.returns = [
+        ...(order.returns || []),
+        {
+          kind: "partial_return",
+          returned_amount: "20.00",
+          refund_due: "20.00",
+          idempotency_key: opts.body.idempotency_key,
+        },
+      ];
+      order.items = order.items.map((item) => ({ ...item, returned_quantity: 1 }));
+      return Promise.resolve({ returned_amount: "20.00", refund_due: "20.00" });
+    }
+    const exchangeMatch = /^\/orders\/([\w-]+)\/exchange$/.exec(p);
+    if (exchangeMatch && opts?.method === "POST") {
+      const order = ordersById[exchangeMatch[1]];
+      order.returns = [
+        ...(order.returns || []),
+        {
+          kind: "exchange",
+          returned_amount: "20.00",
+          replacement_total: "25.00",
+          credit_applied: "20.00",
+          amount_due: "5.00",
+          refund_due: "0.00",
+          replacement_order_id: B,
+          replacement_order_number: "ORD-200",
+          idempotency_key: opts.body.idempotency_key,
+        },
+      ];
+      return Promise.resolve({ amount_due: "5.00" });
+    }
+    if (/^\/products\/[\w-]+\/variants$/.test(p)) {
+      return Promise.resolve([
+        { id: "var-xl", size: "XL", color: "أسود", price: "25.00" },
+        { id: "var-l", size: "L", color: "أسود", price: "20.00" },
+      ]);
     }
     return Promise.resolve({});
   });
@@ -664,6 +768,12 @@ test("populated queue: rail is the only stage list, clean separators, rows own t
 test("B4: mutation succeeds but re-read fails — success, reload advice, never 'nothing changed'", async () => {
   renderPage(`/orders?stage=ship&order=${A}`);
   await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText(/شركة الشحن أو المندوب/), {
+    target: { value: "مندوب المتجر" },
+  });
+  fireEvent.change(screen.getByLabelText(/رقم التتبع أو البوليصة/), {
+    target: { value: "WB-1" },
+  });
   failDetailAfterMutation = true;
   fireEvent.click(screen.getByRole("button", { name: "تسجيل الشحنة" }));
   await screen.findByText(/تم تسجيل الشحنة اليدوية/);
@@ -1035,4 +1145,167 @@ test("P1-20: counter sale with no payments does not claim it was paid", async ()
   const eq = screen.getByTestId("orders-money-equation");
   expect(eq.textContent).not.toContain("مدفوع عند الكاشير");
   expect(eq.textContent).toContain("غير محصّل في سجل الدفع");
+});
+
+test("14-17: deposit gate banner locks confirm until the deposit lands", async () => {
+  ordersById[A].status = "pending";
+  ordersById[A].gate_blockers = ["deposit"];
+  ordersById[A].deposit = {
+    required: "10.00",
+    collected: "0.00",
+    shortfall: "10.00",
+    satisfied: false,
+  };
+  renderPage(`/orders?stage=confirm&order=${A}`);
+  expect(await screen.findByText(/قبل التأكيد لازم/)).toBeTruthy();
+  expect(screen.getByText(/تحصيل العربون/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "تأكيد الطلب" }).disabled).toBe(true);
+});
+
+test("17: picking ticks are saved to the backend, not local only", async () => {
+  ordersById[A].gate_blockers = ["picking"];
+  renderPage(`/orders?stage=ship&order=${A}`);
+  const box = await screen.findByRole("checkbox", { name: /اتجمع/ });
+  expect(screen.getByText(/بيتحفظ وبيقفل الشحن/)).toBeTruthy();
+  fireEvent.click(box);
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/picking` &&
+          opts?.method === "PATCH" &&
+          opts.body.lines[0].picked_quantity === 2,
+      ),
+    ).toBe(true),
+  );
+});
+
+test("17: ship button stays locked without carrier and waybill", async () => {
+  renderPage(`/orders?stage=ship&order=${A}`);
+  await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  expect(screen.getByRole("button", { name: "تسجيل الشحنة" }).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("شركة الشحن أو المندوب"), {
+    target: { value: "مندوب المتجر" },
+  });
+  expect(screen.getByRole("button", { name: "تسجيل الشحنة" }).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("رقم التتبع أو البوليصة"), {
+    target: { value: "WB-9" },
+  });
+  expect(screen.getByRole("button", { name: "تسجيل الشحنة" }).disabled).toBe(false);
+});
+
+test("15: failed parcel opens retry and return-to-shop, order stays open", async () => {
+  ordersById[A].status = "shipped";
+  shipmentsById[A] = [
+    {
+      id: "s1",
+      order_id: A,
+      carrier: "مندوب المتجر",
+      tracking_number: "TRK-1",
+      status: "failed",
+      failure_reason: "address_wrong",
+      shipped_at: "2026-12-21T12:00:00Z",
+      delivered_at: null,
+      label_url: null,
+    },
+  ];
+  renderPage(`/orders?stage=problem&order=${A}`);
+  expect(await screen.findByText("مشكلة في التسليم")).toBeTruthy();
+  expect(screen.getByText(/العنوان غلط/)).toBeTruthy();
+  // Retry with a new waybill.
+  fireEvent.change(screen.getByLabelText("رقم بوليصة جديدة"), {
+    target: { value: "WB-2" },
+  });
+  fireEvent.change(screen.getAllByLabelText("شركة الشحن أو المندوب")[0], {
+    target: { value: "مندوب المتجر" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "إعادة محاولة التسليم" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/shipments/s1/retry` &&
+          opts.body.tracking_number === "WB-2",
+      ),
+    ).toBe(true),
+  );
+});
+
+test("15: return-to-shop records the refusal fee and the due remainder", async () => {
+  ordersById[A].status = "shipped";
+  shipmentsById[A] = [
+    {
+      id: "s1",
+      order_id: A,
+      carrier: "مندوب المتجر",
+      tracking_number: "TRK-1",
+      status: "failed",
+      failure_reason: "refused",
+      shipped_at: "2026-12-21T12:00:00Z",
+      delivered_at: null,
+      label_url: null,
+    },
+  ];
+  renderPage(`/orders?stage=problem&order=${A}`);
+  await screen.findByText("مشكلة في التسليم");
+  fireEvent.change(screen.getByLabelText("رسوم الرفض"), { target: { value: "60" } });
+  fireEvent.change(screen.getByLabelText("اتحصّل منها"), { target: { value: "60" } });
+  fireEvent.click(
+    screen.getByRole("button", { name: "عودة الطرد للمحل وإقفال الطلب" }),
+  );
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/shipments/s1/return-to-shop` &&
+          opts.body.refusal_fee_amount === "60" &&
+          opts.body.fee_method === "cod",
+      ),
+    ).toBe(true),
+  );
+});
+
+test("14: partial return after delivery sends lines with an idempotency key", async () => {
+  ordersById[A].status = "completed";
+  renderPage(`/orders?stage=all&order=${A}`);
+  await screen.findByText("مرتجع جزئي / استبدال مقاس أو لون", { selector: "h2" });
+  fireEvent.change(screen.getByLabelText("عدد الراجع"), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("button", { name: "تسجيل المرتجع الجزئي" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/partial-return` &&
+          opts.body.lines[0].quantity === 1 &&
+          String(opts.body.idempotency_key).length >= 8,
+      ),
+    ).toBe(true),
+  );
+  await waitFor(() => expect(screen.getAllByText(/مستحق رد/).length).toBeGreaterThan(0));
+});
+
+test("14: exchange picks a replacement variant and states the difference", async () => {
+  ordersById[A].status = "delivered";
+  ordersById[A].items = [
+    { ...ordersById[A].items[0], product_id: "prod-1" },
+  ];
+  renderPage(`/orders?stage=all&order=${A}`);
+  await screen.findByText("مرتجع جزئي / استبدال مقاس أو لون", { selector: "h2" });
+  fireEvent.click(screen.getByRole("radio", { name: "استبدال" }));
+  fireEvent.change(screen.getByLabelText("عدد الراجع"), { target: { value: "1" } });
+  const select = await screen.findByLabelText("المقاس/اللون البديل");
+  fireEvent.focus(select);
+  await screen.findByRole("option", { name: /XL/ });
+  fireEvent.change(select, { target: { value: "var-xl" } });
+  fireEvent.click(screen.getByRole("button", { name: "تنفيذ الاستبدال" }));
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([p, opts]) =>
+          p === `/orders/${A}/exchange` &&
+          opts.body.lines[0].replacement_variant_id === "var-xl",
+      ),
+    ).toBe(true),
+  );
+  expect(await screen.findByText(/على العميل/)).toBeTruthy();
 });

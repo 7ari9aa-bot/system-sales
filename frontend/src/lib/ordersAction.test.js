@@ -5,7 +5,9 @@ import {
   addressFields,
   ageInfo,
   canEditShipping,
+  canPartialReturn,
   canReturnOrder,
+  confirmBlockers,
   cappedAmount,
   centsMoney,
   codStages,
@@ -26,6 +28,8 @@ import {
   queueCsv,
   refundableCents,
   resolveStage,
+  returnableQuantity,
+  shipBlockers,
   stageForOrder,
 } from "./ordersAction";
 
@@ -126,8 +130,40 @@ describe("the stage workflow", () => {
     expect(SHIPMENT_ACTIONS.in_transit).toEqual(["delivered", "failed", "returned"]);
     expect(SHIPMENT_ACTIONS.delivered).toEqual([]);
     expect(canReturnOrder({ status: "shipped" })).toBe(true);
-    expect(canReturnOrder({ status: "delivered" })).toBe(true);
+    // Delivered orders return through the partial door (item 14).
+    expect(canReturnOrder({ status: "delivered" })).toBe(false);
+    expect(canPartialReturn({ status: "delivered" })).toBe(true);
+    expect(canPartialReturn({ status: "completed" })).toBe(true);
+    expect(canPartialReturn({ status: "shipped" })).toBe(false);
+    expect(canPartialReturn({ status: "completed", channel: "pos" })).toBe(false);
     expect(canReturnOrder({ status: "processing" })).toBe(false);
+  });
+
+  it("14-17: failed parcel is a problem, gates and returnable counts", () => {
+    expect(
+      nextAction({ status: "shipped", latest_shipment_status: "failed" }),
+    ).toBe("shipment_problem");
+    expect(
+      stageForOrder({ status: "shipped", latest_shipment_status: "returned" }),
+    ).toBe("problem");
+    expect(
+      stageForOrder({ status: "completed", refund_due: "20.00" }),
+    ).toBe("problem");
+    expect(
+      canEditShipping(
+        { status: "shipped", fulfillment_type: "delivery" },
+        { status: "failed" },
+      ),
+    ).toBe(true);
+    expect(confirmBlockers({ gate_blockers: ["address", "picking"] })).toEqual([
+      "address",
+    ]);
+    expect(shipBlockers({ gate_blockers: ["address", "picking", "deposit"] })).toEqual([
+      "address",
+      "picking",
+      "deposit",
+    ]);
+    expect(returnableQuantity({ quantity: 3, returned_quantity: 1 })).toBe(2);
   });
 
   it("COD is three stages: due, collected, settled", () => {

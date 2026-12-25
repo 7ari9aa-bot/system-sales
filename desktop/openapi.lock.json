@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 937,
-    "sha256": "23b8d7683ca3be6f4a6c7e742a5a5c7a9b5f48b72b7de09f18689c3943956b4b",
+    "operations": 944,
+    "sha256": "f8a39fd43e1652f414a0b51e8c72f70d9b9b32ae0a0a56cedc1ecb79a8a45e9e",
     "typed_operations": 485
   },
   "spec": {
@@ -23087,6 +23087,72 @@
           "title": "OpeningStockRequest",
           "type": "object"
         },
+        "OrderExchangeLineRequest": {
+          "properties": {
+            "order_item_id": {
+              "format": "uuid",
+              "title": "Order Item Id",
+              "type": "string"
+            },
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "replacement_variant_id": {
+              "format": "uuid",
+              "title": "Replacement Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "order_item_id",
+            "quantity",
+            "replacement_variant_id"
+          ],
+          "title": "OrderExchangeLineRequest",
+          "type": "object"
+        },
+        "OrderExchangeRequest": {
+          "properties": {
+            "idempotency_key": {
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
+            },
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/OrderExchangeLineRequest"
+              },
+              "minItems": 1,
+              "title": "Lines",
+              "type": "array"
+            },
+            "shipping_total": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shipping Total"
+            }
+          },
+          "required": [
+            "lines",
+            "idempotency_key"
+          ],
+          "title": "OrderExchangeRequest",
+          "type": "object"
+        },
         "OrderItemRequest": {
           "properties": {
             "lot_id": {
@@ -24030,6 +24096,56 @@
           "title": "PageFieldsRequest",
           "type": "object"
         },
+        "PartialReturnLineRequest": {
+          "properties": {
+            "order_item_id": {
+              "format": "uuid",
+              "title": "Order Item Id",
+              "type": "string"
+            },
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "title": "Quantity",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "order_item_id",
+            "quantity"
+          ],
+          "title": "PartialReturnLineRequest",
+          "type": "object"
+        },
+        "PartialReturnRequest": {
+          "properties": {
+            "idempotency_key": {
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
+            },
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/PartialReturnLineRequest"
+              },
+              "minItems": 1,
+              "title": "Lines",
+              "type": "array"
+            },
+            "reason": {
+              "default": "customer_return",
+              "maxLength": 31,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "lines",
+            "idempotency_key"
+          ],
+          "title": "PartialReturnRequest",
+          "type": "object"
+        },
         "PasswordResetConfirmRequest": {
           "properties": {
             "password": {
@@ -24676,6 +24792,43 @@
             "permissions"
           ],
           "title": "PermissionMatrixOut",
+          "type": "object"
+        },
+        "PickingLineRequest": {
+          "properties": {
+            "order_item_id": {
+              "format": "uuid",
+              "title": "Order Item Id",
+              "type": "string"
+            },
+            "picked_quantity": {
+              "minimum": 0.0,
+              "title": "Picked Quantity",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "order_item_id",
+            "picked_quantity"
+          ],
+          "title": "PickingLineRequest",
+          "type": "object"
+        },
+        "PickingRequest": {
+          "properties": {
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/PickingLineRequest"
+              },
+              "minItems": 1,
+              "title": "Lines",
+              "type": "array"
+            }
+          },
+          "required": [
+            "lines"
+          ],
+          "title": "PickingRequest",
           "type": "object"
         },
         "PictureRequest": {
@@ -29462,6 +29615,51 @@
           "title": "RefundLine",
           "type": "object"
         },
+        "RefusalFeeCollectRequest": {
+          "properties": {
+            "amount": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Amount"
+            },
+            "method": {
+              "default": "cash",
+              "maxLength": 31,
+              "title": "Method",
+              "type": "string"
+            },
+            "provider_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Ref"
+            },
+            "received_in_shop": {
+              "default": false,
+              "title": "Received In Shop",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "amount"
+          ],
+          "title": "RefusalFeeCollectRequest",
+          "type": "object"
+        },
         "RegisterRequest": {
           "description": "email + password + the store/brand name is the minimal signup contract.\n\nThe store name is REQUIRED (``shop_name`` on the sign-up form, with the\nlegacy ``tenant_name`` accepted as an alias): it names the tenant and its\nworkspace, and the tenant slug is derived from it. Shopify and Slack both\nask for the store/workspace name as a required signup step — neither\ninvents one from the email address, and neither do we. The display name\nis derived server-side from the email only as a last resort for the\nUSER's own name, never for the store or workspace.",
           "properties": {
@@ -30659,6 +30857,72 @@
             "lines"
           ],
           "title": "ReturnOut",
+          "type": "object"
+        },
+        "ReturnToShopRequest": {
+          "properties": {
+            "fee_collected_amount": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fee Collected Amount"
+            },
+            "fee_method": {
+              "default": "cod",
+              "maxLength": 31,
+              "title": "Fee Method",
+              "type": "string"
+            },
+            "fee_received_in_shop": {
+              "default": false,
+              "title": "Fee Received In Shop",
+              "type": "boolean"
+            },
+            "fee_reference": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fee Reference"
+            },
+            "refusal_fee_amount": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Refusal Fee Amount"
+            },
+            "waive_fee": {
+              "default": false,
+              "title": "Waive Fee",
+              "type": "boolean"
+            }
+          },
+          "title": "ReturnToShopRequest",
           "type": "object"
         },
         "RevenueSummaryOut": {
@@ -33300,8 +33564,66 @@
           "title": "ShipmentCreateRequest",
           "type": "object"
         },
+        "ShipmentRetryRequest": {
+          "properties": {
+            "carrier": {
+              "maxLength": 63,
+              "minLength": 1,
+              "title": "Carrier",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "shipping_address": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shipping Address"
+            },
+            "tracking_number": {
+              "maxLength": 127,
+              "minLength": 1,
+              "title": "Tracking Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "carrier",
+            "tracking_number"
+          ],
+          "title": "ShipmentRetryRequest",
+          "type": "object"
+        },
         "ShipmentStatusRequest": {
           "properties": {
+            "failure_reason": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Failure Reason"
+            },
             "status": {
               "maxLength": 15,
               "minLength": 1,
@@ -98599,6 +98921,238 @@
           ]
         }
       },
+      "/api/v1/orders/{order_id}/exchange": {
+        "post": {
+          "description": "Swap size/colour of the same product (item 14).\n\nCreates the replacement order, rides the returned value over as\nexchange credit, and states the price difference due (or the excess\nrefund due on a cheaper swap). Idempotent on the caller key.",
+          "operationId": "exchange_order_api_v1_orders__order_id__exchange_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderExchangeRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Exchange Order",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/partial-return": {
+        "post": {
+          "description": "Return part of a delivered/completed order (item 14).\n\nRestocks the returned pieces, takes their value out of the total, and\nstates the refund due; the money itself moves through the refund door.\nIdempotent on the caller key.",
+          "operationId": "partial_return_order_api_v1_orders__order_id__partial_return_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartialReturnRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Partial Return Order",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
       "/api/v1/orders/{order_id}/payments": {
         "get": {
           "description": "The payments written against one order, oldest capture first.\n\nEach row carries its confirmed ``refunded`` amount beside ``amount``\nso a refund form caps itself without re-deriving the ledger (M3).",
@@ -99070,6 +99624,342 @@
           ]
         }
       },
+      "/api/v1/orders/{order_id}/picking": {
+        "patch": {
+          "description": "Save picking per line; the ship gate reads this, not a checkbox.",
+          "operationId": "save_picking_api_v1_orders__order_id__picking_patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickingRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Save Picking",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/refusal-fee/collect": {
+        "post": {
+          "operationId": "collect_refusal_fee_api_v1_orders__order_id__refusal_fee_collect_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusalFeeCollectRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Collect Refusal Fee",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/refusal-fee/waive": {
+        "post": {
+          "operationId": "waive_refusal_fee_api_v1_orders__order_id__refusal_fee_waive_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Waive Refusal Fee",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
       "/api/v1/orders/{order_id}/return": {
         "post": {
           "description": "Return a parcel: restock what left the warehouse, then close the order.\n\nThe two steps run as a saga (ADR-052), so a failure halfway leaves the\nstock exactly where it was and a `failed` saga row saying what happened —\nnever goods back on the shelf under an order that still claims they sold.\nMoney is NOT touched here: a refund stays an approved action on a payment.",
@@ -99400,6 +100290,258 @@
             }
           },
           "summary": "Create Shipment",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/shipments/{shipment_id}/retry": {
+        "post": {
+          "description": "Reship a failed parcel with a corrected address and a new waybill.",
+          "operationId": "retry_shipment_api_v1_orders__order_id__shipments__shipment_id__retry_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "shipment_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Shipment Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentRetryRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Retry Shipment",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/shipments/{shipment_id}/return-to-shop": {
+        "post": {
+          "description": "Close a failed parcel as a return, with the refusal-fee path.\n\nMoney act (`orders:money`): restock, close, and fee money move here.",
+          "operationId": "return_shipment_to_shop_api_v1_orders__order_id__shipments__shipment_id__return_to_shop_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "shipment_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Shipment Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnToShopRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Return Shipment To Shop",
           "tags": [
             "orders"
           ]
@@ -126277,7 +127419,7 @@
       },
       "/api/v1/shipments/{shipment_id}/status": {
         "post": {
-          "description": "A carrier scan. `delivered` also moves the order shipped -> delivered.\n\nThe problem exits (`failed` / `returned`) run the return saga —\nrestock and close, with money to give back — so they are money acts\n(`orders:money`), not picker scans. Ordinary scans stay\n`orders:write`.",
+          "description": "A carrier scan. `delivered` also moves the order shipped -> delivered.\n\nThe problem exits (`failed` / `returned`) start the problem path —\nretry or return-to-shop with a possible refusal fee — so they stay\nmoney-gated (`orders:money`), not picker scans. Ordinary scans stay\n`orders:write`. The order is NOT closed here any more.",
           "operationId": "set_shipment_status_api_v1_shipments__shipment_id__status_post",
           "parameters": [
             {

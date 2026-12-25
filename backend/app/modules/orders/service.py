@@ -143,7 +143,16 @@ _CANCELLABLE_STATUSES = {"pending", "confirmed"}
 _ORDER_NOTIFY_STATUSES = frozenset({"confirmed", "processing", "shipped", "delivered"})
 #: An order's shipping details are correctable until the parcel leaves; after
 #: `shipped` the address on the row is history, and the next leg is a shipment.
+#: The one exception (item 15): a shipped order whose latest parcel failed /
+#: came back is a problem to work — correcting the address is the retry.
 _SHIPPING_EDITABLE_STATUSES = {"pending", "confirmed", "processing"}
+#: Why a delivery failed (item 15), closed so the retry decision and the
+#: refusal-fee path read the same words the screen offers.
+SHIPMENT_FAILURE_REASONS = frozenset({"refused", "address_wrong", "no_answer", "damaged", "other"})
+#: A refusal fee is the shop's money for a refused parcel, recorded as a
+#: payment with this provider so it can ride COD settlement — and excluded
+#: from every goods-money equation, or it would read as a refund due.
+REFUSAL_FEE_PROVIDER = "refusal_fee"
 #: The catalog vocabulary is draft | active | archived (`catalog/models.py`),
 #: and only one of those is an offer to the customer (§M4): `draft` is a
 #: merchant's note pad and `archived` is a withdrawal.
@@ -447,6 +456,7 @@ class OrderService:
                 OrderPayment.tenant_id == Order.tenant_id,
                 OrderPayment.order_id == Order.id,
                 OrderPayment.status.in_(SETTLED_PAYMENT_STATUSES),
+                OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
             )
             .correlate(Order)
             .scalar_subquery()
@@ -462,6 +472,7 @@ class OrderService:
                 Refund.tenant_id == Order.tenant_id,
                 OrderPayment.tenant_id == Order.tenant_id,
                 OrderPayment.order_id == Order.id,
+                OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
                 Refund.status.in_(CONFIRMED_REFUND_STATES),
             )
             .correlate(Order)
@@ -478,6 +489,7 @@ class OrderService:
                 OrderPayment.order_id == Order.id,
                 OrderPayment.method == "cod",
                 OrderPayment.status == "authorized",
+                OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
             )
             .correlate(Order)
             .scalar_subquery()
@@ -522,21 +534,45 @@ class OrderService:
                 ),
             )
         if stage == "problem":
+            # The LATEST parcel failed / came back (item 15): an older failed
+            # attempt that was retried is history, not a live problem.
+            from sqlalchemy.orm import aliased
+
+            newer = aliased(Shipment)
             bad_shipment = (
                 select(Shipment.id)
                 .where(
                     Shipment.tenant_id == Order.tenant_id,
                     Shipment.order_id == Order.id,
                     Shipment.status.in_(("failed", "returned")),
+                    # A retry names the attempt it replaces: a failed parcel
+                    # with a child is history. (created_at ties inside one
+                    # transaction, so the chain, not the clock, decides.)
+                    ~select(newer.id)
+                    .where(
+                        newer.tenant_id == Shipment.tenant_id,
+                        newer.order_id == Shipment.order_id,
+                        newer.parent_shipment_id == Shipment.id,
+                    )
+                    .correlate(Shipment)
+                    .exists(),
                 )
                 .correlate(Order)
                 .exists()
             )
             net_captured = OrderService._settled_subquery() - OrderService._refunded_subquery()
+            # A refusal fee still owed, and a partial-return refund still
+            # held, are work too — neither may vanish from every queue.
+            fee_due = Order.extra["refusal_fee"]["status"].astext == "due"
             return or_(
                 and_(
                     Order.status.in_(("returned", "cancelled")),
                     or_(net_captured > 0, OrderService._cod_awaiting_subquery() > 0),
+                ),
+                and_(Order.status == "returned", fee_due),
+                and_(
+                    Order.status.in_(("delivered", "completed")),
+                    net_captured - Order.grand_total > 0,
                 ),
                 and_(Order.status == "shipped", bad_shipment),
                 and_(
@@ -943,11 +979,14 @@ class OrderService:
         received_in_shop = held - position["cod_awaiting_settlement"]
         # A cancelled/returned order holding captured money owes a refund;
         # stated here so no screen re-derives (or forgets) it.
-        refund_due = (
-            max(received_in_shop, Decimal("0.00"))
-            if order.status in ("cancelled", "returned")
-            else Decimal("0.00")
-        )
+        # Cancelled/returned: everything in the shop is owed back. A live
+        # order only owes what exceeds its (possibly partial-return-reduced)
+        # total — that excess is the partial-return refund waiting.
+        if order.status in ("cancelled", "returned"):
+            refund_due = max(received_in_shop, Decimal("0.00"))
+        else:
+            refund_due = max(received_in_shop - Decimal(str(order.grand_total)), Decimal("0.00"))
+        fee = OrderService.refusal_fee_state(order)
         return {
             "order_id": str(order.id),
             "order_status": order.status,
@@ -963,6 +1002,11 @@ class OrderService:
             "cod_awaiting_settlement": position["cod_awaiting_settlement"],
             "cod_settled": position["cod_settled"],
             "cod_refunded": position["cod_refunded"],
+            "refusal_fee": fee,
+            "refusal_fee_due": fee["due"] if fee else Decimal("0.00"),
+            "refusal_fee_awaiting_settlement": position.get(
+                "refusal_fee_awaiting_settlement", Decimal("0.00")
+            ),
         }
 
     @staticmethod
@@ -987,6 +1031,8 @@ class OrderService:
             "cod_awaiting_settlement": Decimal("0.00"),
             "cod_settled": Decimal("0.00"),
             "cod_refunded": Decimal("0.00"),
+            "refusal_fee_awaiting_settlement": Decimal("0.00"),
+            "refusal_fee_collected": Decimal("0.00"),
         }
         positions: dict[UUID, dict[str, Decimal]] = {
             order_id: dict(empty) for order_id in order_ids
@@ -999,6 +1045,7 @@ class OrderService:
                     OrderPayment.order_id,
                     OrderPayment.method,
                     OrderPayment.status,
+                    OrderPayment.provider,
                     func.coalesce(func.sum(OrderPayment.amount), 0),
                 )
                 .where(
@@ -1006,11 +1053,24 @@ class OrderService:
                     OrderPayment.order_id.in_(order_ids),
                     OrderPayment.status.in_(SETTLED_PAYMENT_STATUSES),
                 )
-                .group_by(OrderPayment.order_id, OrderPayment.method, OrderPayment.status)
+                .group_by(
+                    OrderPayment.order_id,
+                    OrderPayment.method,
+                    OrderPayment.status,
+                    OrderPayment.provider,
+                )
             )
         ).all()
-        for order_id, method, status, total in payment_rows:
+        for order_id, method, status, provider, total in payment_rows:
             amount = to_money(total, "settled")
+            if provider == REFUSAL_FEE_PROVIDER:
+                # The shop's fee, tracked beside the goods equation — never
+                # inside it, or it would read as money owed back.
+                if status == "authorized":
+                    positions[order_id]["refusal_fee_awaiting_settlement"] += amount
+                elif status in COLLECTED_PAYMENT_STATUSES:
+                    positions[order_id]["refusal_fee_collected"] += amount
+                continue
             positions[order_id]["settled"] += amount
             if method == "cod" and status == "authorized":
                 positions[order_id]["cod_awaiting_settlement"] += amount
@@ -1029,6 +1089,7 @@ class OrderService:
                     Refund.tenant_id == tenant_id,
                     OrderPayment.tenant_id == tenant_id,
                     OrderPayment.order_id.in_(order_ids),
+                    OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
                     Refund.status.in_(CONFIRMED_REFUND_STATES),
                 )
                 .group_by(OrderPayment.order_id, OrderPayment.method)
@@ -1937,6 +1998,357 @@ class OrderService:
         )
         return order
 
+    # ------------------------------------------------- fulfilment gates ----
+
+    @staticmethod
+    def address_ok(order: Order) -> bool:
+        """A parcel needs somewhere to go; a pickup needs a point (item 17)."""
+        if order.fulfillment_type == "pickup":
+            return bool(order.pickup_warehouse_id or order.pickup_point_name)
+        address = order.shipping_address if isinstance(order.shipping_address, dict) else {}
+        line = str(address.get("address") or address.get("address_line") or "").strip()
+        place = str(address.get("city") or address.get("governorate") or "").strip()
+        return bool(line and place)
+
+    @staticmethod
+    def _picking_map(order: Order) -> dict[str, int]:
+        raw = (order.extra or {}).get("picking") or {}
+        picked: dict[str, int] = {}
+        if isinstance(raw, dict):
+            for key, value in raw.items():
+                try:
+                    picked[str(key)] = max(int(value), 0)
+                except (TypeError, ValueError):
+                    continue
+        return picked
+
+    @staticmethod
+    def _returned_map(order: Order) -> dict[str, int]:
+        returned: dict[str, int] = {}
+        for record in (order.extra or {}).get("returns") or []:
+            for line in record.get("lines") or []:
+                key = str(line.get("order_item_id"))
+                returned[key] = returned.get(key, 0) + int(line.get("quantity") or 0)
+        return returned
+
+    @staticmethod
+    def refusal_fee_state(order: Order) -> dict[str, Any] | None:
+        """The refusal fee as stated facts, or None when there is none."""
+        raw = (order.extra or {}).get("refusal_fee")
+        if not isinstance(raw, dict) or raw.get("amount") is None:
+            return None
+        amount = to_money(raw["amount"], "refusal fee")
+        collected = to_money(raw.get("collected") or 0, "refusal fee collected")
+        status = str(raw.get("status") or "due")
+        due = Decimal("0.00") if status == "waived" else max(amount - collected, Decimal("0.00"))
+        if status != "waived":
+            status = "collected" if due <= 0 else "due"
+        return {
+            "amount": amount,
+            "collected": collected,
+            "due": due,
+            "status": status,
+            "shipment_id": raw.get("shipment_id"),
+        }
+
+    @staticmethod
+    async def _order_items(session: AsyncSession, tenant_id: UUID, order_id: UUID):
+        from app.modules.orders.models import OrderItem
+
+        return list(
+            (
+                await session.execute(
+                    select(OrderItem)
+                    .where(
+                        OrderItem.tenant_id == tenant_id,
+                        OrderItem.order_id == order_id,
+                    )
+                    .order_by(OrderItem.created_at.asc(), OrderItem.id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    @staticmethod
+    async def _reservation_state(
+        session: AsyncSession, tenant_id: UUID, order: Order, items: list
+    ) -> dict[str, Any]:
+        demand: dict[UUID, int] = {}
+        for item in items:
+            demand[item.variant_id] = demand.get(item.variant_id, 0) + int(item.quantity)
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT variant_id, status, COALESCE(SUM(quantity),0) "
+                    "FROM inventory_reservations "
+                    "WHERE tenant_id = :tid AND order_id = :oid "
+                    "GROUP BY variant_id, status"
+                ),
+                {"tid": tenant_id, "oid": order.id},
+            )
+        ).all()
+        active: dict[UUID, int] = {}
+        converted = False
+        for variant_id, status, quantity in rows:
+            if status == "ACTIVE":
+                active[variant_id] = active.get(variant_id, 0) + int(quantity)
+            elif status == "CONVERTED":
+                converted = True
+        auto_reserve = await SettingsService(session, tenant_id).value("inventory.auto_reserve")
+        shortfall = {
+            variant_id: qty - active.get(variant_id, 0)
+            for variant_id, qty in demand.items()
+            if qty > active.get(variant_id, 0)
+        }
+        return {
+            "demand": demand,
+            "active": active,
+            "converted": converted,
+            "auto_reserve": bool(auto_reserve),
+            "shortfall": shortfall,
+            # No hold is promised when the shop does not auto-reserve: the
+            # deduction happens at conversion, and the gate must not invent
+            # a reservation the shop turned off.
+            "ok": converted or not auto_reserve or not shortfall,
+        }
+
+    @staticmethod
+    async def _ensure_reservation(session: AsyncSession, tenant_id: UUID, order: Order) -> None:
+        """Re-take any part of the hold that lapsed, atomically (item 17).
+
+        Confirming/shipping goods the shelf no longer holds for this order
+        is how the last piece gets promised twice. Short stock refuses
+        whole, in the caller's transaction.
+        """
+        if getattr(order, "channel", None) == "pos":
+            return
+        items = await OrderService._order_items(session, tenant_id, order.id)
+        if not items:
+            return
+        state = await OrderService._reservation_state(session, tenant_id, order, items)
+        if state["converted"] or not state["auto_reserve"] or not state["shortfall"]:
+            return
+        # Superseded EXPIRED rows must not convert later on top of the
+        # fresh hold (the ensure_active_hold lesson, for every order).
+        await session.execute(
+            text(
+                "UPDATE inventory_reservations SET status='CANCELLED', "
+                "cancelled_at=now() WHERE tenant_id=:tid AND order_id=:oid "
+                "AND status='EXPIRED'"
+            ),
+            {"tid": tenant_id, "oid": order.id},
+        )
+        warehouse_raw = (order.extra or {}).get("warehouse_id")
+        warehouse_id = order.pickup_warehouse_id or (
+            UUID(str(warehouse_raw)) if warehouse_raw else None
+        )
+        InventoryService = _inventory_service().InventoryService
+        if warehouse_id is None:
+            warehouse_id = (await InventoryService.get_default_warehouse(session, tenant_id)).id
+        for variant_id in sorted(state["shortfall"]):
+            quantity = state["shortfall"][variant_id]
+            await InventoryService.reserve(session, tenant_id, variant_id, warehouse_id, quantity)
+            await InventoryService.create_reservation(
+                session,
+                tenant_id,
+                variant_id=variant_id,
+                warehouse_id=warehouse_id,
+                order_id=order.id,
+                quantity=quantity,
+                expires_at=None,
+            )
+
+    @staticmethod
+    async def fulfilment_gates(
+        session: AsyncSession, tenant_id: UUID, order_id: UUID
+    ) -> dict[str, Any]:
+        """Every confirm/ship gate as stated facts for the detail screen.
+
+        The screen shows blockers from this payload; the mutations re-check
+        in the service, so a stale screen can never ship past a gate.
+        """
+        from app.modules.orders.deposit_service import DepositService
+
+        order = await OrderService.get(session, tenant_id, order_id, with_items=False)
+        items = await OrderService._order_items(session, tenant_id, order.id)
+        picking = OrderService._picking_map(order)
+        returned = OrderService._returned_map(order)
+        product_rows = (
+            await session.execute(
+                text(
+                    "SELECT id, product_id FROM product_variants "
+                    "WHERE tenant_id = :tid AND id = ANY(:ids)"
+                ),
+                {"tid": tenant_id, "ids": [item.variant_id for item in items] or [order.id]},
+            )
+        ).all()
+        product_by_variant = {row[0]: row[1] for row in product_rows}
+        item_rows = [
+            {
+                "order_item_id": str(item.id),
+                "variant_id": str(item.variant_id),
+                "product_id": (
+                    str(product_by_variant[item.variant_id])
+                    if item.variant_id in product_by_variant
+                    else None
+                ),
+                "quantity": int(item.quantity),
+                "picked_quantity": min(picking.get(str(item.id), 0), int(item.quantity)),
+                "returned_quantity": returned.get(str(item.id), 0),
+            }
+            for item in items
+        ]
+        picking_complete = all(row["picked_quantity"] >= row["quantity"] for row in item_rows)
+        deposit = await DepositService.deposit_gate(session, tenant_id, order)
+        reservation = await OrderService._reservation_state(session, tenant_id, order, items)
+        address_ok = OrderService.address_ok(order)
+        blockers: list[str] = []
+        if not address_ok:
+            blockers.append("address")
+        if not deposit["satisfied"]:
+            blockers.append("deposit")
+        # Picking gates shipping/handover, not confirmation.
+        if not picking_complete and order.status in ("confirmed", "processing"):
+            blockers.append("picking")
+        if not reservation["ok"]:
+            blockers.append("reservation")
+        return {
+            "address_ok": address_ok,
+            "deposit": deposit,
+            "picking_complete": picking_complete,
+            "reservation_ok": reservation["ok"],
+            "blockers": blockers,
+            "items": item_rows,
+            "returns": (order.extra or {}).get("returns") or [],
+            "refusal_fee": OrderService.refusal_fee_state(order),
+        }
+
+    @staticmethod
+    async def _require_deposit(
+        session: AsyncSession, tenant_id: UUID, order: Order, *, step: str
+    ) -> None:
+        if getattr(order, "channel", None) == "pos":
+            return
+        from app.modules.orders.deposit_service import DepositService
+
+        gate = await DepositService.deposit_gate(session, tenant_id, order)
+        if not gate["satisfied"]:
+            raise ConflictError(
+                f"deposit not satisfied before {step}: the deposit policy "
+                f"requires {gate['required']} {order.currency} collected in "
+                f"the shop, {gate['collected']} is collected, "
+                f"{gate['shortfall']} is still due — record the deposit "
+                "payment first"
+            )
+
+    @staticmethod
+    async def _require_confirm_gates(session: AsyncSession, tenant_id: UUID, order: Order) -> None:
+        if getattr(order, "channel", None) == "pos":
+            return
+        if not OrderService.address_ok(order):
+            if order.fulfillment_type == "pickup":
+                raise ConflictError(
+                    "cannot confirm: this pickup order has no pickup point recorded"
+                )
+            raise ConflictError(
+                "cannot confirm: no delivery address is recorded for this "
+                "order — add the address (street and city/governorate) first"
+            )
+        await OrderService._require_deposit(session, tenant_id, order, step="confirm")
+        await OrderService._ensure_reservation(session, tenant_id, order)
+
+    @staticmethod
+    async def save_picking(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        lines: list[dict],
+        *,
+        by_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Persist picking per line (item 17): the tick survives a reload
+        and the ship gate reads the saved state, not a browser checkbox."""
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        latest = await OrderService._latest_shipment(session, tenant_id, order.id)
+        reship_picking = (
+            order.status == "shipped"
+            and latest is not None
+            and latest.status in ("failed", "returned")
+        )
+        if order.status not in ("pending", "confirmed", "processing") and not reship_picking:
+            raise ConflictError(f"cannot record picking for a {order.status} order")
+        items = {
+            item.id: item for item in await OrderService._order_items(session, tenant_id, order.id)
+        }
+        picking = OrderService._picking_map(order)
+        for line in lines or []:
+            try:
+                item_id = UUID(str(line.get("order_item_id")))
+            except (ValueError, TypeError) as exc:
+                raise ValidationError("each picking line needs an order_item_id") from exc
+            item = items.get(item_id)
+            if item is None:
+                raise ValidationError(f"order item {item_id} is not on this order")
+            quantity = line.get("picked_quantity")
+            if isinstance(quantity, bool) or not isinstance(quantity, int):
+                raise ValidationError("picked_quantity must be a whole number")
+            if quantity < 0 or quantity > int(item.quantity):
+                raise ValidationError(
+                    f"picked_quantity for {item.title} must be between 0 and {item.quantity}"
+                )
+            picking[str(item_id)] = quantity
+        order.extra = {
+            **(order.extra or {}),
+            "picking": picking,
+            "picking_updated_by": str(by_user_id) if by_user_id else None,
+            "picking_updated_at": _now().isoformat(),
+        }
+        await session.flush()
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.picking_saved",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=None,
+            after={"picking": picking},
+        )
+        return await OrderService.fulfilment_gates(session, tenant_id, order.id)
+
+    @staticmethod
+    async def _latest_shipment(
+        session: AsyncSession, tenant_id: UUID, order_id: UUID
+    ) -> Shipment | None:
+        # The head of the retry chain: a shipment no other shipment names
+        # as its parent. created_at ties inside one transaction, so the
+        # chain decides, with time only as a tiebreak between chains.
+        from sqlalchemy.orm import aliased
+
+        child = aliased(Shipment)
+        return (
+            await session.execute(
+                select(Shipment)
+                .where(
+                    Shipment.tenant_id == tenant_id,
+                    Shipment.order_id == order_id,
+                    ~select(child.id)
+                    .where(
+                        child.tenant_id == Shipment.tenant_id,
+                        child.order_id == Shipment.order_id,
+                        child.parent_shipment_id == Shipment.id,
+                    )
+                    .correlate(Shipment)
+                    .exists(),
+                )
+                .order_by(Shipment.created_at.desc(), Shipment.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
     # ------------------------------------------------------ lifecycle ----
 
     @staticmethod
@@ -1978,6 +2390,14 @@ class OrderService:
                 f"order {order_id} is a pickup order — it is handed over at the "
                 "branch, never shipped"
             )
+        if to_status == "shipped":
+            # Shipping is a waybill, not a label (item 17): the shipment
+            # record carries carrier + tracking and runs the ship gates.
+            raise ConflictError(
+                f"order {order_id} cannot be marked shipped directly: record "
+                "the shipment with its carrier waybill, which runs the "
+                "address/deposit/picking gates"
+            )
         if not pickup_handover:
             require_transition(TRANSITIONS, order.status, to_status)
         if to_status == "returned":
@@ -1993,12 +2413,18 @@ class OrderService:
         if to_status == "cancelled":
             await OrderService._release_order_stock(session, tenant_id, order)
         if to_status == "confirmed":
-            # Confirming a pickup / draft-cart order re-takes any part of
-            # its promised hold that is no longer ACTIVE (a legacy TTL row
-            # the sweep freed), atomically: short stock refuses the
-            # confirmation whole rather than confirming goods that are gone.
-            _IRS = _inventory_service().InventoryReservationService
-            await _IRS.ensure_active_hold(session, tenant_id, order.id)
+            # Item 16/17 gates: address recorded, deposit collected in the
+            # shop, and the stock hold re-taken if it lapsed — atomically,
+            # so a confirmation that cannot be filled fails whole.
+            await OrderService._require_confirm_gates(session, tenant_id, order)
+        if pickup_handover:
+            gates = await OrderService.fulfilment_gates(session, tenant_id, order.id)
+            if not gates["picking_complete"]:
+                raise ConflictError(
+                    "cannot hand over: picking is not complete — tick every piece as picked first"
+                )
+            await OrderService._require_deposit(session, tenant_id, order, step="pickup handover")
+            await OrderService._ensure_reservation(session, tenant_id, order)
         if to_status == "refunded":
             # "refunded" is a MONEY claim, not a label. It may only be reached
             # once the merchant holds nothing for this order; otherwise the
@@ -2440,14 +2866,27 @@ class OrderService:
             await session.flush()
 
         if order.status == "pending":
-            await OrderService._transition(
-                session,
-                tenant_id,
-                order,
-                "confirmed",
-                by_user_id=actor_user_id,
-                note=f"paid via {method}",
-            )
+            # Money arriving confirms only through the same gates a human
+            # confirmation passes (items 16/17): a deposit short of the
+            # policy, or an order with no address, stays pending with the
+            # payment recorded — it is not confirmed by the back door.
+            # Counter sales are exempt: the till already handed goods over.
+            if getattr(order, "channel", None) == "pos" or force_stock_deduction:
+                may_confirm = True
+            else:
+                from app.modules.orders.deposit_service import DepositService
+
+                gate = await DepositService.deposit_gate(session, tenant_id, order)
+                may_confirm = OrderService.address_ok(order) and gate["satisfied"]
+            if may_confirm:
+                await OrderService._transition(
+                    session,
+                    tenant_id,
+                    order,
+                    "confirmed",
+                    by_user_id=actor_user_id,
+                    note=f"paid via {method}",
+                )
         # Money arrived, so the customer's worth is recomputed from the rows.
         await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
         # Who recorded this money, like the COD doors already recorded
@@ -2509,6 +2948,15 @@ class OrderService:
             raise ConflictError(
                 f"cannot record a COD collection for an order in status "
                 f"'{order.status}' — the parcel must be shipped first"
+            )
+        latest = await OrderService._latest_shipment(session, tenant_id, order.id)
+        if latest is not None and latest.status in ("failed", "returned"):
+            # The customer did not take the goods: goods COD against a
+            # failed parcel invents a sale. A refusal fee has its own door.
+            raise ConflictError(
+                "cannot record a COD collection: the latest shipment "
+                f"{latest.status} — retry the delivery or return it to the "
+                "shop (a refusal fee is recorded separately)"
             )
         if currency is not None and currency.upper() != order.currency:
             raise ConflictError(
@@ -2907,8 +3355,14 @@ class OrderService:
         amount: object,
         reason: str | None = None,
         by_user_id: UUID | None = None,
+        close_if_fully_refunded: bool = True,
     ) -> Refund:
-        """Register a refund against a captured payment and track its state."""
+        """Register a refund against a captured payment and track its state.
+
+        ``close_if_fully_refunded=False`` is for the exchange-credit leg:
+        the money did not go back to the customer, it rode onto the
+        replacement order, so the original must not flip to ``refunded``.
+        """
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
@@ -2925,6 +3379,11 @@ class OrderService:
         ).scalar_one_or_none()
         if payment is None:
             raise NotFoundError(f"payment {payment_id} not found for order {order_id}")
+        if payment.provider == REFUSAL_FEE_PROVIDER:
+            raise ConflictError(
+                "a refusal fee is not refunded through the goods ledger — "
+                "waive it before collection instead"
+            )
         # Only captured money can be refunded — refunding a pending/failed
         # intent invented money that was never taken.
         if payment.status not in ("captured", "partially_refunded"):
@@ -2981,7 +3440,12 @@ class OrderService:
         # replacement) must not flip the order to ``refunded``. Only
         # when every settled payment has come back does the order close.
         settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
-        if order.status == "completed" and refunded > 0 and net_collected(settled, refunded) <= 0:
+        if (
+            close_if_fully_refunded
+            and order.status == "completed"
+            and refunded > 0
+            and net_collected(settled, refunded) <= 0
+        ):
             await OrderService._transition(
                 session, tenant_id, order, "refunded", note="fully refunded"
             )
@@ -3035,7 +3499,19 @@ class OrderService:
         not re-implemented here: an order that reads `shipped` must have the
         history row and the outbox event that says so, or the tracking record
         and the order status would be two facts allowed to disagree.
+
+        Item 17 gates run here, in the backend: a carrier waybill (carrier
+        AND tracking number), a recorded address, the deposit policy
+        satisfied in the shop, saved picking complete, and the stock hold
+        re-taken if it lapsed. A parcel that fails any of these does not
+        leave — the refusal names the gate.
         """
+        carrier = (carrier or "").strip() or None
+        tracking_number = (tracking_number or "").strip() or None
+        if not carrier or not tracking_number:
+            raise ValidationError(
+                "shipping needs a carrier waybill: carrier and tracking number are both required"
+            )
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
@@ -3052,6 +3528,18 @@ class OrderService:
             raise ConflictError(
                 f"cannot ship an order in status '{order.status}' — it must be 'processing' first"
             )
+        if not OrderService.address_ok(order):
+            raise ConflictError(
+                "cannot ship: no delivery address is recorded for this "
+                "order — add the address (street and city/governorate) first"
+            )
+        await OrderService._require_deposit(session, tenant_id, order, step="ship")
+        gates = await OrderService.fulfilment_gates(session, tenant_id, order.id)
+        if not gates["picking_complete"]:
+            raise ConflictError(
+                "cannot ship: picking is not complete — tick every piece as picked first"
+            )
+        await OrderService._ensure_reservation(session, tenant_id, order)
         await OrderService._transition(
             session,
             tenant_id,
@@ -3129,15 +3617,26 @@ class OrderService:
         new_status: str,
         *,
         by_user_id: UUID | None = None,
+        failure_reason: str | None = None,
     ) -> Shipment:
         """Move a parcel along SHIPMENT_TRANSITIONS; delivery moves the order.
 
         A carrier scan that says "delivered" is the evidence the order's own
         `shipped -> delivered` step was always waiting for, so the two are not
         left to be updated by hand in two places.
+
+        `failed` / `returned` no longer close the order (item 15): the
+        parcel is a problem to work — retry it with a corrected address, or
+        return it to the shop with a refusal fee. Restocking and closing
+        happen only on that explicit return-to-shop decision, so a wrong
+        address can never silently kill a live order.
         """
         if new_status not in SHIPMENT_TRANSITIONS:
             raise ValidationError(f"unknown shipment status: {new_status!r}")
+        if failure_reason is not None and failure_reason not in SHIPMENT_FAILURE_REASONS:
+            raise ValidationError(
+                f"failure_reason must be one of {sorted(SHIPMENT_FAILURE_REASONS)}"
+            )
 
         # Lock in the project's global order (order rows first), even though the
         # caller named the shipment: this path writes the order too.
@@ -3160,6 +3659,53 @@ class OrderService:
             noun="shipment transition",
         )
         shipment.status = new_status
+        if new_status in ("failed", "returned"):
+            shipment.failure_reason = failure_reason or (
+                "refused" if new_status == "returned" else "other"
+            )
+            session.add(
+                OrderStatusHistory(
+                    tenant_id=tenant_id,
+                    order_id=order.id,
+                    from_status=order.status,
+                    to_status=order.status,
+                    changed_by_user_id=by_user_id,
+                    note=(
+                        f"shipment {new_status} ({shipment.failure_reason}) — "
+                        "retry or return to shop"
+                    ),
+                )
+            )
+            await session.flush()
+            await add_outbox_event(
+                session,
+                aggregate_type="order",
+                aggregate_id=order.id,
+                event_type="order.shipment_failed",
+                tenant_id=tenant_id,
+                payload={
+                    "order_id": str(order.id),
+                    "number": order.number,
+                    "shipment_id": str(shipment.id),
+                    "shipment_status": new_status,
+                    "failure_reason": shipment.failure_reason,
+                },
+                aggregate_version=order.version,
+            )
+            await write_audit_row(
+                session,
+                tenant_id,
+                by_user_id,
+                action="order.shipment_failed",
+                resource_type="order",
+                resource_id=str(order.id),
+                before=None,
+                after={
+                    "shipment_id": str(shipment.id),
+                    "status": new_status,
+                    "failure_reason": shipment.failure_reason,
+                },
+            )
         if new_status == "delivered":
             shipment.delivered_at = shipment.delivered_at or _now()
             if order.status == "shipped":
@@ -3180,21 +3726,462 @@ class OrderService:
                     await OrderService._convert_reservations(
                         session, tenant_id, order.id, by_user_id
                     )
-        elif new_status in ("returned", "failed"):
-            # The carrier says the goods are back, so the return process runs:
-            # restock what left, then close the order (ADR-052, which supersedes
-            # ADR-051's choice to leave this status inert).
-            from app.modules.orders.returns import ReturnsService
+        await session.flush()
+        return shipment
 
-            await ReturnsService.process_return(
+    @staticmethod
+    async def retry_shipment(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        shipment_id: UUID,
+        *,
+        carrier: str | None = None,
+        tracking_number: str | None = None,
+        shipping_address: dict | None = None,
+        note: str | None = None,
+        by_user_id: UUID | None = None,
+    ) -> Shipment:
+        """Reship a failed parcel (item 15): corrected address, new waybill.
+
+        The order stays `shipped`; the new shipment names the failed
+        attempt it replaces, so the problem stage (latest shipment) clears
+        and the chain stays readable. The deposit gate re-runs: a reship
+        is a shipment.
+        """
+        carrier = (carrier or "").strip() or None
+        tracking_number = (tracking_number or "").strip() or None
+        if not carrier or not tracking_number:
+            raise ValidationError(
+                "reshipping needs a carrier waybill: carrier and tracking number are both required"
+            )
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        failed = (
+            await session.execute(
+                select(Shipment)
+                .where(
+                    Shipment.id == shipment_id,
+                    Shipment.tenant_id == tenant_id,
+                    Shipment.order_id == order.id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if failed is None:
+            raise NotFoundError(f"shipment {shipment_id} not found for order {order_id}")
+        latest = await OrderService._latest_shipment(session, tenant_id, order.id)
+        if (
+            latest is None
+            or latest.id != failed.id
+            or failed.status
+            not in (
+                "failed",
+                "returned",
+            )
+        ):
+            raise ConflictError("only the latest failed/returned shipment can be retried")
+        if order.status != "shipped":
+            raise ConflictError(f"cannot reship an order in status '{order.status}'")
+        if shipping_address is not None:
+            if (
+                not isinstance(shipping_address, dict)
+                or not str(
+                    shipping_address.get("address") or shipping_address.get("address_line") or ""
+                ).strip()
+            ):
+                raise ValidationError("the corrected address needs a street address")
+            before = {"shipping_address": order.shipping_address}
+            order.shipping_address = shipping_address
+            await session.flush()
+            await _audit_shipping(
                 session,
                 tenant_id,
                 order.id,
-                reason=("delivery_failed" if new_status == "failed" else "customer_return"),
-                by_user_id=by_user_id,
+                actor_user_id=by_user_id,
+                before=before,
+                after={"shipping_address": shipping_address},
             )
+        if not OrderService.address_ok(order):
+            raise ConflictError(
+                "cannot reship: no delivery address is recorded — correct the address first"
+            )
+        await OrderService._require_deposit(session, tenant_id, order, step="reship")
+        shipment = Shipment(
+            tenant_id=tenant_id,
+            order_id=order.id,
+            carrier=carrier,
+            tracking_number=tracking_number,
+            status="pending",
+            shipped_at=_now(),
+            parent_shipment_id=failed.id,
+        )
+        session.add(shipment)
+        session.add(
+            OrderStatusHistory(
+                tenant_id=tenant_id,
+                order_id=order.id,
+                from_status=order.status,
+                to_status=order.status,
+                changed_by_user_id=by_user_id,
+                note=note or f"reshipped after {failed.status} ({failed.failure_reason})",
+            )
+        )
         await session.flush()
+        await add_outbox_event(
+            session,
+            aggregate_type="order",
+            aggregate_id=order.id,
+            event_type="order.reshipped",
+            tenant_id=tenant_id,
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "shipment_id": str(shipment.id),
+                "parent_shipment_id": str(failed.id),
+                "carrier": carrier,
+                "tracking_number": tracking_number,
+            },
+            aggregate_version=order.version,
+        )
         return shipment
+
+    @staticmethod
+    async def _record_fee_payment(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order: Order,
+        *,
+        amount: Decimal,
+        method: str,
+        reference: str | None,
+        received_in_shop: bool,
+        by_user_id: UUID | None,
+    ) -> OrderPayment:
+        """One refusal-fee collection, in the ledger beside the goods money.
+
+        `cod` = the courier holds the fee cash (authorized, settles through
+        COD settlement); cash/manual must be attested in the shop; card /
+        wallet / transfer must name their reference. Same honesty rules as
+        manual payments, because it is the same cash.
+        """
+        if method not in _PAYMENT_METHODS:
+            raise ValidationError(
+                f"method must be one of {sorted(_PAYMENT_METHODS)}, got {method!r}"
+            )
+        if method in ("cash", "manual") and not received_in_shop:
+            raise ValidationError(
+                "cash fee money must be attested received_in_shop, or "
+                "recorded as cod while the courier holds it"
+            )
+        if method in ("card", "wallet", "bank_transfer") and not (reference or "").strip():
+            raise ValidationError("a card/wallet/bank fee payment needs its provider reference")
+        payment = OrderPayment(
+            tenant_id=tenant_id,
+            order_id=order.id,
+            method=method,
+            status="authorized" if method == "cod" else "captured",
+            amount=amount,
+            currency=order.currency,
+            provider=REFUSAL_FEE_PROVIDER,
+            provider_ref=(reference or "").strip() or None,
+            paid_at=None if method == "cod" else _now(),
+        )
+        session.add(payment)
+        await session.flush()
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.refusal_fee_collected",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=None,
+            after={
+                "payment_id": str(payment.id),
+                "method": method,
+                "amount": str(amount),
+                "currency": order.currency,
+                "provider_ref": payment.provider_ref,
+            },
+        )
+        return payment
+
+    @staticmethod
+    async def return_shipment_to_shop(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        shipment_id: UUID,
+        *,
+        refusal_fee_amount: object = None,
+        fee_collected_amount: object = None,
+        fee_method: str = "cod",
+        fee_reference: str | None = None,
+        fee_received_in_shop: bool = False,
+        waive_fee: bool = False,
+        by_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Close a failed parcel as a return, with the refusal-fee path.
+
+        Restock + close run through the return saga (the one stock path);
+        the fee is recorded beside it and collected now or left due.
+        Idempotent on replay: an already-returned order with its fee
+        recorded answers the same facts and records nothing twice.
+        """
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        shipment = (
+            await session.execute(
+                select(Shipment)
+                .where(
+                    Shipment.id == shipment_id,
+                    Shipment.tenant_id == tenant_id,
+                    Shipment.order_id == order.id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if shipment is None:
+            raise NotFoundError(f"shipment {shipment_id} not found for order {order_id}")
+
+        existing_fee = OrderService.refusal_fee_state(order)
+        returned_marker = (order.extra or {}).get("shipment_returned_to_shop")
+        if order.status == "returned" and (
+            str(returned_marker) == str(shipment.id)
+            or (
+                existing_fee is not None
+                and str(existing_fee.get("shipment_id")) == str(shipment.id)
+            )
+        ):
+            return {
+                "order_status": order.status,
+                "shipment_id": str(shipment.id),
+                "refusal_fee": (
+                    {
+                        "amount": str(existing_fee["amount"]),
+                        "collected": str(existing_fee["collected"]),
+                        "due": str(existing_fee["due"]),
+                        "status": existing_fee["status"],
+                    }
+                    if existing_fee
+                    else None
+                ),
+            }
+        latest = await OrderService._latest_shipment(session, tenant_id, order.id)
+        if (
+            latest is None
+            or latest.id != shipment.id
+            or shipment.status
+            not in (
+                "failed",
+                "returned",
+            )
+        ):
+            raise ConflictError(
+                "only the latest failed/returned shipment can be returned to the shop"
+            )
+        if order.status != "shipped":
+            raise ConflictError(f"cannot return a shipment to the shop for a {order.status} order")
+        try:
+            fee_amount = (
+                Decimal("0.00")
+                if refusal_fee_amount is None
+                else to_money(refusal_fee_amount, "refusal_fee_amount")
+            )
+            fee_collected = (
+                Decimal("0.00")
+                if fee_collected_amount is None
+                else to_money(fee_collected_amount, "fee_collected_amount")
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if fee_amount < 0 or fee_collected < 0:
+            raise ValidationError("refusal fee amounts must not be negative")
+        if fee_collected > fee_amount:
+            raise ValidationError("fee collected cannot exceed the refusal fee amount")
+        if waive_fee and fee_collected > 0:
+            raise ValidationError("a waived fee cannot also be collected")
+        if fee_collected > 0:
+            # Validate the fee tender BEFORE the saga restocks/closes, so
+            # a bad method never leaves a half-recorded return behind.
+            if fee_method not in _PAYMENT_METHODS:
+                raise ValidationError(
+                    f"method must be one of {sorted(_PAYMENT_METHODS)}, got {fee_method!r}"
+                )
+            if fee_method in ("cash", "manual") and not fee_received_in_shop:
+                raise ValidationError(
+                    "cash fee money must be attested received_in_shop, or "
+                    "recorded as cod while the courier holds it"
+                )
+            if (
+                fee_method in ("card", "wallet", "bank_transfer")
+                and not (fee_reference or "").strip()
+            ):
+                raise ValidationError("a card/wallet/bank fee payment needs its provider reference")
+
+        from app.modules.orders.returns import ReturnsService
+
+        await ReturnsService.process_return(
+            session,
+            tenant_id,
+            order.id,
+            reason="delivery_failed",
+            by_user_id=by_user_id,
+        )
+        # process_return re-reads the order under its own lock; refresh ours.
+        await session.refresh(order)
+        order.extra = {
+            **(order.extra or {}),
+            "shipment_returned_to_shop": str(shipment.id),
+        }
+        await session.flush()
+        if fee_amount > 0:
+            order.extra = {
+                **(order.extra or {}),
+                "refusal_fee": {
+                    "amount": str(fee_amount),
+                    "collected": str(fee_collected),
+                    "status": "waived" if waive_fee else "due",
+                    "shipment_id": str(shipment.id),
+                    "recorded_by": str(by_user_id) if by_user_id else None,
+                    "recorded_at": _now().isoformat(),
+                },
+            }
+            await session.flush()
+            if fee_collected > 0:
+                await OrderService._record_fee_payment(
+                    session,
+                    tenant_id,
+                    order,
+                    amount=fee_collected,
+                    method=fee_method,
+                    reference=fee_reference,
+                    received_in_shop=fee_received_in_shop,
+                    by_user_id=by_user_id,
+                )
+            await add_outbox_event(
+                session,
+                aggregate_type="order",
+                aggregate_id=order.id,
+                event_type="order.refusal_fee_recorded",
+                tenant_id=tenant_id,
+                payload={
+                    "order_id": str(order.id),
+                    "number": order.number,
+                    "shipment_id": str(shipment.id),
+                    "amount": fee_amount,
+                    "collected": fee_collected,
+                    "waived": waive_fee,
+                },
+                aggregate_version=order.version,
+            )
+        fee = OrderService.refusal_fee_state(order)
+        return {
+            "order_status": order.status,
+            "shipment_id": str(shipment.id),
+            "refusal_fee": (
+                {
+                    "amount": str(fee["amount"]),
+                    "collected": str(fee["collected"]),
+                    "due": str(fee["due"]),
+                    "status": fee["status"],
+                }
+                if fee
+                else None
+            ),
+        }
+
+    @staticmethod
+    async def collect_refusal_fee(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        *,
+        amount: object,
+        method: str = "cash",
+        provider_ref: str | None = None,
+        received_in_shop: bool = False,
+        by_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Collect (part of) a due refusal fee; never more than is due."""
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        fee = OrderService.refusal_fee_state(order)
+        if fee is None or fee["due"] <= 0:
+            raise ConflictError("no refusal fee is due on this order")
+        try:
+            collecting = positive_money(amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if collecting > fee["due"]:
+            raise ConflictError(
+                f"refusal fee collection exceeds the amount due: "
+                f"due={fee['due']}, requested={collecting}"
+            )
+        await OrderService._record_fee_payment(
+            session,
+            tenant_id,
+            order,
+            amount=collecting,
+            method=method,
+            reference=provider_ref,
+            received_in_shop=received_in_shop,
+            by_user_id=by_user_id,
+        )
+        raw = dict((order.extra or {}).get("refusal_fee") or {})
+        raw["collected"] = str(fee["collected"] + collecting)
+        order.extra = {**(order.extra or {}), "refusal_fee": raw}
+        await session.flush()
+        updated = OrderService.refusal_fee_state(order)
+        return {
+            "amount": str(updated["amount"]),
+            "collected": str(updated["collected"]),
+            "due": str(updated["due"]),
+            "status": updated["status"],
+        }
+
+    @staticmethod
+    async def waive_refusal_fee(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        *,
+        by_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Forgive a due refusal fee — an explicit, audited decision."""
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        fee = OrderService.refusal_fee_state(order)
+        if fee is None or fee["due"] <= 0:
+            raise ConflictError("no refusal fee is due on this order")
+        raw = dict((order.extra or {}).get("refusal_fee") or {})
+        raw["status"] = "waived"
+        raw["waived_by"] = str(by_user_id) if by_user_id else None
+        raw["waived_at"] = _now().isoformat()
+        order.extra = {**(order.extra or {}), "refusal_fee": raw}
+        await session.flush()
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.refusal_fee_waived",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"due": str(fee["due"])},
+            after={"status": "waived"},
+        )
+        updated = OrderService.refusal_fee_state(order)
+        return {
+            "amount": str(updated["amount"]),
+            "collected": str(updated["collected"]),
+            "due": str(updated["due"]),
+            "status": updated["status"],
+        }
 
     # ------------------------------------------------------ shipping edit ----
 
@@ -3226,10 +4213,19 @@ class OrderService:
         if expected_version is not None:
             require_version(expected_version, order.version)
         if order.status not in _SHIPPING_EDITABLE_STATUSES:
-            raise ConflictError(
-                f"cannot change the shipping on a {order.status} order — it has "
-                "already left; a new parcel is a new shipment record"
+            # Item 15 exception: the latest parcel failed / came back, so
+            # correcting the address is exactly the retry being prepared.
+            latest = await OrderService._latest_shipment(session, tenant_id, order.id)
+            problem_parcel = (
+                order.status == "shipped"
+                and latest is not None
+                and latest.status in ("failed", "returned")
             )
+            if not problem_parcel:
+                raise ConflictError(
+                    f"cannot change the shipping on a {order.status} order — it has "
+                    "already left; a new parcel is a new shipment record"
+                )
 
         before = {
             "shipping_address": order.shipping_address,
@@ -3499,12 +4495,14 @@ class OrderService:
                 "            JOIN orders o ON o.id = p.order_id "
                 "            WHERE o.customer_id = c.id "
                 "              AND o.tenant_id = :t AND p.tenant_id = :t "
+                "              AND p.provider IS DISTINCT FROM 'refusal_fee' "
                 f"              AND p.status IN ({collected_binds})), 0) "
                 " - COALESCE((SELECT SUM(r.amount) FROM refunds r "
                 "            JOIN order_payments p ON p.id = r.payment_id "
                 "            JOIN orders o ON o.id = p.order_id "
                 "            WHERE o.customer_id = c.id "
                 "              AND o.tenant_id = :t AND p.tenant_id = :t "
+                "              AND p.provider IS DISTINCT FROM 'refusal_fee' "
                 "              AND r.tenant_id = :t "
                 f"              AND r.status IN ({confirmed_binds})"
                 "), 0) "
@@ -3537,6 +4535,7 @@ class OrderService:
                     OrderPayment.tenant_id == tenant_id,
                     OrderPayment.order_id == order.id,
                     OrderPayment.status.in_(SETTLED_PAYMENT_STATUSES),
+                    OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
                 )
             )
         ).scalar_one()
@@ -3549,6 +4548,7 @@ class OrderService:
                     Refund.tenant_id == tenant_id,
                     OrderPayment.tenant_id == tenant_id,
                     OrderPayment.order_id == order.id,
+                    OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
                     Refund.status.in_(CONFIRMED_REFUND_STATES),
                 )
             )

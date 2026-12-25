@@ -45,7 +45,7 @@ from app.modules.errors import ConflictError
 from app.modules.inventory.models import Warehouse
 from app.modules.inventory.service import InventoryService
 from app.modules.orders import service as orders_service
-from app.modules.orders.models import Order, OrderPayment, Refund
+from app.modules.orders.models import Order, OrderItem, OrderPayment, Refund
 from app.modules.orders.money import (
     net_collected,
     order_balance,
@@ -276,7 +276,12 @@ async def _order_with_stock(
         reason="purchase",
     )
     return await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": 1}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 1}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
 
 
@@ -376,8 +381,30 @@ async def test_an_order_cannot_be_marked_refunded_while_money_is_held(
     tenant_id = tenant_ctx.tenant_id
     order = await _order_with_stock(db, tenant_id)
     payment = await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount="25.50")
-    for status in ("processing", "shipped", "delivered", "completed"):
-        await OrderService.change_status(db, tenant_id, order.id, status)
+    await OrderService.change_status(db, tenant_id, order.id, "processing")
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+    )
+    shipment = await OrderService.create_shipment(
+        db, tenant_id, order.id, carrier="Courier", tracking_number="WB-MONEY"
+    )
+    for shipment_status in ("picked_up", "in_transit", "delivered"):
+        await OrderService.set_shipment_status(db, tenant_id, shipment.id, shipment_status)
+    await OrderService.change_status(db, tenant_id, order.id, "completed")
 
     with pytest.raises(ConflictError):
         await OrderService.change_status(db, tenant_id, order.id, "refunded")

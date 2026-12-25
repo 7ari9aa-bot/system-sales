@@ -26,7 +26,7 @@ from app.modules.customers.service import CustomerService
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.inventory.models import Warehouse
 from app.modules.inventory.service import InventoryService
-from app.modules.orders.models import Order, OrderStatusHistory, Shipment
+from app.modules.orders.models import Order, OrderItem, OrderStatusHistory, Shipment
 from app.modules.orders.service import _PROCESS_TRANSITIONS, OrderService
 
 # ------------------------------------------------------------------ helpers ----
@@ -70,13 +70,36 @@ async def _order(db: AsyncSession, tenant_id: uuid.UUID, *, stock: int = 10, qty
         reason="purchase",
     )
     return await OrderService.create_order(
-        db, tenant_id, customer.id, [{"variant_id": variant.id, "quantity": qty}]
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": qty}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
 
 
 async def _to_processing(db: AsyncSession, tenant_id: uuid.UUID, order: Order) -> None:
     await OrderService.change_status(db, tenant_id, order.id, "confirmed")
     await OrderService.change_status(db, tenant_id, order.id, "processing")
+    # Item 17: saved picking is a ship gate.
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+    )
 
 
 # ------------------------------------------------- §139 saga: real callers ----
@@ -137,8 +160,30 @@ async def test_delivery_advances_the_saga_to_fulfilled(db: AsyncSession, tenant_
     # one a merchant takes after that: processing.
     await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount=Decimal("40.00"))
     await OrderService.change_status(db, tenant_id, order.id, "processing")
-    await OrderService.change_status(db, tenant_id, order.id, "shipped")
-    await OrderService.change_status(db, tenant_id, order.id, "delivered")
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+    )
+    # Item 17: shipping goes through the waybill record, never a bare
+    # status jump.
+    shipment = await OrderService.create_shipment(
+        db, tenant_id, order.id, carrier="Myler", tracking_number="MY-SAGA"
+    )
+    for status in ("picked_up", "in_transit", "delivered"):
+        await OrderService.set_shipment_status(db, tenant_id, shipment.id, status)
     await db.flush()
 
     row = (await db.execute(select(Order).where(Order.id == order.id))).scalar_one()

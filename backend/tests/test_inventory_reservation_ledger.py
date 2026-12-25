@@ -43,6 +43,7 @@ from app.modules.inventory.models import (
     Warehouse,
 )
 from app.modules.inventory.service import InventoryReservationService, InventoryService
+from app.modules.orders.models import OrderItem
 from app.modules.orders.service import OrderService
 
 
@@ -132,6 +133,8 @@ async def _order_holding_stock(
         customer.id,
         [{"variant_id": variant.id, "quantity": qty}],
         warehouse_id=warehouse.id,
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     return order, variant, warehouse
 
@@ -465,8 +468,27 @@ async def test_a_return_restocks_once_after_capture(db: AsyncSession, tenant_ctx
     tenant_id = tenant_ctx.tenant_id
     order, variant, wh = await _order_holding_stock(db, tenant_id, qty=3)
     await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount=Decimal("30.00"))
-    for status in ("processing", "shipped"):
-        await OrderService.change_status(db, tenant_id, order.id, status)
+    await OrderService.change_status(db, tenant_id, order.id, "processing")
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+    )
+    await OrderService.create_shipment(
+        db, tenant_id, order.id, carrier="Courier", tracking_number="WB-LEDGER"
+    )
 
     await ReturnsService.process_return(db, tenant_id, order.id)
 

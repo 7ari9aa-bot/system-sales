@@ -39,7 +39,7 @@ from app.modules.errors import ConflictError, NotFoundError
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.inventory.models import InventoryMovement, InventoryReservation, Warehouse
 from app.modules.inventory.service import InventoryService
-from app.modules.orders.models import Order, OrderStatusHistory
+from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.orders.service import TRANSITIONS, OrderService
 
 # ------------------------------------------------------------------ helpers ----
@@ -107,6 +107,8 @@ async def _order_at(
         customer.id,
         [{"variant_id": variant.id, "quantity": qty}],
         warehouse_id=warehouse.id,
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
     if paid:
         await OrderService.add_payment(
@@ -116,10 +118,42 @@ async def _order_at(
     # captured payment moves a `pending` order to `confirmed` by itself, and
     # `_transition` writes through a compare-and-swap UPDATE.
     at = _RANK[(await db.execute(select(Order.status).where(Order.id == order.id))).scalar_one()]
+    shipment = None
     for step in _PATH:
         if not at < _RANK[step] <= _RANK[status]:
             continue
-        await OrderService.change_status(db, tenant_id, order.id, step)
+        if step == "shipped":
+            # Item 17: saved picking + waybill record, no bare jump.
+            items = (
+                (
+                    await db.execute(
+                        select(OrderItem).where(
+                            OrderItem.tenant_id == tenant_id,
+                            OrderItem.order_id == order.id,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            await OrderService.save_picking(
+                db,
+                tenant_id,
+                order.id,
+                [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+            )
+            shipment = await OrderService.create_shipment(
+                db,
+                tenant_id,
+                order.id,
+                carrier="Aramex",
+                tracking_number=f"T-{uuid.uuid4().hex[:8]}",
+            )
+        elif step == "delivered":
+            for shipment_status in ("picked_up", "in_transit", "delivered"):
+                await OrderService.set_shipment_status(db, tenant_id, shipment.id, shipment_status)
+        else:
+            await OrderService.change_status(db, tenant_id, order.id, step)
     # Stop the helper lying to the tests below it: a walk that ends somewhere
     # else than asked makes every later assertion fail for a reason that has
     # nothing to do with the return process.
@@ -519,6 +553,26 @@ async def test_a_carrier_return_runs_the_same_process(db, tenant_ctx) -> None:
     """
     tenant_id = tenant_ctx.tenant_id
     order, variant, warehouse = await _order_at(db, tenant_id, "processing", paid=True)
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [
+            {"order_item_id": item.id, "picked_quantity": item.quantity}
+            for item in items
+        ],
+    )
     shipment = await OrderService.create_shipment(
         db, tenant_id, order.id, carrier="Aramex", tracking_number="T-1"
     )
@@ -527,6 +581,11 @@ async def test_a_carrier_return_runs_the_same_process(db, tenant_ctx) -> None:
 
     await OrderService.set_shipment_status(db, tenant_id, shipment.id, "returned")
 
+    # Item 15: the carrier return opens the problem path; staff then
+    # return the parcel to the shop, which runs this same saga.
+    fresh = (await db.execute(select(Order).where(Order.id == order.id))).scalar_one()
+    assert fresh.status == "shipped"
+    await OrderService.return_shipment_to_shop(db, tenant_id, order.id, shipment.id)
     fresh = (await db.execute(select(Order).where(Order.id == order.id))).scalar_one()
     assert fresh.status == "returned"
     assert (await _balance(db, tenant_id, variant, warehouse)).on_hand == 10

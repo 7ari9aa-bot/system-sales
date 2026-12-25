@@ -112,10 +112,20 @@ export const SHIPMENT_STATUS_LABELS = {
 
 /**
  * Every shipment move the server's machine allows from each status.
- * The problem exits (failed / returned, which start the return saga
- * server-side) are reachable from every pre-delivery state: a courier
- * can refuse the parcel at pickup just as a customer can at the door.
+ * The problem exits (failed / returned) open the problem path —
+ * retry with a corrected address, or return-to-shop with a refusal
+ * fee; they no longer close the order. Reachable from every
+ * pre-delivery state: a courier can refuse the parcel at pickup just
+ * as a customer can at the door.
  */
+export const FAILURE_REASON_LABELS = {
+  refused: ["رفض العميل الاستلام", "Customer refused"],
+  address_wrong: ["العنوان غلط أو ناقص", "Wrong or incomplete address"],
+  no_answer: ["العميل ما ردش", "Customer did not answer"],
+  damaged: ["الطرد تالف", "Parcel damaged"],
+  other: ["سبب تاني", "Other reason"],
+};
+
 export const SHIPMENT_ACTIONS = {
   pending: ["picked_up", "failed", "returned"],
   picked_up: ["in_transit", "failed", "returned"],
@@ -195,6 +205,12 @@ export function nextAction(order) {
   ) {
     return "settle_cod";
   }
+  if (
+    order?.status === "shipped" &&
+    ["failed", "returned"].includes(order?.latest_shipment_status)
+  ) {
+    return "shipment_problem";
+  }
   const remaining = moneyCents(order?.remaining);
   const awaiting = moneyCents(order?.cod_awaiting_settlement);
   switch (order?.status) {
@@ -229,6 +245,10 @@ export const ACTION_LABELS = {
   settle_cod: ["تسوية نقد المحصّل", "Settle collected cash"],
   complete: ["إتمام الطلب", "Complete order"],
   refund_due: ["رد الفلوس للعميل", "Give the money back"],
+  shipment_problem: [
+    "إعادة المحاولة أو عودة الطرد للمحل",
+    "Retry delivery or return parcel to shop",
+  ],
   none: ["لا إجراء مطلوب", "No action needed"],
 };
 
@@ -251,11 +271,16 @@ export function stageForOrder(order) {
     case "processing":
       return "ship";
     case "shipped":
+      if (["failed", "returned"].includes(order?.latest_shipment_status)) {
+        return "problem";
+      }
+      return "cod";
     case "delivered":
       // Out of the shop is the COD stage even when the money is done:
       // the parcel (or its settlement) is still outside.
-      return "cod";
+      return moneyCents(order?.refund_due) > 0 ? "problem" : "cod";
     case "completed":
+      if (moneyCents(order?.refund_due) > 0) return "problem";
       return needsCodAction(order) ? "cod" : "all";
     case "returned":
     case "cancelled": {
@@ -266,6 +291,7 @@ export function stageForOrder(order) {
       const moneyHeld =
         moneyCents(order?.cod_awaiting_settlement) > 0 ||
         moneyCents(order?.refund_due) > 0 ||
+        moneyCents(order?.refusal_fee_due) > 0 ||
         moneyCents(order?.refundable) > 0;
       return moneyHeld ? "problem" : "all";
     }
@@ -279,17 +305,48 @@ export function stageForOrder(order) {
   }
 }
 
-/** The return saga only accepts goods that left the warehouse. */
+/** Whole-parcel return-to-shop: goods out with a courier. A delivered
+ * order returns through the partial door (all pieces = whole return). */
 export function canReturnOrder(order) {
-  return !isCounterSale(order) && ["shipped", "delivered"].includes(order?.status);
+  return !isCounterSale(order) && order?.status === "shipped";
 }
 
-/** Address correction is a pre-shipment act, and pickup has no address. */
-export function canEditShipping(order) {
+/** Partial return / size-colour exchange: goods with the customer. */
+export function canPartialReturn(order) {
   return (
-    !isCounterSale(order) &&
-    !isPickup(order) &&
-    ["pending", "confirmed", "processing"].includes(order?.status)
+    !isCounterSale(order) && ["delivered", "completed"].includes(order?.status)
+  );
+}
+
+/** Pieces of a line still returnable: ordered minus already returned. */
+export function returnableQuantity(item) {
+  return Math.max(
+    Number(item?.quantity || 0) - Number(item?.returned_quantity || 0),
+    0,
+  );
+}
+
+/** Address correction is pre-shipment — or the retry of a failed parcel. */
+export function canEditShipping(order, latestShipment) {
+  if (isCounterSale(order) || isPickup(order)) return false;
+  if (["pending", "confirmed", "processing"].includes(order?.status)) return true;
+  return (
+    order?.status === "shipped" &&
+    ["failed", "returned"].includes(latestShipment?.status)
+  );
+}
+
+/** Confirm blockers the server stated (address/deposit), as codes. */
+export function confirmBlockers(order) {
+  const blockers = order?.gate_blockers || [];
+  return blockers.filter((code) => ["address", "deposit"].includes(code));
+}
+
+/** Ship blockers the server stated, as codes. */
+export function shipBlockers(order) {
+  const blockers = order?.gate_blockers || [];
+  return blockers.filter((code) =>
+    ["address", "deposit", "picking", "reservation"].includes(code),
   );
 }
 
