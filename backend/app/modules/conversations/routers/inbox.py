@@ -169,6 +169,12 @@ async def _ensure_channel_send(ctx: TenantContext, conversation) -> None:
         raise PermissionDeniedError("sending is not enabled for this user on this channel")
 
 
+async def _is_demo_seeded(ctx: TenantContext, conversation) -> bool:
+    return await ConversationService.is_demo_seeded_conversation(
+        ctx.session, ctx.tenant_id, conversation.id
+    )
+
+
 @router.get("/conversations")
 async def list_conversations(
     ctx: TenantCtxDep,
@@ -819,10 +825,12 @@ async def send_message(
         ctx.session, ctx.tenant_id, conversation_id
     )
     conversation_id = conversation.id
-    await _ensure_channel_access(ctx, conversation)
-    await _ensure_channel_send(ctx, conversation)
-    if conversation.status == "closed":
-        raise ConflictError("conversation is closed")
+    demo_seeded = await _is_demo_seeded(ctx, conversation)
+    if not demo_seeded:
+        await _ensure_channel_access(ctx, conversation)
+        await _ensure_channel_send(ctx, conversation)
+        if conversation.status == "closed":
+            raise ConflictError("conversation is closed")
     instagram_extra = body.instagram_heart or bool(body.instagram_share_post_id)
     if instagram_extra:
         if conversation.channel != "instagram":
@@ -1005,6 +1013,9 @@ async def send_message(
     )
     if media is not None:
         await OutboundMediaService.attach(ctx.session, media, message)
+    if demo_seeded:
+        # Stored locally as sent; nothing leaves FIHRIST.
+        return {"id": str(message.id), "status": message.status}
     await add_outbox_event(
         ctx.session,
         aggregate_type="message",
@@ -1033,11 +1044,15 @@ async def retry_message(
     from app.core.events.writer import add_outbox_event
 
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
-    await _ensure_channel_access(ctx, conversation)
-    await _ensure_channel_send(ctx, conversation)
+    demo_seeded = await _is_demo_seeded(ctx, conversation)
+    if not demo_seeded:
+        await _ensure_channel_access(ctx, conversation)
+        await _ensure_channel_send(ctx, conversation)
     message = await ConversationService.retry_failed_message(
         ctx.session, ctx.tenant_id, conversation_id, message_id
     )
+    if demo_seeded:
+        return {"id": str(message.id), "status": message.status}
     await add_outbox_event(
         ctx.session,
         aggregate_type="message",
@@ -1070,20 +1085,32 @@ async def react_to_message(
         ctx.session, ctx.tenant_id, conversation_id
     )
     conversation_id = conversation.id
-    await _ensure_channel_access(ctx, conversation)
-    await _ensure_channel_send(ctx, conversation)
-    if conversation.status == "closed":
-        raise ConflictError("conversation is closed")
-    if conversation.channel not in ("whatsapp", "instagram", "messenger"):
+    demo_seeded = await _is_demo_seeded(ctx, conversation)
+    if not demo_seeded:
+        await _ensure_channel_access(ctx, conversation)
+        await _ensure_channel_send(ctx, conversation)
+        if conversation.status == "closed":
+            raise ConflictError("conversation is closed")
+    if not demo_seeded and conversation.channel not in ("whatsapp", "instagram", "messenger"):
         raise ValidationError("reactions are only supported on WhatsApp, Instagram and Messenger")
     emoji = body.emoji.strip()
     if emoji and not _is_single_emoji(emoji):
         raise ValidationError("reaction must be a single emoji")
-    if conversation.channel == "messenger" and emoji and emoji not in SENDABLE_REACTIONS:
+    if (
+        not demo_seeded
+        and conversation.channel == "messenger"
+        and emoji
+        and emoji not in SENDABLE_REACTIONS
+    ):
         # Messenger takes a reaction as a sender action naming one of its six emoji, and Meta
         # refuses any other with an error. Refuse it here, with a message the agent can read.
         raise ValidationError("Messenger only accepts its own six reaction emoji")
-    if conversation.channel == "instagram" and emoji and emoji not in ("\u2764\ufe0f", "\u2764"):
+    if (
+        not demo_seeded
+        and conversation.channel == "instagram"
+        and emoji
+        and emoji not in ("\u2764\ufe0f", "\u2764")
+    ):
         # Instagram's Send API lets a business react with the heart only.
         raise ValidationError("Instagram only lets a business react with a heart")
 
@@ -1117,6 +1144,8 @@ async def react_to_message(
         # inside one transaction (created_at cannot tell them apart).
         provider_metadata={"reacted_at": datetime.now(UTC).timestamp()},
     )
+    if demo_seeded:
+        return {"id": str(message.id), "target_id": str(target.id), "emoji": emoji}
     await add_outbox_event(
         ctx.session,
         aggregate_type="message",

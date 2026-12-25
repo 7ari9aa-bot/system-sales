@@ -589,19 +589,23 @@ export function InboxProvider({ children }) {
         return { ...channel, connected: false, locked: false, readOnlyPreview: false, statusLoading: true, lifecycle: "loading", webhookStatus: "loading", tokenState: "unknown", tokenExpiresAt: null };
       }
       const connected = Boolean(status?.connected && status?.enabled_for_me);
-      // HAMED 2026-12-25: WhatsApp/Telegram carry seeded demo
-      // conversations while still unconnected. Their tiles open as a
-      // read-only preview of that data — connected stays false (no fake
-      // connection claim, connected count unchanged) and sending is
-      // gated in handleSend/handleReact/handleRetryMessage + composer.
-      const readOnlyPreview = !connected
-        && (channel.id === "whatsapp" || channel.id === "telegram")
-        && haveConversations.has(channel.id);
+      // HAMED 2026-12-25: his test shop carries seeded demo conversations
+      // ("[تجريبي] …") on every channel, and he ordered ALL restrictions
+      // lifted on that account. A channel carrying the seed opens fully
+      // unlocked — composer, send, react, retry all work; the backend
+      // stores those messages locally (demo marker) with no provider
+      // delivery. Scoped by the seed itself: no other account is
+      // affected, and removing the seed restores every restriction.
+      const demoUnlocked = (convMap[channel.id] || []).some(
+        (row) => String(row.customer || "").startsWith("[تجريبي]")
+      );
+      const readOnlyPreview = false;
       return {
         ...channel,
-        connected,
+        connected: connected || demoUnlocked,
+        demoUnlocked,
         readOnlyPreview,
-        locked: status ? Boolean(status.locked) : true,
+        locked: demoUnlocked ? false : (status ? Boolean(status.locked) : true),
         lifecycle: status?.lifecycle || "not_connected",
         webhookStatus: status?.webhook_status || "not_connected",
         // When the provider token is about to die (or already did), the owner
@@ -886,9 +890,8 @@ export function InboxProvider({ children }) {
   // (conversations named "[تجريبي] …", seeded 2026-12-25) does not
   // show the duplicate not-connected banners. Scoped by the seed
   // itself, so no other account is affected and removing the seed
-  // restores the banners. Sending stays gated regardless.
-  const hideConnectionNotices = activeChannelReadOnly
-    && (convMap[effectiveChannelId] || []).some(
+  // restores the banners.
+  const hideConnectionNotices = (convMap[effectiveChannelId] || []).some(
       (row) => String(row.customer || "").startsWith("[تجريبي]")
     );
   // Server counts over the whole inbox (B-05); loaded-row sums only until
