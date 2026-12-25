@@ -368,7 +368,7 @@ describe("homepage container", () => {
 });
 
 describe("homepage content-height geometry (live void guard 2026-12-25)", () => {
-  it("cards size to content: no viewport/row stretch, compact empty chart", async () => {
+  it("cards size to content: no viewport/row stretch, comfortable chart", async () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync("src/apparel/dashboard/homepage/homepage.css", "utf8");
     // Stretching rows to fill the viewport made the flat chart a
@@ -431,7 +431,7 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
     expect(distinct.container.textContent).toContain("300,000");
   });
 
-  it("all-zero chart is compact-labelled with a denser hour axis", () => {
+  it("all-zero chart takes comfortable space with a denser hour axis", () => {
     const quiet = structuredClone(BUSY);
     quiet.today = {
       ...quiet.today,
@@ -446,12 +446,35 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
     const { container } = renderView(quiet);
     const wrap = container.querySelector(".hp-chart-wrap.is-empty");
     expect(wrap).toBeTruthy();
-    // Compact plot geometry, full width via aspect ratio.
-    expect(wrap.querySelector("svg").getAttribute("viewBox")).toBe("0 0 1280 64");
+    // Comfortable plot geometry, full width via aspect ratio —
+    // never the flat 64px strip HAMED rejected live.
+    expect(wrap.querySelector("svg").getAttribute("viewBox")).toBe("0 0 1280 190");
     const axisLabels = [...wrap.querySelectorAll(".hp-chart-axis")].map((node) => node.textContent);
     // 24 hours labelled every second hour (12) plus the zero grid
     // label and the named now slot — not the old every-third sparse axis.
     expect(axisLabels.length).toBeGreaterThanOrEqual(12);
     expect(wrap.textContent).toContain("الآن");
+  });
+
+  it("each card drawer has its own shape, not one generic profile", async () => {
+    renderView();
+    const cases = [
+      [/صافي مبيعات اليوم/, ".hp-d-net-hero"],
+      [/الوردية والخزنة/, ".hp-d-session"],
+      [/مبيعات اليوم بالساعة/, ".hp-d-hours"],
+      [/المقاسات اللي بتتحرك/, ".hp-d-stock"],
+      [/المستحقات القريبة/, ".hp-d-dues section"],
+      [/الوارد القادم/, ".hp-d-progress"],
+      [/الكاشير والقنوات اليوم/, ".hp-d-channel"],
+      [/خط اليوم/, ".hp-d-timeline li"],
+    ];
+    for (const [name, selector] of cases) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog.querySelector(selector), String(name)).toBeTruthy();
+      expect(dialog.querySelector(".hp-facts")).toBeNull();
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 });

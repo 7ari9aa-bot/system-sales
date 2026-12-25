@@ -133,152 +133,300 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
     return key ? t(key) : event.label || String(event.kind || "");
   };
 
+  // Each card's drawer is designed around its own work — an equation
+  // for net sales, session cards for the shift, the chart itself,
+  // stock bars for sizes, two ledgers for dues, receiving progress
+  // for incoming, share bars for channels, a token split for the
+  // assistant, a vertical timeline for the day. No generic
+  // label/value profile repeated across cards (HAMED 2026-12-25).
   const drawers = useMemo(() => {
     const map = {};
+    const pct = (part, whole) => (whole > 0 ? Math.min(100, Math.max(0, (part / whole) * 100)) : 0);
+    const empty = (text) => <p className="hp-drawer-empty">{text}</p>;
+
     map.net = {
       title: t("home.command.hero.title"),
       basis: formatBusinessDate(data.as_of, lang, timeZone),
-      facts: firstDay
-        ? [{ label: t("home.command.hero.firstValue"), value: t("home.command.step.start") }]
-        : [
-            { label: t("home.command.hero.netExact"), value: money(today.net) },
-            { label: t("home.command.hero.gross"), value: money(today.gross) },
-            { label: t("home.command.hero.refunded"), value: money(today.refunded) },
-            ...(today.exchange != null
-              ? [{ label: t("home.command.hero.exchange"), value: money(today.exchange) }]
-              : []),
+      body: firstDay ? (
+        empty(t("home.command.hero.firstBasis"))
+      ) : (
+        <div className="hp-d-net">
+          <div className="hp-d-net-hero">
+            <span>{t("home.command.hero.netExact")}</span>
+            <strong className="num">{money(today.net)}</strong>
+            {delta != null ? (
+              <em>{delta === 0 ? t("home.command.hero.deltaFlat") : t(delta > 0 ? "home.command.hero.deltaUp" : "home.command.hero.deltaDown", { p: Math.abs(delta).toFixed(delta % 1 ? 1 : 0) })}</em>
+            ) : null}
+          </div>
+          {[
+            [t("home.command.hero.gross"), today.gross, ""],
+            [t("home.command.hero.refunded"), today.refunded, "is-minus"],
+            ...(today.exchange != null ? [[t("home.command.hero.exchange"), today.exchange, ""]] : []),
             ...(today.expenses != null || shift?.cash_out != null
-              ? [{ label: t("home.command.hero.expenses"), value: money(today.expenses ?? shift.cash_out) }]
+              ? [[t("home.command.hero.expenses"), today.expenses ?? shift.cash_out, "is-minus"]]
               : []),
-            { label: t("home.command.hero.orders"), value: formatCount(today.orders) },
-            { label: t("home.command.hero.aov"), value: money(today.aov) },
-            ...(today.previous_same_time_net != null
-              ? [{ label: t("home.command.hero.previous"), value: money(today.previous_same_time_net) }]
-              : []),
-          ],
+          ].map(([label, value, tone]) => (
+            <div className="hp-d-water" key={label}>
+              <span>{label}</span>
+              <span className="hp-d-bar"><i className={tone} style={{ width: `${pct(Math.abs(num(value)), Math.abs(num(today.gross)) || Math.abs(num(today.net)))}%` }} /></span>
+              <b className="num">{tone ? "−" : ""}{money(value)}</b>
+            </div>
+          ))}
+          <div className="hp-d-chips">
+            <span>{t("home.command.hero.orders")} <b className="num">{formatCount(today.orders)}</b></span>
+            <span>{t("home.command.hero.aov")} <b className="num">{money(today.aov)}</b></span>
+            {today.previous_same_time_net != null ? (
+              <span>{t("home.command.hero.previous")} <b className="num">{money(today.previous_same_time_net)}</b></span>
+            ) : null}
+          </div>
+        </div>
+      ),
       links: [{ to: LINKS.sales, label: t("home.command.hero.goSales") }],
     };
+
     if (shift) {
       map.shift = {
         title: t("home.command.shift.title"),
-        basis: t("home.command.shift.openCount"),
-        facts: [
-          { label: t("home.command.shift.openingFloat"), value: money(openingFloat) },
-          { label: t("home.command.shift.cashIn"), value: money(shift.cash_in) },
-          { label: t("home.command.shift.cashOut"), value: money(shift.cash_out) },
-          ...(shift.sessions || []).flatMap((session) => [
-            { label: t("home.command.shift.cashier"), value: session.cashier_name || "—" },
-            { label: t("home.command.shift.register"), value: session.register_name || "—" },
-            {
-              label: t("home.command.shift.openedAt"),
-              value: formatTime(session.opened_at, timeZone),
-            },
-            { label: t("home.command.shift.openingFloat"), value: money(session.opening_float) },
-          ]),
-        ],
+        basis: t("home.command.shift.openCount", { n: formatCount(shift.open_count) }),
+        body: (
+          <div className="hp-d-shift">
+            <div className="hp-d-flow">
+              <span className="is-in"><small>{t("home.command.shift.cashIn")}</small><b className="num">{money(shift.cash_in)}</b></span>
+              <span className="hp-d-flow-arrow" aria-hidden="true">⇄</span>
+              <span className="is-out"><small>{t("home.command.shift.cashOut")}</small><b className="num">{money(shift.cash_out)}</b></span>
+            </div>
+            {(shift.sessions || []).map((session, index) => (
+              <article className="hp-d-session" key={`${session.register_name}-${index}`}>
+                <span className="hp-d-avatar" aria-hidden="true">{(session.cashier_name || "؟").trim().charAt(0)}</span>
+                <div>
+                  <strong>{session.cashier_name || "—"}</strong>
+                  <small>{session.register_name || "—"} • {t("home.command.shift.openedAt")} <span className="num">{formatTime(session.opened_at, timeZone)}</span></small>
+                </div>
+                <span className="hp-d-session-float">
+                  <small>{t("home.command.shift.openingFloat")}</small>
+                  <b className="num">{money(session.opening_float)}</b>
+                </span>
+              </article>
+            ))}
+            {!(shift.sessions || []).length ? empty(t("home.command.status.shiftClosed")) : null}
+          </div>
+        ),
         links: [{ to: LINKS.shifts, label: t("home.command.shift.go") }],
       };
     }
+
     map.chart = {
       title: t("home.command.chart.title"),
       basis: t("home.command.chart.basis", { time: formatTime(data.as_of, timeZone) }),
-      facts: hourly.length
-        ? [...hourly]
-            .sort((a, b) => num(a.hour) - num(b.hour))
-            .map((row) => ({
-              label: hourLabel(row.hour, lang),
-              value: `${money(row.net)} • ${formatCount(row.orders)}`,
-            }))
-        : [{ label: t("home.command.chart.title"), value: t("home.command.chart.empty") }],
+      body: hourly.length ? (
+        <div className="hp-d-chart">
+          <HourlyChart
+            hourly={hourly}
+            currentHour={currentHour}
+            lang={lang}
+            ariaLabel={t("home.command.chart.aria", {
+              peak: peakHour ? abbrevMoney(peakHour.net, lang, currency).value : "",
+              now: nowHour ? abbrevMoney(nowHour.net, lang, currency).value : "",
+            })}
+            peakLabel={t("home.command.chart.peak", { value: peakHour ? abbrevNumber(peakHour.net, lang) : "" })}
+            nowLabel={t("home.command.chart.now", { value: nowHour ? abbrevNumber(nowHour.net, lang) : "" })}
+            emptyLabel={t("home.command.chart.empty")}
+          />
+          <div className="hp-d-chips">
+            {peakHour ? <span>{hourLabel(peakHour.hour, lang)} <b className="num">{money(peakHour.net)}</b></span> : null}
+            <span>{t("home.command.hero.orders")} <b className="num">{formatCount(hourly.reduce((sum, row) => sum + num(row.orders), 0))}</b></span>
+          </div>
+          <div className="hp-d-hours">
+            {[...hourly].sort((a, b) => num(a.hour) - num(b.hour)).map((row) => (
+              <span key={row.hour} className={num(row.hour) === currentHour ? "is-now" : ""}>
+                <small>{hourLabel(row.hour, lang)}</small>
+                <b className="num">{abbrevNumber(row.net, lang)}</b>
+                <small className="num">{formatCount(row.orders)}</small>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        empty(t("home.command.chart.empty"))
+      ),
       links: [{ to: LINKS.reports, label: t("home.command.chart.goReports") }],
     };
+
     if (sizes) {
       map.sizes = {
         title: t("home.command.sizes.title"),
         basis: t("home.command.sizes.basisCounts", { out: formatCount(sizes.out), low: formatCount(sizes.low) }),
-        facts: (sizes.rows || []).length
-          ? sizes.rows.map((row) => ({
-              label: [row.product_name, row.size, row.color].filter(Boolean).join(" • "),
-              value: `${t("home.command.sizes.onHand", { n: formatCount(row.on_hand) })} • ${t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })} • ${money(row.revenue_7d)}`,
-            }))
-          : [{ label: t("home.command.sizes.title"), value: t("home.command.sizes.empty") }],
+        body: (sizes.rows || []).length ? (
+          <div className="hp-d-sizes">
+            {sizes.rows.map((row) => {
+              const status = String(row.status || "").toLowerCase();
+              const isOut = status === "out" || num(row.on_hand) <= 0;
+              const isLow = status === "low";
+              return (
+                <article className="hp-d-size" key={row.variant_id}>
+                  <div className="hp-d-size-head">
+                    <strong>{row.product_name}</strong>
+                    <span className={`hp-badge hp-badge-${isOut ? "bad" : isLow ? "warn" : "neutral"}`}>
+                      {isOut ? t("home.command.sizes.out") : isLow ? t("home.command.sizes.low") : t("home.command.sizes.stale")}
+                    </span>
+                  </div>
+                  <div className="hp-d-size-meta">
+                    {row.size ? <span className="hp-d-tag num">{row.size}</span> : null}
+                    {row.color ? <span className="hp-d-tag">{row.color}</span> : null}
+                    <span>{t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })}</span>
+                    {num(row.incoming) > 0 ? <span>{t("home.command.sizes.incoming", { n: formatCount(row.incoming) })}</span> : null}
+                    <b className="num">{money(row.revenue_7d)}</b>
+                  </div>
+                  <div className="hp-d-stock" role="img" aria-label={t("home.command.sizes.onHand", { n: formatCount(row.on_hand) })}>
+                    <i className={isOut ? "is-out" : isLow ? "is-low" : ""} style={{ width: `${pct(num(row.on_hand), num(row.on_hand) + num(row.sold_7d))}%` }} />
+                    <span className="num">{formatCount(row.on_hand)}</span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          empty(t("home.command.sizes.empty"))
+        ),
         links: [{ to: LINKS.inventory, label: t("home.command.sizes.go") }],
       };
     }
+
     if (dues) {
-      const facts = [];
-      if (dues.supplier) {
-        facts.push(
-          { label: t("home.command.dues.supplierTotal"), value: money(dues.supplier.total) },
-          { label: t("home.command.dues.supplierOverdue"), value: money(dues.supplier.overdue) },
-          ...(dues.supplier.documents || []).map((doc) => ({
-            label: [doc.supplier_name, doc.number].filter(Boolean).join(" • "),
-            value: doc.due_date
-              ? `${money(doc.balance)} • ${t("home.command.dues.due", { date: formatDay(doc.due_date, lang, timeZone) })}`
-              : money(doc.balance),
-          })),
-        );
-      }
-      if (dues.customer) {
-        facts.push(
-          { label: t("home.command.dues.customerOwed"), value: money(dues.customer.total_owed) },
-          { label: t("home.command.dues.customerOverdue"), value: money(dues.customer.overdue_amount) },
-          { label: t("home.command.dues.customerNext7"), value: money(dues.customer.due_next_7_days) },
-          ...(dues.customer.items || []).map((item) => ({
-            label: item.customer_name || "",
-            value: `${money(item.remaining)} • ${t("home.command.dues.due", { date: formatDay(item.due_date, lang, timeZone) })}`,
-          })),
-        );
-      }
       map.dues = {
         title: t("home.command.dues.title"),
         basis: t("home.command.dues.basis"),
-        facts: facts.length ? facts : [{ label: t("home.command.dues.title"), value: t("home.command.dues.empty") }],
+        body: (
+          <div className="hp-d-dues">
+            {dues.supplier ? (
+              <section>
+                <header>
+                  <h3>{t("home.command.dues.supplierTotal")}</h3>
+                  <strong className="num">{money(dues.supplier.total)}</strong>
+                  {num(dues.supplier.overdue) > 0 ? <em className="is-bad">{t("home.command.dues.supplierOverdue")} <span className="num">{money(dues.supplier.overdue)}</span></em> : null}
+                </header>
+                {(dues.supplier.documents || []).map((doc) => (
+                  <div className="hp-d-due" key={doc.id}>
+                    <div>
+                      <strong>{doc.supplier_name}</strong>
+                      <small>{[doc.number, doc.due_date ? t("home.command.dues.due", { date: formatDay(doc.due_date, lang, timeZone) }) : null].filter(Boolean).join(" • ")}</small>
+                    </div>
+                    {num(doc.days_overdue) > 0 ? <span className="hp-badge hp-badge-bad">{t("home.command.dues.overdueDays", { n: formatCount(doc.days_overdue) })}</span> : null}
+                    <b className="num">{money(doc.balance)}</b>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+            {dues.customer ? (
+              <section>
+                <header>
+                  <h3>{t("home.command.dues.customerOwed")}</h3>
+                  <strong className="num">{money(dues.customer.total_owed)}</strong>
+                  <em>{t("home.command.dues.customerNext7")} <span className="num">{money(dues.customer.due_next_7_days)}</span></em>
+                </header>
+                {(dues.customer.items || []).map((item) => (
+                  <div className="hp-d-due" key={item.customer_id}>
+                    <div>
+                      <strong>{item.customer_name}</strong>
+                      <small>{t("home.command.dues.due", { date: formatDay(item.due_date, lang, timeZone) })}</small>
+                    </div>
+                    {item.overdue ? <span className="hp-badge hp-badge-bad">{t("home.command.dues.overdue")}</span> : null}
+                    <b className="num">{money(item.remaining)}</b>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+            {!(dues.supplier?.documents || []).length && !(dues.customer?.items || []).length
+              ? empty(t("home.command.dues.empty"))
+              : null}
+          </div>
+        ),
         links: [
           ...(dues.supplier ? [{ to: LINKS.suppliers, label: t("home.command.dues.goSuppliers") }] : []),
           ...(dues.customer ? [{ to: LINKS.customers, label: t("home.command.dues.goCustomers") }] : []),
         ],
       };
     }
+
     if (incoming) {
       map.incoming = {
         title: t("home.command.incoming.title"),
         basis: t("home.command.incoming.basis"),
-        facts: (incoming.orders || []).length
-          ? incoming.orders.flatMap((order) => [
-              {
-                label: [order.supplier_name, order.number].filter(Boolean).join(" • "),
-                value: `${order.expected_at ? `${t("home.command.incoming.expected", { date: formatDay(order.expected_at, lang, timeZone) })} • ` : ""}${t("home.command.incoming.received", { received: formatCount(order.received_pieces), pieces: formatCount(order.pieces) })}`,
-              },
-              { label: t("home.command.incoming.orderTotal"), value: money(order.total) },
-              ...(order.status ? [{ label: t("home.command.incoming.status"), value: String(order.status) }] : []),
-            ])
-          : [{ label: t("home.command.incoming.title"), value: t("home.command.incoming.empty") }],
+        body: (incoming.orders || []).length ? (
+          <div className="hp-d-incoming">
+            {incoming.orders.map((order) => {
+              const delayed = isDelayed(order, data.business_date);
+              return (
+                <article className="hp-d-order" key={order.id}>
+                  <div className="hp-d-order-head">
+                    <strong>{[order.supplier_name, order.number].filter(Boolean).join(" • ")}</strong>
+                    {delayed ? <span className="hp-badge hp-badge-bad">{t("home.command.incoming.delayed")}</span> : null}
+                    <b className="num">{money(order.total)}</b>
+                  </div>
+                  <div className="hp-d-progress">
+                    <i style={{ width: `${pct(num(order.received_pieces), num(order.pieces))}%` }} />
+                  </div>
+                  <small>
+                    {order.expected_at ? `${t("home.command.incoming.expected", { date: formatDay(order.expected_at, lang, timeZone) })} • ` : ""}
+                    {t("home.command.incoming.received", { received: formatCount(order.received_pieces), pieces: formatCount(order.pieces) })}
+                    {order.status ? ` • ${order.status}` : ""}
+                  </small>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          empty(t("home.command.incoming.empty"))
+        ),
         links: [{ to: LINKS.purchases, label: t("home.command.incoming.go") }],
       };
     }
+
     map.channels = {
       title: t("home.command.channels.title"),
       basis: t("home.command.channels.basis"),
-      facts: channels.length
-        ? channels.map((row) => ({
-            label: channelLabel(row.channel),
-            value: `${formatCount(row.orders)} • ${money(row.net)}`,
-          }))
-        : [{ label: t("home.command.channels.title"), value: t("home.command.channels.empty") }],
+      body: channels.length ? (
+        <div className="hp-d-channels">
+          {channels.map((row, index) => (
+            <div className="hp-d-channel" key={`${row.channel}-${index}`}>
+              <span className="hp-d-channel-name">{channelLabel(row.channel)}</span>
+              <span className="hp-d-bar"><i style={{ width: `${pct(num(row.orders), channels.reduce((sum, r) => sum + num(r.orders), 0))}%` }} /></span>
+              <b className="num">{formatCount(row.orders)}</b>
+              <span className="num">{money(row.net)}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        empty(t("home.command.channels.empty"))
+      ),
       links: [{ to: LINKS.sales, label: t("home.command.channels.go") }],
     };
+
     if (showAssistant) {
+      const inTokens = num(usage?.totals?.tokens_in);
+      const outTokens = num(usage?.totals?.tokens_out);
       map.assistant = {
         title: t("home.command.assistant.title"),
         basis: usage?.days ? t("home.command.assistant.basis", { days: formatCount(usage.days) }) : undefined,
-        facts: usage?.totals
-          ? [
-              { label: t("home.command.assistant.cost"), value: exactMoney(usage.totals.cost, lang, "USD") },
-              { label: t("home.command.assistant.tokensIn"), value: formatCount(usage.totals.tokens_in) },
-              { label: t("home.command.assistant.tokensOut"), value: formatCount(usage.totals.tokens_out) },
-            ]
-          : [{ label: t("home.command.assistant.title"), value: usage?.error ? t("home.command.assistant.error") : t("home.command.assistant.loading") }],
+        body: usage?.totals ? (
+          <div className="hp-d-assistant">
+            <div className="hp-d-cost">
+              <small>{t("home.command.assistant.cost")}</small>
+              <strong className="num">{exactMoney(usage.totals.cost, lang, "USD")}</strong>
+            </div>
+            <div className="hp-d-tokens" role="img" aria-label={t("home.command.assistant.tokens")}>
+              <i className="is-in" style={{ width: `${pct(inTokens, inTokens + outTokens)}%` }} />
+              <i className="is-out" style={{ width: `${pct(outTokens, inTokens + outTokens)}%` }} />
+            </div>
+            <div className="hp-d-chips">
+              <span>{t("home.command.assistant.tokensIn")} <b className="num">{formatCount(inTokens)}</b></span>
+              <span>{t("home.command.assistant.tokensOut")} <b className="num">{formatCount(outTokens)}</b></span>
+              <span>{t("home.command.assistant.tokens")} <b className="num">{formatCount(inTokens + outTokens)}</b></span>
+            </div>
+          </div>
+        ) : (
+          empty(usage?.error ? t("home.command.assistant.error") : t("home.command.assistant.loading"))
+        ),
         links: [
           { to: LINKS.assistant, label: t("home.command.assistant.goAssistant") },
           { to: LINKS.marketing, label: t("home.command.assistant.goMarketing") },
@@ -288,21 +436,38 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         ],
       };
     }
+
     map.timeline = {
       title: t("home.command.timeline.title"),
       basis: t("home.command.timeline.basis"),
-      facts: timeline.length
-        ? timeline.map((event) => ({
-            label: `${formatTime(event.at, timeZone)} • ${kindLabel(event)}${event.label ? ` • ${event.label}` : ""}`,
-            value: event.amount != null ? money(event.amount) : "—",
-          }))
-        : [{ label: t("home.command.timeline.title"), value: t("home.command.timeline.empty") }],
+      body: timeline.length ? (
+        <ol className="hp-d-timeline">
+          {timeline.map((event, index) => {
+            const kind = String(event.kind || "").toLowerCase();
+            const bad = ["refund", "return", "expense", "stock_out"].includes(kind);
+            return (
+              <li key={`${event.at}-${index}`} className={bad ? "is-bad" : ""}>
+                <span className="hp-d-tl-time num">{formatTime(event.at, timeZone)}</span>
+                <span className="hp-d-tl-dot" aria-hidden="true" />
+                <div>
+                  <strong>{kindLabel(event)}</strong>
+                  {event.label ? <small>{event.label}</small> : null}
+                </div>
+                {event.amount != null ? <b className="num">{money(event.amount)}</b> : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        empty(t("home.command.timeline.empty"))
+      ),
       links: [{ to: LINKS.activityLog, label: t("home.command.timeline.go") }],
     };
     return map;
     // channelLabel/kindLabel close over t; t identity tracks language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, dues, firstDay, hourly, incoming, lang, money, onRetryUsage, openingFloat, shift, showAssistant, sizes, t, timeZone, timeline, today, usage, channels]);
+  }, [data, dues, firstDay, hourly, incoming, lang, money, onRetryUsage, shift, showAssistant, sizes, t, timeZone, timeline, today, usage, channels, currentHour, peakHour, nowHour, currency, delta]);
+
 
   const open = (key) => () => setDrawerKey(key);
   const duesAbbrev = abbrev(nearDues);

@@ -100,7 +100,7 @@ export function Drawer({ drawer, closeLabel, onClose }) {
       <div className="hp-scrim is-open" onClick={onClose} aria-hidden="true" />
       <aside
         ref={panelRef}
-        className="hp-drawer is-open"
+        className={`hp-drawer is-open hp-drawer-${drawer.key || "generic"}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="hp-drawer-title"
@@ -117,14 +117,7 @@ export function Drawer({ drawer, closeLabel, onClose }) {
         </button>
         <h2 id="hp-drawer-title">{drawer.title}</h2>
         {drawer.basis ? <p className="hp-drawer-basis">{drawer.basis}</p> : null}
-        <dl className="hp-facts">
-          {drawer.facts.map((fact, index) => (
-            <div className="hp-fact" key={`${fact.label}-${index}`}>
-              <dt>{fact.label}</dt>
-              <dd className="num">{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
+        {drawer.body}
         {drawer.links?.length ? (
           <div className="hp-drawer-actions">
             {drawer.links.map((link, index) =>
@@ -155,14 +148,12 @@ export function Drawer({ drawer, closeLabel, onClose }) {
 }
 
 /**
- * Hourly net bars, model geometry (homepage-command-lessons): a
- * 1280x100 plot, chronological left-to-right in both languages with
- * the value axis on the left, peak and current hour labelled directly
- * above their bars and the current slot named on the axis. The svg
- * renders at full card width with height from its aspect ratio —
- * a fixed CSS height letterboxed the plot into the card's centre
- * with voids either side (live defect 2026-12-25). An all-zero day
- * uses a shorter plot (64) so the flat baseline stays compact.
+ * Hourly net bars: a comfortable 1280x240 plot (190 all-zero) so the
+ * chart actually takes its space in the wide card instead of a flat
+ * line in a strip (HAMED live 2026-12-25). Chronological
+ * left-to-right, value axis left with five labelled gridlines, peak
+ * and current hour labelled above their bars. Height comes from the
+ * viewBox aspect at full card width — never a fixed CSS height.
  */
 export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, nowLabel, emptyLabel }) {
   const rows = [...(hourly || [])].sort((a, b) => num(a.hour) - num(b.hour));
@@ -174,28 +165,29 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
   const allZero = values.every((value) => value === 0);
   const peakIndex = values.indexOf(Math.max(...values));
   const width = 1280;
-  const height = allZero ? 64 : 100;
-  const base = allZero ? 44 : 80;
-  const top = allZero ? 10 : 16;
+  const height = allZero ? 190 : 240;
+  const top = 30;
+  const axisReserve = 34;
+  const negReserve = min < 0 ? 54 : 0;
+  const base = height - axisReserve - negReserve;
   const plotLeft = 56;
   const plotRight = width - 8;
   const slot = (plotRight - plotLeft) / rows.length;
-  const barWidth = Math.min(76, slot * 0.62);
+  const barWidth = Math.min(76, slot * 0.66);
   const slotX = (index) => plotLeft + index * slot + (slot - barWidth) / 2;
   const scale = (value) => {
     if (value >= 0) return max > 0 ? (value / max) * (base - top) : 0;
-    return min < 0 ? (value / Math.abs(min)) * (height - 12 - base) : 0;
+    return min < 0 ? (value / Math.abs(min)) * (negReserve - 8) : 0;
   };
   // Every second hour on a full day: every third left the axis
   // sparse against a full-width plot (live defect 2026-12-25).
   const labelEvery = rows.length > 10 ? 2 : 1;
   const grid = allZero
-    ? [
-        { y: top, label: null },
-        { y: (top + base) / 2, label: null },
-        { y: base, label: abbrevNumber(0, lang) },
-      ]
-    : (max > 0 ? [max, max / 2, 0] : [0, min / 2, min]).map((gridValue) => ({
+    ? [0, 0.25, 0.5, 0.75, 1].map((f) => ({
+        y: top + f * (base - top),
+        label: f === 1 ? abbrevNumber(0, lang) : null,
+      }))
+    : (max > 0 ? [max, (max * 3) / 4, max / 2, max / 4, 0] : [0, min / 2, min]).map((gridValue) => ({
         y: base - scale(gridValue),
         label: abbrevNumber(gridValue, lang),
       }));
@@ -227,7 +219,7 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
           <text
             className="hp-chart-empty"
             x={width / 2}
-            y={(top + base) / 2 - 6}
+            y={(top + base) / 2}
             textAnchor="middle"
             direction={isRtl ? "rtl" : "ltr"}
           >
@@ -238,7 +230,7 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
           const value = num(row.net);
           const barHeight = Math.abs(scale(value));
           const x = slotX(index);
-          const stub = value === 0 ? 3 : 0;
+          const stub = value === 0 ? 4 : 0;
           const y = value >= 0 ? base - Math.max(barHeight, stub) : base;
           const isPeak = index === peakIndex && value > 0;
           const isNow = index === nowIndex;
@@ -255,17 +247,17 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
                 rx="4"
               />
               {isPeak ? (
-                <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 8, 12)} textAnchor="middle">
+                <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 10, 16)} textAnchor="middle">
                   {peakLabel}
                 </text>
               ) : null}
               {isNow && !isPeak && !allZero ? (
-                <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 8, 12)} textAnchor="middle">
+                <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 10, 16)} textAnchor="middle">
                   {nowLabel}
                 </text>
               ) : null}
               {index % labelEvery === 0 || isNow ? (
-                <text className="hp-chart-axis" x={x + barWidth / 2} y={base + 18} textAnchor="middle">
+                <text className="hp-chart-axis" x={x + barWidth / 2} y={base + negReserve + 22} textAnchor="middle">
                   {shortHour(row.hour, index)}
                 </text>
               ) : null}
