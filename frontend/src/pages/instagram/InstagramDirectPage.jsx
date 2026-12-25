@@ -173,13 +173,13 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
         </div>
       </section>
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col", threadId ? "flex" : "hidden md:flex")}>
-        {threadId && open && current?.id === open.id && !(query.trim() && rows.length === 0)
+        {threadId && open && current?.id === open.id
           ? <InstagramThread data={data} onBack={() => navigate(showingArchive ? "/instagram/direct/archived" : folder === "requests" ? "/instagram/direct/requests" : folder === "general" ? "/instagram/direct/general" : "/instagram/direct/inbox")} />
           : threadId && !loadingInbox && !open
             ? <p role="alert" className="m-auto p-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "هذه المحادثة غير موجودة." : "This chat isn't available."} <Link className="font-semibold" style={{ color: IG.blue }} to="/instagram/direct/inbox">{isArabic ? "رجوع للرسائل" : "Back to messages"}</Link></p>
             : loadingInbox
               ? <div role="status" aria-label={t("common.loading")} data-testid="ig-pane-skeleton" className="grid h-full place-items-center p-8"><span aria-hidden="true" className="h-14 w-14 animate-pulse rounded-full bg-[var(--ig-fill)]" /></div>
-              : <EmptyThread lang={lang} requests={showingRequests} notConnected={igNotConnected} emptyText={!loadingInbox && rows.length === 0 ? emptyText : ""} />}
+              : <EmptyThread lang={lang} requests={showingRequests} notConnected={igNotConnected} emptyText={!loadingInbox && rows.length === 0 && !query.trim() ? emptyText : ""} />}
       </div>
     </div>
   );

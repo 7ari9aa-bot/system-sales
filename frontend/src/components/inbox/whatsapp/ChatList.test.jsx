@@ -99,9 +99,10 @@ describe("ChatList", () => {
     expect(out).toContain('data-testid="open-archive"');
     expect(listOf([rows[0]])).not.toContain("open-archive");
   });
-  test("has the filter tabs incl. mine and unassigned, All selected first", () => {
+  test("All/Unread capsules plus a dropdown for the rest, All selected first", () => {
     const out = listOf(rows);
-    for (const t of ["all", "unread", "waiting", "approvals", "mine", "unassigned"]) expect(out).toContain(`data-testid="tab-${t}"`);
+    for (const t of ["all", "unread", "more"]) expect(out).toContain(`data-testid="tab-${t}"`);
+    for (const t of ["waiting", "approvals", "mine", "unassigned"]) expect(out).not.toContain(`data-testid="tab-${t}"`);
     expect(out).toMatch(/data-testid="tab-all"[^>]*>|aria-selected="true"[^>]*data-testid="tab-all"/);
   });
   test("mine and unassigned tabs carry the server counts and filter the rows", () => {
@@ -118,9 +119,8 @@ describe("ChatList", () => {
     const free = listOf(assigned, { tab: "unassigned", currentUserId: "me", serverCounts: counts });
     expect(free).toContain("FreeChat");
     expect(free).not.toContain("MineChat");
-    const ar = listOf(assigned, { lang: "ar", currentUserId: "me", serverCounts: counts });
+    const ar = listOf(assigned, { lang: "ar", tab: "mine", currentUserId: "me", serverCounts: counts });
     expect(ar).toContain("المسندة إليّ");
-    expect(ar).toContain("غير مسندة");
   });
   test("an empty list says so", () => {
     expect(listOf([])).toContain("No conversations");

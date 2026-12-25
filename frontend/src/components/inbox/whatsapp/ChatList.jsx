@@ -6,8 +6,8 @@ import { MAX_PINNED } from "./ChatListMenu";
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { search: "ابحث أو ابدأ محادثة جديدة", chats: "المحادثات", newChat: "محادثة جديدة", listMenu: "قائمة المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", mine: "المسندة إليّ", unassigned: "غير مسندة", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", emptyMine: "لا توجد محادثات مسندة إليك", emptyUnassigned: "لا توجد محادثات غير مسندة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
-  en: { search: "Search or start a new chat", chats: "Chats", newChat: "New chat", listMenu: "Chat list menu", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", mine: "Mine", unassigned: "Unassigned", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", emptyMine: "No conversations assigned to you", emptyUnassigned: "No unassigned conversations", noMatch: "No matching chats", tabs: "Filter chats" },
+  ar: { search: "ابحث أو ابدأ محادثة جديدة", chats: "المحادثات", newChat: "محادثة جديدة", listMenu: "قائمة المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", mine: "المسندة إليّ", unassigned: "غير مسندة", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", emptyMine: "لا توجد محادثات مسندة إليك", emptyUnassigned: "لا توجد محادثات غير مسندة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات", moreFilters: "فلاتر أخرى", phone: "رقم الهاتف بالكود الدولي", name: "الاسم (اختياري)", start: "بدء المحادثة", starting: "جارٍ البدء…", newHint: "ابحث في محادثاتك أو ابدأ برقم جديد. أول رسالة خارج نافذة 24 ساعة تكون قالبًا معتمدًا.", startFailed: "تعذّر بدء المحادثة" },
+  en: { search: "Search or start a new chat", chats: "Chats", newChat: "New chat", listMenu: "Chat list menu", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", mine: "Mine", unassigned: "Unassigned", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", emptyMine: "No conversations assigned to you", emptyUnassigned: "No unassigned conversations", noMatch: "No matching chats", tabs: "Filter chats", moreFilters: "More filters", phone: "Phone with country code", name: "Name (optional)", start: "Start chat", starting: "Starting…", newHint: "Search your chats or start with a new number. The first message outside the 24-hour window is an approved template.", startFailed: "Could not start the chat" },
 };
 
 /**
@@ -15,7 +15,7 @@ const WORDS = {
  * chats on top. It owns only view state (tab, query, archive view); the rows and
  * every change come from the caller, which talks to the server.
  */
-export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange, ConversationAvatar, footer, query: controlledQuery, onQueryChange, tab: controlledTab, onTabChange, serverCounts, currentUserId = null }) {
+export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange, ConversationAvatar, footer, query: controlledQuery, onQueryChange, tab: controlledTab, onTabChange, serverCounts, currentUserId = null, onStartChat }) {
   const w = WORDS[lang] || WORDS.en;
   const [localTab, setLocalTab] = useState("all");
   const [localQuery, setLocalQuery] = useState("");
@@ -25,6 +25,12 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
   const setQuery = onQueryChange ?? setLocalQuery;
   const [archiveView, setArchiveView] = useState(false);
   const [listMenuOpen, setListMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newPhone, setNewPhone] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newBusy, setNewBusy] = useState(false);
+  const [newError, setNewError] = useState("");
   const searchRef = useRef(null);
 
   const localCounts = useMemo(() => tabCounts(rows, currentUserId), [rows, currentUserId]);
@@ -35,12 +41,11 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
     : localCounts;
   const shown = useMemo(() => visibleRows(rows, { tab: archiveView ? "all" : tab, query, archived: archiveView, currentUserId }), [rows, tab, query, archiveView, currentUserId]);
   const pinnedCount = useMemo(() => rows.filter((r) => r.pinnedAt && !r.archivedAt).length, [rows]);
-  const tabs = ["all", "unread", "waiting", "approvals", "mine", "unassigned"];
 
   const emptyText = query.trim() ? w.noMatch : archiveView ? w.emptyArchive : tab === "unread" ? w.emptyUnread : tab === "mine" ? w.emptyMine : tab === "unassigned" ? w.emptyUnassigned : w.empty;
 
   return (
-    <div className="wa-scope flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
+    <div className="wa-scope relative flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
       <div className="space-y-4 border-b border-[color:var(--wa-divider)] px-3 pb-0 pt-3">
         {archiveView ? (
           <div className="flex items-center gap-3 pb-2">
@@ -64,9 +69,11 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
                 </div>
               )}
             </div>
-            <button type="button" data-testid="new-chat" aria-label={w.newChat} title={w.newChat} onClick={() => searchRef.current?.focus()} className="grid h-10 w-10 place-items-center rounded-full bg-[var(--wa-green)] text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
+            {onStartChat && (
+            <button type="button" data-testid="new-chat" aria-label={w.newChat} title={w.newChat} onClick={() => { setNewOpen(true); setNewError(""); }} className="grid h-10 w-10 place-items-center rounded-full bg-[var(--wa-green)] text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
               <PlusIcon size={20} />
             </button>
+            )}
           </div>
         )}
         <div className="relative">
@@ -83,27 +90,33 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="no-scrollbar flex flex-wrap items-center gap-1 pb-2" data-testid="chat-filters">
-            {tabs.map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                data-testid={`tab-${id}`}
-                data-pill={tab === id ? "active" : "idle"}
-                onClick={() => setTab(id)}
-                className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-2 py-[3px] text-[12px] leading-[16px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
-                  tab === id
-                    ? "border-[color:var(--wa-pill-active-rule)] font-medium text-[color:var(--wa-green-text)]"
-                    : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]",
-                )}
-              >
+          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="relative flex flex-nowrap items-center gap-1.5 pb-2" data-testid="chat-filters">
+            {["all", "unread"].map((id) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`tab-${id}`} data-pill={tab === id ? "active" : "idle"} onClick={() => setTab(id)}
+                className={cn("shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
+                  tab === id ? "border-[color:var(--wa-pill-active-rule)] bg-[var(--wa-pill-active-bg,var(--wa-bg-hover))] font-medium text-[color:var(--wa-green-text)]" : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]")}>
                 {w[id]}
-                {id !== "all" && counts[id] > 0 && <bdi data-testid="filter-count" className="ms-1.5 rounded-full bg-[var(--wa-bg-hover)] px-1.5 py-px text-[12px] tabular-nums">{counts[id]}</bdi>}
+                {id === "unread" && counts.unread > 0 && <bdi data-testid="filter-count" className="ms-1.5 tabular-nums">{counts.unread}</bdi>}
               </button>
             ))}
+            <button type="button" data-testid="tab-more" aria-haspopup="menu" aria-expanded={moreOpen} aria-label={w.moreFilters} onClick={() => setMoreOpen((v) => !v)}
+              className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
+                ["waiting", "approvals", "mine", "unassigned"].includes(tab) ? "border-[color:var(--wa-pill-active-rule)] bg-[var(--wa-pill-active-bg,var(--wa-bg-hover))] font-medium text-[color:var(--wa-green-text)]" : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]")}>
+              {["waiting", "approvals", "mine", "unassigned"].includes(tab) ? w[tab] : w.moreFilters}
+              {["waiting", "approvals", "mine", "unassigned"].includes(tab) && counts[tab] > 0 && <bdi className="tabular-nums">{counts[tab]}</bdi>}
+              <span aria-hidden="true" className="text-[10px]">▾</span>
+            </button>
+            {moreOpen && (
+              <div role="menu" data-testid="tab-more-menu" className="absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
+                {["waiting", "approvals", "mine", "unassigned"].map((id) => (
+                  <button key={id} type="button" role="menuitemradio" aria-checked={tab === id} data-testid={`tab-${id}`} onClick={() => { setTab(id); setMoreOpen(false); }}
+                    className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none", tab === id ? "font-semibold text-[color:var(--wa-green-text)]" : "text-[color:var(--wa-text)]")}>
+                    <span className="flex-1">{w[id]}</span>
+                    {counts[id] > 0 && <bdi data-testid="filter-count" className="rounded-full bg-[var(--wa-bg-hover)] px-1.5 py-px text-[12px] tabular-nums">{counts[id]}</bdi>}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -133,6 +146,28 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
         )}
         {footer}
       </div>
+      {newOpen && onStartChat && (
+        <div data-testid="new-chat-panel" dir={lang === "ar" ? "rtl" : "ltr"} className="absolute inset-0 z-40 flex flex-col bg-[var(--wa-bg-panel)]">
+          <div className="flex items-center gap-3 border-b border-[color:var(--wa-divider)] px-3 py-3">
+            <button type="button" onClick={() => setNewOpen(false)} aria-label={w.back} className="grid h-8 w-8 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)]">
+              <BackIcon size={20} className={lang === "ar" ? "rotate-180" : ""} />
+            </button>
+            <h2 className="text-[17px] font-semibold text-[color:var(--wa-text)]">{w.newChat}</h2>
+          </div>
+          <form className="space-y-3 p-4" onSubmit={async (e) => { e.preventDefault(); if (newBusy) return; setNewBusy(true); setNewError(""); try { await onStartChat({ phone: newPhone.trim(), name: newName.trim() }); setNewOpen(false); setNewPhone(""); setNewName(""); } catch (err) { setNewError(err?.message || w.startFailed); } finally { setNewBusy(false); } }}>
+            <p className="text-[13px] leading-5 text-[color:var(--wa-text-secondary)]">{w.newHint}</p>
+            <input data-testid="new-chat-phone" dir="ltr" inputMode="tel" required value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder={w.phone} aria-label={w.phone} className="h-11 w-full rounded-lg border border-[color:var(--wa-bg-input)] bg-[var(--wa-bg-input)] px-3 text-[15px] focus:border-[color:var(--wa-green)] focus:outline-none" />
+            <input data-testid="new-chat-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={w.name} aria-label={w.name} className="h-11 w-full rounded-lg border border-[color:var(--wa-bg-input)] bg-[var(--wa-bg-input)] px-3 text-[15px] focus:border-[color:var(--wa-green)] focus:outline-none" />
+            {newError && <p role="alert" className="text-[13px] text-[color:var(--wa-danger-text,#b3261e)]">{newError}</p>}
+            <button type="submit" data-testid="new-chat-start" disabled={newBusy || newPhone.replace(/\D/g, "").length < 7} className="h-11 w-full rounded-full bg-[var(--wa-green)] text-[15px] font-semibold text-white disabled:opacity-50">{newBusy ? w.starting : w.start}</button>
+          </form>
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+            {rows.filter((r) => !r.archivedAt).slice(0, 30).map((row) => (
+              <ChatListRow key={row.id} row={row} active={row.id === activeId} lang={lang} pinnedCount={pinnedCount} ConversationAvatar={ConversationAvatar} onOpen={() => { setNewOpen(false); onOpen(row); }} onChange={(body) => onChange(row, body)} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

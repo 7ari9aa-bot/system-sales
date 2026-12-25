@@ -46,12 +46,11 @@ describe("live-test defects after PR #553-#555", () => {
     expect(derived).toContain("سم");
   });
 
-  test("WhatsApp filters are compact pills, all six visible without horizontal scroll", () => {
+  test("WhatsApp filters: All/Unread capsules + dropdown, one row", () => {
     const html = renderToStaticMarkup(<ChatList rows={[]} lang="ar" onOpen={() => {}} onChange={() => {}} />);
-    expect(html).toContain("py-[3px]");
-    expect(html).not.toContain("py-[11px]");
+    expect(html).toContain("flex-nowrap");
     expect(html).not.toContain("overflow-x-auto");
-    for (const id of ["all", "unread", "waiting", "approvals", "mine", "unassigned"]) expect(html).toContain(`data-testid="tab-${id}"`);
+    for (const id of ["all", "unread", "more"]) expect(html).toContain(`data-testid="tab-${id}"`);
   });
 
   test("tools menus focus without scrolling the thread top behind them", () => {
