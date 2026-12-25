@@ -224,9 +224,15 @@ test("archived-only book is not first day: chips stay, مؤرشف is reachable",
 
 test("filtered-empty keeps chips and money context (book is not empty)", async () => {
   mockApi({ items: [] });
-  renderPage();
+  const { container } = renderPage();
   fireEvent.click(await screen.findByRole("button", { name: /متأخر/ }));
-  expect(await screen.findByText(/لا يوجد عملاء في «متأخر»/)).toBeTruthy();
+  const title = await screen.findByText(/لا يوجد عملاء في «متأخر»/);
+  // No boxed enclosure and no duplicated segment cards below
+  // (HAMED 2026-12-25): the empty state sits directly on the page.
+  for (let el = title; el && el !== container; el = el.parentElement) {
+    expect(el.className || "").not.toContain("border-border");
+  }
+  expect(container.querySelector(".sm\\:grid-cols-4")).toBeNull();
   expect(screen.getByRole("group", { name: "تصفية العملاء" })).toBeTruthy();
   expect(screen.getByLabelText("ملخص أموال العملاء")).toBeTruthy();
   expect(screen.getByRole("button", { name: /مسح البحث والتصفية/ })).toBeTruthy();
