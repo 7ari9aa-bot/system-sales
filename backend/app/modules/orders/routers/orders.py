@@ -38,6 +38,9 @@ class StatusChangeRequest(BaseModel):
 
 class ReturnRequest(BaseModel):
     reason: str = Field(default="customer_return", max_length=31)
+    # Inspection state on arrival: sellable goes back on the rail,
+    # quarantine/damaged wait for the inspect door.
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
 
 
 class OrderItemRequest(BaseModel):
@@ -310,7 +313,12 @@ async def return_order(
     """
     await _require_not_counter_sale(ctx, order_id)
     saga = await ReturnsService.process_return(
-        ctx.session, ctx.tenant_id, order_id, reason=body.reason, by_user_id=ctx.user.id
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        reason=body.reason,
+        condition=body.condition,
+        by_user_id=ctx.user.id,
     )
     order = await OrderService.get(ctx.session, ctx.tenant_id, order_id, with_items=False)
     return {
@@ -407,9 +415,9 @@ async def create_order(
 class PartialReturnLineRequest(BaseModel):
     order_item_id: uuid.UUID
     quantity: int = Field(gt=0)
-    # sellable | damaged | quarantine — a damaged piece restocks
-    # quarantined, never back on the sellable shelf.
-    condition: str = Field(default="sellable", pattern=r"^(sellable|damaged|quarantine)$")
+    # quarantine (default) | sellable | damaged — returned apparel
+    # waits for inspection unless staff say sellable explicitly.
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
 
 
 class PartialReturnRequest(BaseModel):
@@ -422,7 +430,7 @@ class OrderExchangeLineRequest(BaseModel):
     order_item_id: uuid.UUID
     quantity: int = Field(gt=0)
     replacement_variant_id: uuid.UUID
-    condition: str = Field(default="sellable", pattern=r"^(sellable|damaged|quarantine)$")
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
 
 
 class OrderExchangeRequest(BaseModel):
@@ -484,5 +492,102 @@ async def exchange_order(order_id: uuid.UUID, body: OrderExchangeRequest, ctx: O
         ],
         shipping_total=body.shipping_total,
         idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
+
+
+class EditLineRequest(BaseModel):
+    order_item_id: uuid.UUID | None = None
+    variant_id: uuid.UUID
+    quantity: int = Field(gt=0)
+
+
+class EditLinesRequest(BaseModel):
+    lines: list[EditLineRequest] = Field(min_length=1)
+
+
+@router.patch("/orders/{order_id}/items")
+async def edit_order_lines(order_id: uuid.UUID, body: EditLinesRequest, ctx: OrdersWriteCtx):
+    """Replace lines before shipping (size swap / qty / add / drop).
+
+    Same-model swaps keep the agreed price; new models price today.
+    Money differences surface as remaining/refund_due, never silently.
+    """
+    await _require_not_counter_sale(ctx, order_id)
+    return await OrderService.edit_lines(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        [
+            {
+                "order_item_id": line.order_item_id,
+                "variant_id": line.variant_id,
+                "quantity": line.quantity,
+            }
+            for line in body.lines
+        ],
+        by_user_id=ctx.user.id,
+    )
+
+
+class DoorOutcomeRequest(BaseModel):
+    returned_lines: list[PartialReturnLineRequest] = Field(min_length=1)
+    collected_amount: Decimal | None = Field(default=None, ge=0)
+    idempotency_key: str = Field(min_length=8, max_length=127)
+
+
+@router.post("/orders/{order_id}/door-outcome")
+async def door_outcome(order_id: uuid.UUID, body: DoorOutcomeRequest, ctx: OrdersMoneyCtx):
+    """Partial refusal at the door: kept goods delivered, refused
+    pieces quarantined, courier cash recorded as COD-authorized."""
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.process_door_outcome(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        returned_lines=[
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "condition": line.condition,
+            }
+            for line in body.returned_lines
+        ],
+        collected_amount=body.collected_amount,
+        idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
+
+
+class InspectLineRequest(BaseModel):
+    order_item_id: uuid.UUID
+    quantity: int = Field(gt=0)
+    outcome: str = Field(pattern=r"^(sellable|damaged)$")
+
+
+class InspectReturnRequest(BaseModel):
+    lines: list[InspectLineRequest] = Field(min_length=1)
+
+
+@router.post("/orders/{order_id}/returns/{return_id}/inspect")
+async def inspect_return(
+    order_id: uuid.UUID, return_id: str, body: InspectReturnRequest, ctx: OrdersMoneyCtx
+):
+    """Inspection outcome for quarantined returned pieces: sellable
+    releases quarantine, damaged stays held, now inspected."""
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.inspect_return(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        return_id,
+        lines=[
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "outcome": line.outcome,
+            }
+            for line in body.lines
+        ],
         by_user_id=ctx.user.id,
     )

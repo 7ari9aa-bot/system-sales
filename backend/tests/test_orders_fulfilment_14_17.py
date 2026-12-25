@@ -330,7 +330,7 @@ async def test_partial_return_after_completion_restocks_and_states_refund_due(db
         )
 
 
-async def test_size_exchange_states_and_settles_the_price_difference(db, tenant_ctx):
+async def test_size_exchange_at_purchase_price_only_shipping_is_due(db, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     shop = await _shop(db, tenant_id)
     order = await _order(db, tenant_id, shop, qty=1)  # M = 100, paid
@@ -353,20 +353,21 @@ async def test_size_exchange_states_and_settles_the_price_difference(db, tenant_
         idempotency_key="exchange-1",
         by_user_id=tenant_ctx.user.id,
     )
-    # L is 120 + 30 exchange shipping; 100 of credit rides over; 50 due.
+    # Same model at the PURCHASE price: L's 120 ladder never re-prices
+    # the garment; 100 + 30 exchange shipping, 100 credit, 30 due.
     assert Decimal(result["returned_amount"]) == Decimal("100.00")
-    assert Decimal(result["replacement_total"]) == Decimal("150.00")
+    assert Decimal(result["replacement_total"]) == Decimal("130.00")
     assert Decimal(result["credit_applied"]) == Decimal("100.00")
-    assert Decimal(result["amount_due"]) == Decimal("50.00")
+    assert Decimal(result["amount_due"]) == Decimal("30.00")
     assert Decimal(result["refund_due"]) == Decimal("0.00")
 
     replacement = await OrderService.get(
         db, tenant_id, uuid.UUID(result["replacement_order_id"]), with_items=False
     )
     assert replacement.status == "pending"
-    assert Decimal(str(replacement.grand_total)) == Decimal("150.00")
+    assert Decimal(str(replacement.grand_total)) == Decimal("130.00")
     position = await OrderService.refund_position(db, tenant_id, replacement.id)
-    assert position["remaining"] == Decimal("50.00")
+    assert position["remaining"] == Decimal("30.00")
     # The original is balanced: goods value left, money followed it —
     # and it does not flip to "refunded": the money rode to the
     # replacement, it did not go back to the customer.
@@ -398,7 +399,7 @@ async def test_size_exchange_states_and_settles_the_price_difference(db, tenant_
     assert replay["replacement_order_id"] == result["replacement_order_id"]
 
 
-async def test_exchange_to_a_cheaper_size_leaves_the_excess_as_refund_due(db, tenant_ctx):
+async def test_exchange_to_a_cheaper_size_still_at_purchase_price(db, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     shop = await _shop(db, tenant_id)
     order = await _order(db, tenant_id, shop, qty=1, variant=shop.l)  # L = 120
@@ -418,9 +419,11 @@ async def test_exchange_to_a_cheaper_size_leaves_the_excess_as_refund_due(db, te
         idempotency_key="exchange-cheaper-1",
         by_user_id=tenant_ctx.user.id,
     )
-    assert Decimal(result["credit_applied"]) == Decimal("100.00")
+    # Bought L at 120; M's 100 ladder is irrelevant — same model,
+    # purchase price both ways, nothing due and nothing refunded.
+    assert Decimal(result["credit_applied"]) == Decimal("120.00")
     assert Decimal(result["amount_due"]) == Decimal("0.00")
-    assert Decimal(result["refund_due"]) == Decimal("20.00")
+    assert Decimal(result["refund_due"]) == Decimal("0.00")
 
 
 async def test_exchange_refuses_a_different_product(db, tenant_ctx):

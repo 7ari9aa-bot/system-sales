@@ -236,6 +236,10 @@ def _order_detail_out(
                 "title": item.title,
                 "sku": item.sku,
                 "quantity": item.quantity,
+                # Explicit axes (Arabic/English option keys alike), so
+                # picking never parses size/colour out of the title.
+                "size": gate_items.get(str(item.id), {}).get("size"),
+                "color": gate_items.get(str(item.id), {}).get("color"),
                 "product_id": gate_items.get(str(item.id), {}).get("product_id"),
                 "picked_quantity": gate_items.get(str(item.id), {}).get("picked_quantity", 0),
                 "returned_quantity": gate_items.get(str(item.id), {}).get("returned_quantity", 0),

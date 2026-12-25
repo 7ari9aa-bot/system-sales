@@ -137,7 +137,11 @@ _COD_COLLECTABLE_STATUSES = frozenset({"shipped", "delivered", "completed"})
 #: customer is the separate step after the cash lands. Refusing either
 #: stranded courier cash outside the books with no door back in.
 _COD_SETTLEABLE_STATUSES = _COD_COLLECTABLE_STATUSES | {"returned", "cancelled"}
-_CANCELLABLE_STATUSES = {"pending", "confirmed"}
+# Prepared (processing) is still in the building: a customer who cancels
+# after picking but before the parcel leaves must be cancellable — the
+# reservation releases and the picking ticks clear. Shipped is a return,
+# not a cancel.
+_CANCELLABLE_STATUSES = {"pending", "confirmed", "processing"}
 #: Milestones that ring the owner's bell (gap 9). There is no ``ready``
 #: status in this machine: ``processing`` is the milestone the brief calls
 #: "ready" — the order is being prepared — and the Arabic copy says so.
@@ -342,6 +346,27 @@ async def _audit_shipping(
 # The variant title the catalog gives a product that has no real variants.
 _DEFAULT_VARIANT_TITLES = frozenset({"", "عادي", "default", "default title", "default variant"})
 
+#: Option keys as merchants type them — English and Arabic spellings of
+#: the same two axes. Reading only "size"/"color" made Arabic-keyed
+#: variants (مقاس/لون) lose their size/colour on every line surface.
+SIZE_OPTION_KEYS = ("size", "Size", "SIZE", "مقاس", "المقاس")
+COLOR_OPTION_KEYS = ("color", "colour", "Color", "Colour", "COLOR", "COLOUR", "لون", "اللون")
+
+
+def variant_size_color(
+    option_values: dict[str, Any] | None,
+) -> tuple[str | None, str | None]:
+    """Explicit (size, color) for one variant's option values."""
+
+    def pick(keys: tuple[str, ...]) -> str | None:
+        for key in keys:
+            value = (option_values or {}).get(key)
+            if value is not None and str(value).strip():
+                return str(value).strip()
+        return None
+
+    return pick(SIZE_OPTION_KEYS), pick(COLOR_OPTION_KEYS)
+
 
 def line_title(
     product_title: str | None,
@@ -360,9 +385,10 @@ def line_title(
     if variant.casefold() in _DEFAULT_VARIANT_TITLES:
         variant = ""
     if not variant:
-        # colour first, then size: how a shop says it ("أسود / M"), whatever order the dict has.
-        picked = [str((option_values or {}).get(key) or "").strip() for key in ("color", "size")]
-        variant = " / ".join(part for part in picked if part)
+        # colour first, then size: how a shop says it ("أسود / M"), whatever
+        # order the dict has and whichever language its keys are in.
+        size, color = variant_size_color(option_values)
+        variant = " / ".join(part for part in (color, size) if part)
     if not product:
         return variant
     if not variant or variant.casefold() == product.casefold():
@@ -551,6 +577,12 @@ class OrderService:
         — no work stage may claim it, but it must not vanish either).
         Computed from the ledger in SQL, never from the loaded page, and
         shared verbatim by ``stage_counts``.
+
+        Stages are EXCLUSIVE: an order is in exactly one work stage.
+        ``problem`` wins over ``cod`` (a failed parcel is not also
+        "awaiting completion", a delivered order holding a refund is
+        not also routine COD) — before this, stage counts summed to
+        more work than existed and the same order sat in two queues.
         """
         if stage == "all":
             return None
@@ -560,77 +592,82 @@ class OrderService:
             remaining = Order.grand_total - (
                 OrderService._settled_subquery() - OrderService._refunded_subquery()
             )
-            return or_(
-                Order.status.in_(("shipped", "delivered")),
-                and_(
-                    Order.status == "completed",
-                    or_(remaining > 0, OrderService._cod_awaiting_subquery() > 0),
+            return and_(
+                or_(
+                    Order.status.in_(("shipped", "delivered")),
+                    and_(
+                        Order.status == "completed",
+                        or_(remaining > 0, OrderService._cod_awaiting_subquery() > 0),
+                    ),
                 ),
+                ~OrderService._problem_clause(),
             )
         if stage == "problem":
-            # The LATEST parcel failed / came back (item 15): an older failed
-            # attempt that was retried is history, not a live problem.
-            from sqlalchemy.orm import aliased
-
-            newer = aliased(Shipment)
-            bad_shipment = (
-                select(Shipment.id)
-                .where(
-                    Shipment.tenant_id == Order.tenant_id,
-                    Shipment.order_id == Order.id,
-                    Shipment.status.in_(("failed", "returned")),
-                    # A retry names the attempt it replaces: a failed parcel
-                    # with a child is history. (created_at ties inside one
-                    # transaction, so the chain, not the clock, decides.)
-                    ~select(newer.id)
-                    .where(
-                        newer.tenant_id == Shipment.tenant_id,
-                        newer.order_id == Shipment.order_id,
-                        newer.parent_shipment_id == Shipment.id,
-                    )
-                    .correlate(Shipment)
-                    .exists(),
-                )
-                .correlate(Order)
-                .exists()
-            )
-            net_captured = OrderService._settled_subquery() - OrderService._refunded_subquery()
-            # A refusal fee still owed, and a partial-return refund still
-            # held, are work too — neither may vanish from every queue.
-            fee_due = Order.extra["refusal_fee"]["status"].astext == "due"
-            return or_(
-                and_(
-                    Order.status.in_(("returned", "cancelled")),
-                    or_(net_captured > 0, OrderService._cod_awaiting_subquery() > 0),
-                ),
-                and_(Order.status == "returned", fee_due),
-                and_(
-                    Order.status.in_(("delivered", "completed")),
-                    net_captured - Order.grand_total > 0,
-                ),
-                and_(Order.status == "shipped", bad_shipment),
-                and_(
-                    or_(Order.channel.is_(None), Order.channel == ""),
-                    Order.status.in_(
-                        ("pending", "confirmed", "processing", "shipped", "delivered")
-                    ),
-                ),
-                # A channel-less COMPLETED order still holding courier
-                # cash (or an open balance) belongs to no work stage:
-                # `cod` excludes channel-less rows by the known-origin
-                # rule and the clause above stops at delivered, so the
-                # courier's cash vanished from every queue while
-                # stage_counts still totalled it. Problem owns it.
-                and_(
-                    or_(Order.channel.is_(None), Order.channel == ""),
-                    Order.status == "completed",
-                    or_(
-                        Order.grand_total - net_captured > 0,
-                        OrderService._cod_awaiting_subquery() > 0,
-                    ),
-                ),
-            )
+            return OrderService._problem_clause()
         raise ValidationError(f"unknown order stage: {stage!r}")
+
+    @staticmethod
+    def _problem_clause():
+        # The LATEST parcel failed / came back (item 15): an older failed
+        # attempt that was retried is history, not a live problem.
+        from sqlalchemy.orm import aliased
+
+        newer = aliased(Shipment)
+        bad_shipment = (
+            select(Shipment.id)
+            .where(
+                Shipment.tenant_id == Order.tenant_id,
+                Shipment.order_id == Order.id,
+                Shipment.status.in_(("failed", "returned")),
+                # A retry names the attempt it replaces: a failed parcel
+                # with a child is history. (created_at ties inside one
+                # transaction, so the chain, not the clock, decides.)
+                ~select(newer.id)
+                .where(
+                    newer.tenant_id == Shipment.tenant_id,
+                    newer.order_id == Shipment.order_id,
+                    newer.parent_shipment_id == Shipment.id,
+                )
+                .correlate(Shipment)
+                .exists(),
+            )
+            .correlate(Order)
+            .exists()
+        )
+        net_captured = OrderService._settled_subquery() - OrderService._refunded_subquery()
+        # A refusal fee still owed, and a partial-return refund still
+        # held, are work too — neither may vanish from every queue.
+        fee_due = Order.extra["refusal_fee"]["status"].astext == "due"
+        return or_(
+            and_(
+                Order.status.in_(("returned", "cancelled")),
+                or_(net_captured > 0, OrderService._cod_awaiting_subquery() > 0),
+            ),
+            and_(Order.status == "returned", fee_due),
+            and_(
+                Order.status.in_(("delivered", "completed")),
+                net_captured - Order.grand_total > 0,
+            ),
+            and_(Order.status == "shipped", bad_shipment),
+            and_(
+                or_(Order.channel.is_(None), Order.channel == ""),
+                Order.status.in_(("pending", "confirmed", "processing", "shipped", "delivered")),
+            ),
+            # A channel-less COMPLETED order still holding courier cash
+            # (or an open balance) belongs to no other work stage: `cod`
+            # excludes problem rows and the arm above stops at
+            # delivered, so the courier's cash vanished from every
+            # queue while stage_counts still totalled it. Problem owns
+            # it (and exclusivity keeps it out of `cod`).
+            and_(
+                or_(Order.channel.is_(None), Order.channel == ""),
+                Order.status == "completed",
+                or_(
+                    Order.grand_total - net_captured > 0,
+                    OrderService._cod_awaiting_subquery() > 0,
+                ),
+            ),
+        )
 
     @staticmethod
     def _customer_search_clause(term: str, *, include_phone: bool = False):
@@ -843,6 +880,127 @@ class OrderService:
         counts["cod_awaiting_settlement"] = sum(by_currency.values(), Decimal("0.00"))
         return counts
 
+    #: Waiting longer than this in confirm/pick/ship is stuck, not queued.
+    STUCK_AFTER_HOURS = 24
+
+    @staticmethod
+    async def work_queue_summary(
+        session: AsyncSession, tenant_id: UUID, *, now: datetime | None = None
+    ) -> dict[str, Any]:
+        """The homepage work payload: exclusive stage counts, stuck
+        orders, COD cash with couriers, and deposit-blocked orders.
+
+        One owner (this service) for stage definitions — the homepage
+        quotes this instead of re-deriving predicates that drift.
+        Deposit-blocked reuses the enforced gate arithmetic in bulk:
+        active policy once, collected-in-shop per open order grouped.
+        """
+        from app.modules.orders.deposit import DepositRule, deposit_for
+        from app.modules.orders.deposit_service import DepositService
+
+        now = now or _now()
+        counts = await OrderService.stage_counts(session, tenant_id)
+        stuck_rows = (
+            await session.execute(
+                select(Order.status, func.count(), func.min(Order.created_at))
+                .where(
+                    Order.tenant_id == tenant_id,
+                    Order.status.in_(("pending", "confirmed", "processing")),
+                    OrderService._not_counter_sale(),
+                    Order.created_at < now - timedelta(hours=OrderService.STUCK_AFTER_HOURS),
+                )
+                .group_by(Order.status)
+            )
+        ).all()
+        stage_by_status = {"pending": "confirm", "confirmed": "pick", "processing": "ship"}
+        stuck_by_stage = {stage: 0 for stage in ("confirm", "pick", "ship")}
+        oldest: datetime | None = None
+        for status, count, first_created in stuck_rows:
+            stuck_by_stage[stage_by_status[status]] = int(count or 0)
+            if first_created is not None and (oldest is None or first_created < oldest):
+                oldest = first_created
+        stuck_total = sum(stuck_by_stage.values())
+        oldest_hours = (
+            round((now - oldest).total_seconds() / 3600, 1) if oldest is not None else None
+        )
+
+        deposit_blocked = 0
+        deposit_shortfall = Decimal("0.00")
+        policy = await DepositService.get_active(session, tenant_id)
+        if policy is not None and policy.deposit_type != "none":
+            rule = DepositRule.from_policy(policy)
+            open_orders = (
+                (
+                    await session.execute(
+                        select(Order).where(
+                            Order.tenant_id == tenant_id,
+                            Order.status.in_(("pending", "confirmed", "processing")),
+                            OrderService._not_counter_sale(),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if open_orders:
+                ids = [order.id for order in open_orders]
+                collected_rows = (
+                    await session.execute(
+                        text(
+                            """
+                            SELECT o.id,
+                              COALESCE((SELECT sum(p.amount) FROM order_payments p
+                                         WHERE p.tenant_id = :tid AND p.order_id = o.id
+                                           AND p.status IN
+                                             ('captured','partially_refunded','refunded')
+                                           AND p.provider IS DISTINCT FROM 'refusal_fee'), 0)
+                              - COALESCE((SELECT sum(f.amount) FROM refunds f
+                                           JOIN order_payments p ON p.id = f.payment_id
+                                            AND p.tenant_id = :tid
+                                          WHERE f.tenant_id = :tid AND p.order_id = o.id
+                                            AND p.provider IS DISTINCT FROM 'refusal_fee'
+                                            AND f.status IN ('approved','processed')), 0)
+                                AS collected
+                              FROM orders o
+                             WHERE o.tenant_id = :tid AND o.id = ANY(:ids)
+                            """
+                        ),
+                        {"tid": tenant_id, "ids": ids},
+                    )
+                ).all()
+                collected_by_id = {row[0]: Decimal(str(row[1] or 0)) for row in collected_rows}
+                for order in open_orders:
+                    required = deposit_for(
+                        rule,
+                        currency=order.currency,
+                        subtotal=order.subtotal,
+                        discount_total=order.discount_total,
+                        shipping_total=order.shipping_total,
+                        tax_total=order.tax_total,
+                        grand_total=order.grand_total,
+                    )
+                    shortfall = required - max(
+                        collected_by_id.get(order.id, Decimal("0.00")), Decimal("0.00")
+                    )
+                    if shortfall > 0:
+                        deposit_blocked += 1
+                        deposit_shortfall += shortfall
+        return {
+            "stages": {
+                stage: counts[stage] for stage in ("confirm", "pick", "ship", "cod", "problem")
+            },
+            "stuck": {
+                "total": stuck_total,
+                "by_stage": stuck_by_stage,
+                "oldest_hours": oldest_hours,
+                "after_hours": OrderService.STUCK_AFTER_HOURS,
+            },
+            "cod_awaiting_settlement": counts["cod_awaiting_settlement"],
+            "cod_awaiting_settlement_by_currency": counts["cod_awaiting_settlement_by_currency"],
+            "deposit_blocked": deposit_blocked,
+            "deposit_shortfall": deposit_shortfall,
+        }
+
     @staticmethod
     async def item_summaries(
         session: AsyncSession, tenant_id: UUID, order_ids: list[UUID]
@@ -852,8 +1010,8 @@ class OrderService:
         A queue row must say what is in the parcel without opening it; asking
         ``get`` per row would be an N+1 on the screen that must stay fast.
         ``items_summary`` carries the first three lines (title snapshot, sku,
-        quantity) — enough to recognise the parcel, with the counts beside
-        it saying how much more there is.
+        quantity, explicit size/color) — enough to recognise the parcel,
+        with the counts beside it saying how much more there is.
         """
         summaries: dict[UUID, dict[str, Any]] = {
             order_id: {"items_count": 0, "pieces_count": 0, "items_summary": []}
@@ -879,13 +1037,33 @@ class OrderService:
             .scalars()
             .all()
         )
+        variant_ids = sorted({item.variant_id for item in rows if item.variant_id})
+        options_by_variant: dict[UUID, Any] = {}
+        if variant_ids:
+            option_rows = (
+                await session.execute(
+                    text(
+                        "SELECT id, option_values FROM product_variants "
+                        "WHERE tenant_id = :tid AND id = ANY(:ids)"
+                    ),
+                    {"tid": tenant_id, "ids": variant_ids},
+                )
+            ).all()
+            options_by_variant = {row[0]: row[1] for row in option_rows}
         for item in rows:
             entry = summaries[item.order_id]
             entry["items_count"] += 1
             entry["pieces_count"] += item.quantity
             if len(entry["items_summary"]) < 3:
+                size, color = variant_size_color(options_by_variant.get(item.variant_id))
                 entry["items_summary"].append(
-                    {"title": item.title, "sku": item.sku, "quantity": item.quantity}
+                    {
+                        "title": item.title,
+                        "sku": item.sku,
+                        "quantity": item.quantity,
+                        "size": size,
+                        "color": color,
+                    }
                 )
         return summaries
 
@@ -1400,6 +1578,11 @@ class OrderService:
         # reserves on confirmation, so two checkouts cannot both take the
         # last unit. Pickup implies it.
         reserve_always: bool = False,
+        # Internal only (exchange replacement): honour each line's stated
+        # ``unit_price`` — the price the customer originally paid for the
+        # same model — instead of today's ladder. Never set from a
+        # request body; routers build item dicts field by field.
+        honour_line_prices: bool = False,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
@@ -1575,9 +1758,17 @@ class OrderService:
             if variant is None or not variant.is_active:
                 raise NotFoundError("variant not found", details={"variant_id": str(variant_id)})
             quantity = _positive_int(item.get("quantity"))
-            unit_price = CatalogService.tiered_unit_price(
-                variant.price, ladders.get(variant.id, []), quantity
-            )
+            if honour_line_prices and item.get("unit_price") is not None:
+                try:
+                    unit_price = to_money(item["unit_price"], "unit_price")
+                except ValueError as exc:
+                    raise ValidationError(str(exc)) from exc
+                if unit_price < 0:
+                    raise ValidationError("unit_price must not be negative")
+            else:
+                unit_price = CatalogService.tiered_unit_price(
+                    variant.price, ladders.get(variant.id, []), quantity
+                )
             # §189: an optional per-line cashier discount, percent of the
             # ladder price. The ladder price stays on the line; the discount
             # lives beside it and the line's total carries the net.
@@ -2047,6 +2238,10 @@ class OrderService:
                 f"order {order_id} cannot be cancelled from status '{order.status}'"
             )
         await OrderService._release_order_stock(session, tenant_id, order)
+        if (order.extra or {}).get("picking"):
+            # Picked pieces go back on the shelf; the ticks that claimed
+            # them must not survive into a resurrected/retried order.
+            order.extra = {**(order.extra or {}), "picking": {}}
         await OrderService._transition(
             session,
             tenant_id,
@@ -2293,13 +2488,14 @@ class OrderService:
         product_rows = (
             await session.execute(
                 text(
-                    "SELECT id, product_id FROM product_variants "
+                    "SELECT id, product_id, option_values FROM product_variants "
                     "WHERE tenant_id = :tid AND id = ANY(:ids)"
                 ),
                 {"tid": tenant_id, "ids": [item.variant_id for item in items] or [order.id]},
             )
         ).all()
         product_by_variant = {row[0]: row[1] for row in product_rows}
+        options_by_variant = {row[0]: row[2] for row in product_rows}
         item_rows = [
             {
                 "order_item_id": str(item.id),
@@ -2309,6 +2505,10 @@ class OrderService:
                     if item.variant_id in product_by_variant
                     else None
                 ),
+                # Explicit axes, not buried in the title snapshot: the
+                # picking screen must say WHICH size/colour to pull.
+                "size": variant_size_color(options_by_variant.get(item.variant_id))[0],
+                "color": variant_size_color(options_by_variant.get(item.variant_id))[1],
                 "quantity": int(item.quantity),
                 "picked_quantity": min(picking.get(str(item.id), 0), int(item.quantity)),
                 "returned_quantity": returned.get(str(item.id), 0),
@@ -2378,6 +2578,196 @@ class OrderService:
             )
         await OrderService._require_deposit(session, tenant_id, order, step="confirm")
         await OrderService._ensure_reservation(session, tenant_id, order)
+
+    @staticmethod
+    async def edit_lines(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        lines: list[dict],
+        *,
+        by_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Replace an unshipped order's lines (size swap, qty fix, add/drop).
+
+        Pending/confirmed/processing only — once the parcel leaves, the
+        door/return doors own changes. A retained line, or a same-model
+        variant swap, keeps the price the customer agreed to; a genuinely
+        new model is priced at today's variant price. Shipping and the
+        order discount are untouched (discount capped at the new
+        subtotal); any money difference flows through the existing
+        remaining / refund-due equation — a paid order edited down
+        surfaces refund_due in ``problem``, never a silent keep.
+        Reservations are released and re-taken for the new lines, and
+        picking resets: what was ticked may no longer be in the parcel.
+        """
+        if not lines:
+            raise ValidationError("an order needs at least one line — cancel it instead")
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        if order.channel == "pos":
+            raise ConflictError("a counter sale is edited at the till, not here")
+        if order.status not in ("pending", "confirmed", "processing"):
+            raise ConflictError(f"cannot edit lines of a {order.status} order")
+        existing = await OrderService._order_items(session, tenant_id, order.id)
+        by_item_id = {item.id: item for item in existing}
+        variant_ids: list[UUID] = []
+        parsed: list[tuple[UUID | None, UUID, int]] = []
+        for raw in lines:
+            try:
+                variant_id = UUID(str(raw.get("variant_id")))
+            except (ValueError, TypeError) as exc:
+                raise ValidationError("each line needs a variant_id") from exc
+            quantity = raw.get("quantity")
+            if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+                raise ValidationError("line quantity must be a positive whole number")
+            item_id = None
+            if raw.get("order_item_id"):
+                try:
+                    item_id = UUID(str(raw["order_item_id"]))
+                except (ValueError, TypeError) as exc:
+                    raise ValidationError("order_item_id is not a valid id") from exc
+                if item_id not in by_item_id:
+                    raise ValidationError(f"order item {item_id} is not on this order")
+            parsed.append((item_id, variant_id, quantity))
+            variant_ids.append(variant_id)
+        if len({p[0] for p in parsed if p[0] is not None}) != sum(
+            1 for p in parsed if p[0] is not None
+        ):
+            raise ValidationError("the same order line appears twice")
+        variant_rows = (
+            await session.execute(
+                text(
+                    "SELECT v.id, v.product_id, v.title, v.sku, v.price, v.option_values, "
+                    "p.title FROM product_variants v "
+                    "JOIN products p ON p.id = v.product_id AND p.tenant_id = :tid "
+                    "WHERE v.tenant_id = :tid AND v.id = ANY(:ids)"
+                ),
+                {"tid": tenant_id, "ids": sorted(set(variant_ids))},
+            )
+        ).all()
+        variants = {row[0]: row for row in variant_rows}
+        missing = [str(v) for v in variant_ids if v not in variants]
+        if missing:
+            raise ValidationError(f"unknown variant(s): {', '.join(missing)}")
+        # Same-model swap inherits the agreed price even without naming
+        # the line: match an existing line of the same product.
+        existing_product_rows = (
+            await session.execute(
+                text(
+                    "SELECT id, product_id FROM product_variants "
+                    "WHERE tenant_id = :tid AND id = ANY(:ids)"
+                ),
+                {"tid": tenant_id, "ids": sorted({item.variant_id for item in existing})},
+            )
+        ).all()
+        product_by_existing_variant = {row[0]: row[1] for row in existing_product_rows}
+        before = {
+            "grand_total": str(order.grand_total),
+            "lines": [
+                {
+                    "order_item_id": str(item.id),
+                    "variant_id": str(item.variant_id),
+                    "quantity": item.quantity,
+                    "unit_price": str(item.unit_price),
+                }
+                for item in existing
+            ],
+        }
+        # Release the old hold before re-pricing: the new reservation is
+        # taken below through the same ensure path confirm uses.
+        InventoryService = _inventory_service().InventoryService
+        InventoryReservationService = _inventory_service().InventoryReservationService
+        active = await InventoryReservationService.active_totals_for_order(
+            session, tenant_id, order.id
+        )
+        for variant_id, warehouse_id, quantity in active:
+            await InventoryService.release(
+                session, tenant_id, variant_id, warehouse_id, int(quantity)
+            )
+        await InventoryReservationService.cancel_for_order(session, tenant_id, order.id)
+
+        kept_ids: set[UUID] = set()
+        subtotal = Decimal("0.00")
+        for item_id, variant_id, quantity in parsed:
+            row = variants[variant_id]
+            source = by_item_id.get(item_id) if item_id else None
+            if source is None:
+                source = next(
+                    (
+                        item
+                        for item in existing
+                        if item.id not in kept_ids
+                        and product_by_existing_variant.get(item.variant_id) == row[1]
+                    ),
+                    None,
+                )
+                item_id = source.id if source is not None else None
+            if source is not None:
+                unit_price = Decimal(str(source.unit_price))
+                discount_pct = Decimal(str(source.discount_pct or 0))
+            else:
+                unit_price = Decimal(str(row[4] or 0))
+                discount_pct = Decimal("0")
+            total = (unit_price * quantity * (Decimal("1") - discount_pct / 100)).quantize(
+                Decimal("0.01")
+            )
+            subtotal += total
+            title = line_title(row[6], row[2], row[5] if isinstance(row[5], dict) else None)
+            if source is not None:
+                source.variant_id = variant_id
+                source.title = title
+                source.sku = row[3]
+                source.quantity = quantity
+                source.unit_price = unit_price
+                source.discount_pct = discount_pct
+                source.total = total
+                kept_ids.add(source.id)
+            else:
+                session.add(
+                    OrderItem(
+                        tenant_id=tenant_id,
+                        order_id=order.id,
+                        variant_id=variant_id,
+                        title=title,
+                        sku=row[3],
+                        quantity=quantity,
+                        unit_price=unit_price,
+                        discount_pct=discount_pct,
+                        total=total,
+                    )
+                )
+        for item in existing:
+            if item.id not in kept_ids:
+                await session.delete(item)
+        order.subtotal = subtotal
+        order.discount_total = min(Decimal(str(order.discount_total or 0)), subtotal)
+        order.grand_total = (
+            subtotal
+            - order.discount_total
+            + Decimal(str(order.shipping_total or 0))
+            + Decimal(str(order.tax_total or 0))
+        )
+        extra = {**(order.extra or {})}
+        extra.pop("picking", None)
+        order.extra = extra
+        await session.flush()
+        await OrderService._ensure_reservation(session, tenant_id, order)
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.lines_edited",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=before,
+            after={
+                "grand_total": str(order.grand_total),
+                "lines": [{"variant_id": str(v), "quantity": q} for _i, v, q in parsed],
+            },
+        )
+        return await OrderService.fulfilment_gates(session, tenant_id, order.id)
 
     @staticmethod
     async def save_picking(
@@ -4167,6 +4557,7 @@ class OrderService:
         fee_reference: str | None = None,
         fee_received_in_shop: bool = False,
         waive_fee: bool = False,
+        condition: str = "quarantine",
         by_user_id: UUID | None = None,
     ) -> dict[str, Any]:
         """Close a failed parcel as a return, with the refusal-fee path.
@@ -4286,6 +4677,7 @@ class OrderService:
             tenant_id,
             order.id,
             reason="delivery_failed",
+            condition=condition,
             by_user_id=by_user_id,
         )
         # process_return re-reads the order under its own lock; refresh ours.

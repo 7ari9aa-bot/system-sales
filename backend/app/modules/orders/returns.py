@@ -68,6 +68,21 @@ RETURNABLE_STATUSES = frozenset({"shipped", "delivered"})
 #: Why the goods are back, in the words the history note and audit use.
 RETURN_REASONS = frozenset({"customer_return", "delivery_failed"})
 
+#: The state returned apparel came back in. Default is ``quarantine``:
+#: a garment that left the shop is not sellable again until a human
+#: inspected it (worn, perfumed, tags off) — staff who inspected at
+#: receipt say ``sellable`` explicitly, ``damaged`` parks it unsellable
+#: as inspected-damaged. Inspection releases quarantine through
+#: ``inspect_return``.
+RETURN_CONDITIONS = frozenset({"sellable", "quarantine", "damaged"})
+
+
+def _condition(raw: object) -> str:
+    condition = str(raw or "quarantine").strip().lower()
+    if condition not in RETURN_CONDITIONS:
+        raise ValidationError(f"return condition must be one of {sorted(RETURN_CONDITIONS)}")
+    return condition
+
 
 async def _active_reservation_quantities(
     session: AsyncSession, tenant_id: uuid.UUID, order_id: uuid.UUID
@@ -112,25 +127,6 @@ async def _latest_shipment_failure_reason(
         )
     ).first()
     return row[0] if row else None
-
-
-async def _quarantine_units(
-    session: AsyncSession,
-    tenant_id: uuid.UUID,
-    variant_id: uuid.UUID,
-    warehouse_id: uuid.UUID,
-    quantity: int,
-) -> None:
-    """Park physically-present but unsellable units in quarantine.
-
-    ``quarantined`` is a subset of ``on_hand`` (the POS damaged-return
-    precedent): the units count as present, never as available.
-    """
-    balance = await _inventory_service().InventoryService._locked_balance(
-        session, tenant_id, variant_id, warehouse_id
-    )
-    balance.quarantined = int(balance.quarantined or 0) + int(quantity)
-    await session.flush()
 
 
 async def _order_warehouse_id(
@@ -181,6 +177,7 @@ class RestockReturnedLines(SagaStepHandler):
             .all()
         )
 
+        condition = _condition(context.get("condition"))
         restocked: list[dict[str, Any]] = []
         released: list[dict[str, Any]] = []
         quarantined: list[dict[str, Any]] = []
@@ -210,22 +207,32 @@ class RestockReturnedLines(SagaStepHandler):
                     reference_id=order.id,
                 )
                 restocked.append({"variant_id": str(item.variant_id), "quantity": sold_qty})
-            if damaged and int(item.quantity):
-                await _quarantine_units(
-                    session, tenant_id, item.variant_id, warehouse_id, int(item.quantity)
-                )
-                quarantined.append(
-                    {"variant_id": str(item.variant_id), "quantity": int(item.quantity)}
-                )
 
         # The durable reservation rows (§140) must not outlive the order they
         # held stock for, whatever state they are in.
         await InventoryReservationService.cancel_for_order(session, tenant_id, order.id)
+        if damaged or condition != "sellable":
+            # Returned apparel waits for inspection before it can sell
+            # again — restocked or reservation-released alike, and a
+            # parcel that failed as damaged quarantines even if the
+            # caller named it sellable. Quarantine each unit ONCE:
+            # the damaged-parcel and inspection rules name the same
+            # pieces, and stacking them double-counted quarantine.
+            for line in [*restocked, *released]:
+                await InventoryService.quarantine_units(
+                    session,
+                    tenant_id,
+                    uuid.UUID(line["variant_id"]),
+                    warehouse_id,
+                    int(line["quantity"]),
+                )
+                quarantined.append(dict(line))
         return {
             "restocked": restocked,
             "released": released,
             "quarantined": quarantined,
             "warehouse_id": str(warehouse_id),
+            "condition": condition,
         }
 
     async def compensate(
@@ -241,12 +248,20 @@ class RestockReturnedLines(SagaStepHandler):
         InventoryService = _inventory_service().InventoryService
 
         warehouse_id = uuid.UUID(str(context["warehouse_id"]))
-        for line in context.get("quarantined", []):
-            balance = await InventoryService._locked_balance(
-                session, tenant_id, uuid.UUID(line["variant_id"]), warehouse_id
+        # Release exactly what execute quarantined. Older saga
+        # contexts recorded no quarantined list; there the condition
+        # names the same lines (restocked + released).
+        quarantined = context.get("quarantined")
+        if quarantined is None and context.get("condition") not in (None, "sellable"):
+            quarantined = [*context.get("restocked", []), *context.get("released", [])]
+        for line in quarantined or []:
+            await InventoryService.release_quarantine(
+                session,
+                tenant_id,
+                uuid.UUID(line["variant_id"]),
+                warehouse_id,
+                int(line["quantity"]),
             )
-            balance.quarantined = max(0, int(balance.quarantined or 0) - int(line["quantity"]))
-            await session.flush()
         for line in context.get("restocked", []):
             await InventoryService.move(
                 session,
@@ -367,6 +382,7 @@ class ReturnsService:
         order_id: uuid.UUID,
         *,
         reason: str = "customer_return",
+        condition: str = "quarantine",
         by_user_id: uuid.UUID | None = None,
     ) -> Saga:
         """Return a parcel's worth of goods and close the order on it.
@@ -401,11 +417,46 @@ class ReturnsService:
             aggregate_id=order.id,
             context={
                 "reason": reason,
+                "condition": _condition(condition),
                 "by_user_id": str(by_user_id) if by_user_id else None,
             },
         )
         while saga.status == SagaStatus.RUNNING.value:
             saga = await SagaManager.execute_next(session, tenant_id, saga.id)
+        # Record the return beside the partial ones so inspection (and
+        # the customer record) has one door for every returned piece.
+        await session.refresh(order)
+        items = await OrderService._order_items(session, tenant_id, order.id)
+        record = {
+            "id": str(uuid.uuid4()),
+            "kind": "whole_return",
+            "idempotency_key": f"saga:{saga.id}",
+            "reason": reason,
+            "lines": [
+                {
+                    "order_item_id": str(item.id),
+                    "variant_id": str(item.variant_id),
+                    "title": item.title,
+                    "quantity": int(item.quantity),
+                    "amount": str(_money(item.total)),
+                    "condition": _condition(condition),
+                    "inspected_quantity": 0,
+                }
+                for item in items
+            ],
+            "returned_amount": str(sum((_money(item.total) for item in items), Decimal("0.00"))),
+            "replacement_order_id": None,
+            "replacement_order_number": None,
+            "replacement_total": None,
+            "credit_applied": None,
+            "recorded_by": str(by_user_id) if by_user_id else None,
+            "recorded_at": _now().isoformat(),
+        }
+        order.extra = {
+            **(order.extra or {}),
+            "returns": [*((order.extra or {}).get("returns") or []), record],
+        }
+        await session.flush()
         return saga
 
 
@@ -422,11 +473,12 @@ class ReturnsService:
 # the existing refund door gives it back — no second money system.
 #
 # Exchange: the replacement is a NEW order (its own picking, waybill and
-# COD difference), priced by the server at today's variant price with no
-# fresh offers. Only the COLLECTED slice of the returned value rides
-# over as an `exchange_credit` payment on the replacement, refunded off
-# the original payments (oldest first), so the original balances and
-# the excess over a cheaper replacement stays as refund due. The unpaid
+# COD difference), priced at the ORIGINAL purchase price (same model:
+# a size swap never re-prices the garment) with no fresh offers. Only
+# the COLLECTED in-shop slice of the returned value rides over as an
+# `exchange_credit` payment on the replacement, refunded off the
+# original payments (oldest first), so the original balances and the
+# excess over a cheaper replacement stays as refund due. The unpaid
 # slice grants no credit: reducing the original total already removed
 # it from what the customer owes there, and the replacement balance is
 # what they still owe for the new piece.
@@ -440,9 +492,6 @@ PARTIAL_RETURNABLE_STATUSES = frozenset({"delivered", "completed"})
 
 def _money(value: object) -> Decimal:
     return Decimal(str(value or 0)).quantize(Decimal("0.01"))
-
-
-RETURN_CONDITIONS = frozenset({"sellable", "damaged", "quarantine"})
 
 
 async def _prepare_return_lines(
@@ -509,9 +558,9 @@ async def _prepare_return_lines(
         quantity = line.get("quantity")
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
             raise ValidationError("return quantity must be a positive whole number")
-        condition = str(line.get("condition") or "sellable")
-        if condition not in RETURN_CONDITIONS:
-            raise ValidationError(f"return condition must be one of {sorted(RETURN_CONDITIONS)}")
+        # Default quarantine (inspection), explicit sellable/damaged
+        # honoured — one condition per merged line.
+        condition = _condition(line.get("condition"))
         if reject_duplicate_items and item_id in merged:
             # Exchange lines each name their replacement: merging two
             # lines for one item silently dropped the second
@@ -525,6 +574,8 @@ async def _prepare_return_lines(
             item_id, {"item": item, "quantity": 0, "raw": line, "condition": condition}
         )
         if entry["condition"] != condition:
+            # A second row for the same item naming a different state
+            # is ambiguous, not two inspections.
             raise ValidationError("duplicate return lines for one item disagree on condition")
         entry["quantity"] += quantity
 
@@ -602,11 +653,12 @@ async def _restock_returned(
             reference_type="order",
             reference_id=order.id,
         )
-        if entry.get("condition") in ("damaged", "quarantine"):
-            # Back in the building, not back on the shelf: a damaged
-            # piece restocked sellable is promised to the next order
-            # (including this exchange's own replacement reserve).
-            await _quarantine_units(
+        if entry.get("condition", "quarantine") != "sellable":
+            # Back in the building, not back on the shelf: an
+            # uninspected/damaged piece restocked sellable is promised
+            # to the next order (including this exchange's own
+            # replacement reserve).
+            await InventoryService.quarantine_units(
                 session,
                 tenant_id,
                 entry["item"].variant_id,
@@ -643,7 +695,7 @@ def _canonical_request_lines(lines: list[dict], *, exchange: bool) -> list[dict[
     for line in lines or []:
         item_id = str(line.get("order_item_id"))
         quantity = line.get("quantity")
-        condition = str(line.get("condition") or "sellable")
+        condition = _condition(line.get("condition"))
         entry = merged.setdefault(
             item_id,
             {
@@ -668,14 +720,21 @@ def _canonical_request_lines(lines: list[dict], *, exchange: bool) -> list[dict[
 
 
 def _request_fingerprint(
-    *, kind: str, lines: list[dict], reason: str | None, shipping_total: object
+    *,
+    kind: str,
+    lines: list[dict],
+    reason: str | None,
+    shipping_total: object,
+    extra: dict[str, Any] | None = None,
 ) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "kind": kind,
         "lines": lines,
         "reason": reason,
         "shipping_total": (None if shipping_total is None else str(_money(shipping_total))),
     }
+    if extra is not None:
+        payload["extra"] = extra
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -709,7 +768,8 @@ def _record_return(
                 "title": entry["item"].title,
                 "quantity": entry["quantity"],
                 "amount": str(entry["amount"]),
-                "condition": entry.get("condition") or "sellable",
+                "condition": entry.get("condition") or "quarantine",
+                "inspected_quantity": 0,
                 **(
                     {"replacement_variant_id": str(entry["replacement_variant_id"])}
                     if entry.get("replacement_variant_id")
@@ -914,7 +974,8 @@ class PartialReturnsService:
         """Swap size/colour: return lines, replacement order, price difference.
 
         The replacement variant must be the SAME product (a size/colour
-        swap, not a new sale in disguise) and is priced by the server.
+        swap, not a new sale in disguise) and honours the original
+        purchase price.
         """
         if not (idempotency_key or "").strip():
             raise ValidationError("an exchange needs an idempotency_key")
@@ -976,7 +1037,21 @@ class PartialReturnsService:
                     "replacement variant belongs to a different product"
                 )
             entry["replacement_variant_id"] = replacement_id
-            replacement_lines.append({"variant_id": replacement_id, "quantity": entry["quantity"]})
+            # Same model, another size/colour: the customer already paid
+            # for this garment. The replacement honours the ORIGINAL
+            # purchase price (and its line discount), never today's
+            # ladder — a price rise since purchase is not a difference
+            # the customer owes for swapping size, and a price drop is
+            # not a refund either. The order-discount share rides as
+            # discount_total below so replacement total == credit.
+            replacement_lines.append(
+                {
+                    "variant_id": replacement_id,
+                    "quantity": entry["quantity"],
+                    "unit_price": _money(entry["item"].unit_price),
+                    "discount_pct": _money(entry["item"].discount_pct),
+                }
+            )
 
         # Restock first inside the transaction: a same-variant swap can
         # then reserve the piece that just came back. Any later failure
@@ -998,9 +1073,17 @@ class PartialReturnsService:
             shipping_address=order.shipping_address,
             warehouse_id=uuid.UUID(str(warehouse_raw)) if warehouse_raw else None,
             shipping_total=shipping_total,
+            # The original order-discount share of the returned lines:
+            # without it the replacement would re-charge discount the
+            # customer already had.
+            discount_total=sum(
+                (entry["gross"] - entry["amount"] for entry in prepared),
+                Decimal("0.00"),
+            ),
             note=f"exchange for order {order.number}",
             conversation_id=order.conversation_id,
             apply_offers=False,
+            honour_line_prices=True,
             fulfillment_type=order.fulfillment_type,
             pickup_warehouse_id=order.pickup_warehouse_id,
         )
@@ -1176,6 +1259,212 @@ class PartialReturnsService:
         )
         return await _result_facts(session, tenant_id, order, record)
 
+    @staticmethod
+    async def process_door_outcome(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_id: uuid.UUID,
+        *,
+        returned_lines: list[dict],
+        collected_amount: object = None,
+        idempotency_key: str,
+        by_user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Partial refusal at the door: customer keeps some, refuses rest.
+
+        Shipped orders only. Refused pieces are valued exactly like a
+        partial return (discount-shared, shipping stays — who bears
+        shipping on a partial refusal is a policy question, default
+        keeps the partial-return rule), restocked into quarantine
+        unless named sellable, and the order total drops by their
+        value BEFORE the courier cash is recorded, so the COD cap is
+        the kept goods. The order lands ``delivered``; cash the
+        courier took is the existing COD-authorized fact (courier
+        holds it until settlement). All-refused is not this door —
+        that is return-to-shop with its refusal-fee path.
+        """
+        if not (idempotency_key or "").strip():
+            raise ValidationError("a door outcome needs an idempotency_key")
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        canonical = _canonical_request_lines(returned_lines, exchange=False)
+        fingerprint = _request_fingerprint(
+            kind="door_partial_refusal",
+            lines=canonical,
+            reason="door_partial_refusal",
+            shipping_total=None,
+            extra={
+                "collected_amount": (
+                    None if collected_amount is None else str(_money(collected_amount))
+                )
+            },
+        )
+        replay = _replay(
+            order,
+            idempotency_key,
+            kind="door_partial_refusal",
+            canonical_lines=canonical,
+            fingerprint=fingerprint,
+        )
+        if replay is not None:
+            return await _result_facts(session, tenant_id, order, replay)
+        if order.status != "shipped":
+            raise ConflictError(
+                f"cannot record a door outcome for a {order.status} order: "
+                "the parcel must be with the courier (shipped)"
+            )
+        if not returned_lines:
+            raise ValidationError(
+                "name the refused lines — a full acceptance is delivery + COD collection"
+            )
+        items = await OrderService._order_items(session, tenant_id, order.id)
+        prepared = await _prepare_return_lines(session, tenant_id, order, returned_lines)
+        returned_by_item = {str(e["item"].id): e["quantity"] for e in prepared}
+        if items and all(
+            returned_by_item.get(str(item.id), 0) >= int(item.quantity) for item in items
+        ):
+            raise ConflictError(
+                "everything was refused — return the parcel to the shop "
+                "(refusal-fee path), not a partial door outcome"
+            )
+        await _restock_returned(session, tenant_id, order, prepared, by_user_id=by_user_id)
+        returned_amount = _apply_returned_value(order, prepared)
+        record = _record_return(
+            order,
+            kind="door_partial_refusal",
+            prepared=prepared,
+            returned_amount=returned_amount,
+            idempotency_key=idempotency_key,
+            by_user_id=by_user_id,
+            reason="door_partial_refusal",
+            request_fingerprint=fingerprint,
+        )
+        await session.flush()
+        if collected_amount is not None and _money(collected_amount) > 0:
+            await OrderService.record_cod_collection(
+                session,
+                tenant_id,
+                order.id,
+                amount=collected_amount,
+                actor_user_id=by_user_id,
+            )
+        await OrderService._transition(
+            session,
+            tenant_id,
+            order,
+            "delivered",
+            by_user_id=by_user_id,
+            note="partial refusal at the door",
+        )
+        await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
+        await add_outbox_event(
+            session,
+            aggregate_type="order",
+            aggregate_id=order.id,
+            event_type="order.door_partial_refusal",
+            tenant_id=tenant_id,
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "return_id": record["id"],
+                "returned_amount": returned_amount,
+                "lines": record["lines"],
+            },
+            aggregate_version=order.version,
+        )
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.door_partial_refusal",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=None,
+            after={
+                "return_id": record["id"],
+                "returned_amount": str(returned_amount),
+                "collected_amount": str(_money(collected_amount)),
+            },
+        )
+        return await _result_facts(session, tenant_id, order, record)
+
+    @staticmethod
+    async def inspect_return(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_id: uuid.UUID,
+        return_id: str,
+        *,
+        lines: list[dict],
+        by_user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Inspection outcome for quarantined returned pieces.
+
+        ``sellable`` releases the quarantine (back on the rail);
+        ``damaged`` stays quarantined, now inspected-damaged rather
+        than awaiting a look. Only uninspected quarantined quantity
+        may be inspected — inspecting twice would release stock that
+        was never held.
+        """
+        if not lines:
+            raise ValidationError("inspection needs at least one line")
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        records = list((order.extra or {}).get("returns") or [])
+        record = next((r for r in records if str(r.get("id")) == str(return_id)), None)
+        if record is None:
+            raise ValidationError(f"return {return_id} is not on this order")
+        warehouse_id = await _order_warehouse_id(session, tenant_id, order)
+        InventoryService = _inventory_service().InventoryService
+        by_item = {str(line.get("order_item_id")): line for line in record.get("lines") or []}
+        inspected: list[dict[str, Any]] = []
+        for raw in lines:
+            item_id = str(raw.get("order_item_id") or "")
+            line = by_item.get(item_id)
+            if line is None:
+                raise ValidationError(f"order item {item_id} is not on this return")
+            outcome = str(raw.get("outcome") or "").strip().lower()
+            if outcome not in ("sellable", "damaged"):
+                raise ValidationError("inspection outcome must be sellable or damaged")
+            quantity = raw.get("quantity")
+            if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+                raise ValidationError("inspection quantity must be a positive whole number")
+            if line.get("condition", "quarantine") == "sellable":
+                raise ConflictError("these pieces were received sellable — nothing to inspect")
+            awaiting = int(line.get("quantity") or 0) - int(line.get("inspected_quantity") or 0)
+            if quantity > awaiting:
+                raise ConflictError(
+                    f"cannot inspect {quantity}: {awaiting} still awaiting inspection"
+                )
+            if outcome == "sellable":
+                await InventoryService.release_quarantine(
+                    session,
+                    tenant_id,
+                    uuid.UUID(str(line["variant_id"])),
+                    warehouse_id,
+                    quantity,
+                )
+            line["inspected_quantity"] = int(line.get("inspected_quantity") or 0) + quantity
+            line["inspection_outcome"] = outcome
+            inspected.append({"order_item_id": item_id, "quantity": quantity, "outcome": outcome})
+        order.extra = {**(order.extra or {}), "returns": records}
+        await session.flush()
+        await write_audit_row(
+            session,
+            tenant_id,
+            by_user_id,
+            action="order.return_inspected",
+            resource_type="order",
+            resource_id=str(order.id),
+            before=None,
+            after={"return_id": str(return_id), "lines": inspected},
+        )
+        return {"return_id": str(return_id), "order_id": str(order.id), "lines": inspected}
+
 
 ReturnsService.process_partial_return = staticmethod(PartialReturnsService.process_partial_return)
 ReturnsService.process_exchange = staticmethod(PartialReturnsService.process_exchange)
+ReturnsService.inspect_return = staticmethod(PartialReturnsService.inspect_return)
+ReturnsService.process_door_outcome = staticmethod(PartialReturnsService.process_door_outcome)

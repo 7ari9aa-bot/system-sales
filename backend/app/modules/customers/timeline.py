@@ -29,6 +29,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.customers.models import CustomerEvent
 from app.modules.customers.service import CustomerService, redacted_customer_extra
+from app.modules.customers.services.customer import (
+    _COLOR_OPTION_SQL,
+    _SIZE_OPTION_SQL,
+    taken_goods_sql,
+)
 
 # Per-section caps. The 360 page shows a preview of each section; the full
 # lists live behind their own paginated endpoints.
@@ -202,6 +207,8 @@ class Customer360Service:
             "orders": orders,
             "returns": returns,
             "preferences": apparel["preferences"],
+            "exchanges": apparel["exchanges"],
+            "exchanges_total": apparel["exchanges_total"],
             "last_items": apparel["last_items"],
             "merge_pending": apparel["merge_pending"],
             "conversations": conversations,
@@ -226,37 +233,75 @@ class Customer360Service:
     @staticmethod
     async def _apparel(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> dict:
         """What an apparel merchant actually needs in the profile
-        (HAMED 2026-12-25): the sizes/colours this customer buys, the
-        last pieces they took, their contact consent per channel, and
-        whether a duplicate-merge candidate awaits a human. Raw SQL
-        over other modules' tables, like the rest of this projection.
-        Exchange behaviour is NOT here: no exchange receipt kind is
-        recorded per customer yet — returns above are the honest part.
+        (HAMED 2026-12-25): the sizes/colours this customer KEPT, the
+        last pieces they took, their exchange behaviour, and whether a
+        duplicate-merge candidate awaits a human.
+
+        Taste is NET and BY CATEGORY: a shirt M and a shoe 42 are not
+        one "size", and a size bought three times and returned three
+        times is not their size — it is the size that does not fit.
+        Gross came from taken goods only (pending/refused orders are
+        not taste); returns subtract through both doors (till return
+        lines, order partial-return/exchange records).
         """
         binds = {"tenant_id": tenant_id, "customer_id": customer_id}
+        kept_sql = f"""
+            SELECT variant_id, sum(n) AS n FROM (
+              SELECT oi.variant_id AS variant_id, sum(oi.quantity) AS n
+                FROM orders o
+                JOIN order_items oi ON oi.order_id = o.id
+                 AND oi.tenant_id = :tenant_id
+               WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id
+                 AND {taken_goods_sql("o")}
+               GROUP BY oi.variant_id
+              UNION ALL
+              SELECT rl.variant_id, -sum(rl.quantity)
+                FROM pos_return_lines rl
+                JOIN orders o ON o.id = rl.order_id AND o.tenant_id = :tenant_id
+               WHERE rl.tenant_id = :tenant_id AND o.customer_id = :customer_id
+               GROUP BY rl.variant_id
+              UNION ALL
+              SELECT (line->>'variant_id')::uuid, -sum((line->>'quantity')::int)
+                FROM orders o,
+                     jsonb_array_elements(
+                       COALESCE(o.extra->'returns', '[]'::jsonb)) rec,
+                     jsonb_array_elements(
+                       COALESCE(rec->'lines', '[]'::jsonb)) line
+               WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id
+                 AND line->>'variant_id' IS NOT NULL
+               GROUP BY (line->>'variant_id')::uuid
+            ) moves GROUP BY variant_id HAVING sum(n) > 0
+        """
         pref_rows = (
             await session.execute(
                 text(
-                    "SELECT pv.option_values->>'size' AS size, "
-                    "pv.option_values->>'color' AS color, sum(oi.quantity) AS n "
-                    "FROM orders o "
-                    "JOIN order_items oi ON oi.order_id = o.id AND oi.tenant_id = :tenant_id "
-                    "JOIN product_variants pv ON pv.id = oi.variant_id "
+                    f"SELECT cat.name AS category, {_SIZE_OPTION_SQL} AS size, "
+                    f"{_COLOR_OPTION_SQL} AS color, sum(kept.n) AS n "
+                    f"FROM ({kept_sql}) kept "
+                    "JOIN product_variants pv ON pv.id = kept.variant_id "
                     "AND pv.tenant_id = :tenant_id "
-                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
-                    "AND o.status <> 'cancelled' AND o.deleted_at IS NULL "
-                    "GROUP BY size, color"
+                    "JOIN products prod ON prod.id = pv.product_id "
+                    "AND prod.tenant_id = :tenant_id "
+                    "LEFT JOIN categories cat ON cat.id = prod.category_id "
+                    "AND cat.tenant_id = :tenant_id "
+                    "GROUP BY cat.name, size, color"
                 ),
                 binds,
             )
         ).all()
-        sizes: dict[str, int] = {}
+        sizes_by_category: dict[str, dict[str, int]] = {}
         colors: dict[str, int] = {}
+        flat_sizes: dict[str, int] = {}
         for row in pref_rows:
+            n = int(row.n or 0)
             if row.size:
-                sizes[row.size] = sizes.get(row.size, 0) + int(row.n or 0)
+                category = row.category or ""
+                bucket = sizes_by_category.setdefault(category, {})
+                bucket[row.size] = bucket.get(row.size, 0) + n
+                label = f"{category} · {row.size}" if category else row.size
+                flat_sizes[label] = flat_sizes.get(label, 0) + n
             if row.color:
-                colors[row.color] = colors.get(row.color, 0) + int(row.n or 0)
+                colors[row.color] = colors.get(row.color, 0) + n
 
         def top(counts: dict[str, int]) -> list[str]:
             return [k for k, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
@@ -265,19 +310,101 @@ class Customer360Service:
             await session.execute(
                 text(
                     "SELECT oi.title, oi.quantity, o.created_at, "
-                    "pv.option_values->>'size' AS size, "
-                    "pv.option_values->>'color' AS color "
+                    f"{_SIZE_OPTION_SQL} AS size, {_COLOR_OPTION_SQL} AS color "
                     "FROM orders o "
-                    "JOIN order_items oi ON oi.order_id = o.id AND oi.tenant_id = :tenant_id "
+                    "JOIN order_items oi ON oi.order_id = o.id "
+                    "AND oi.tenant_id = :tenant_id "
                     "LEFT JOIN product_variants pv ON pv.id = oi.variant_id "
                     "AND pv.tenant_id = :tenant_id "
-                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
-                    "AND o.status <> 'cancelled' AND o.deleted_at IS NULL "
+                    "WHERE o.tenant_id = :tenant_id "
+                    "AND o.customer_id = :customer_id "
+                    f"AND {taken_goods_sql('o')} "
                     "ORDER BY o.created_at DESC, oi.id DESC LIMIT 5"
                 ),
                 binds,
             )
         ).all()
+        # Exchange behaviour, both doors: order exchanges recorded on
+        # the original order, till exchanges paired by receipt link.
+        exchange_rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT rec->>'recorded_at' AS at, o.number AS order_number,
+                           rec->>'replacement_order_number' AS replacement_number,
+                           rec->>'returned_amount' AS amount,
+                           (SELECT COALESCE(sum((l->>'quantity')::int), 0)
+                              FROM jsonb_array_elements(
+                                COALESCE(rec->'lines', '[]'::jsonb)) l) AS pieces
+                      FROM orders o,
+                           jsonb_array_elements(
+                             COALESCE(o.extra->'returns', '[]'::jsonb)) rec
+                     WHERE o.tenant_id = :tenant_id
+                       AND o.customer_id = :customer_id
+                       AND rec->>'kind' = 'exchange'
+                    UNION ALL
+                    SELECT r.issued_at::text AS at, o.number AS order_number,
+                           s.number AS replacement_number,
+                           COALESCE((SELECT sum(l.refund_total)
+                                       FROM pos_return_lines l
+                                      WHERE l.receipt_id = r.id
+                                        AND l.tenant_id = :tenant_id), 0)::text
+                             AS amount,
+                           COALESCE((SELECT sum(l.quantity)
+                                       FROM pos_return_lines l
+                                      WHERE l.receipt_id = r.id
+                                        AND l.tenant_id = :tenant_id), 0) AS pieces
+                      FROM pos_receipts s
+                      JOIN pos_receipts r ON r.id = s.exchange_return_receipt_id
+                       AND r.tenant_id = :tenant_id
+                      JOIN orders o ON o.id = r.order_id
+                       AND o.tenant_id = :tenant_id
+                     WHERE s.tenant_id = :tenant_id AND s.kind = 'sale'
+                       AND o.customer_id = :customer_id
+                     ORDER BY at DESC NULLS LAST
+                     LIMIT 10
+                    """
+                ),
+                binds,
+            )
+        ).all()
+        exchanges = [
+            {
+                "at": r.at,
+                "order_number": r.order_number,
+                "replacement_number": r.replacement_number,
+                "amount": str(_dec(r.amount)),
+                "pieces": int(r.pieces or 0),
+            }
+            for r in exchange_rows
+        ]
+        exchanges_total = int(
+            (
+                await session.execute(
+                    text(
+                        """
+                        SELECT
+                          (SELECT count(*) FROM orders o,
+                                  jsonb_array_elements(
+                                    COALESCE(o.extra->'returns', '[]'::jsonb)) rec
+                            WHERE o.tenant_id = :tenant_id
+                              AND o.customer_id = :customer_id
+                              AND rec->>'kind' = 'exchange')
+                          +
+                          (SELECT count(*) FROM pos_receipts s
+                             JOIN pos_receipts r
+                               ON r.id = s.exchange_return_receipt_id
+                              AND r.tenant_id = :tenant_id
+                             JOIN orders o ON o.id = r.order_id
+                              AND o.tenant_id = :tenant_id
+                            WHERE s.tenant_id = :tenant_id AND s.kind = 'sale'
+                              AND o.customer_id = :customer_id)
+                        """
+                    ),
+                    binds,
+                )
+            ).scalar_one()
+        )
         merge_pending = int(
             (
                 await session.execute(
@@ -291,7 +418,16 @@ class Customer360Service:
             ).scalar_one()
         )
         return {
-            "preferences": {"sizes": top(sizes), "colors": top(colors)},
+            "preferences": {
+                "sizes": top(flat_sizes),
+                "sizes_by_category": [
+                    {"category": category or None, "sizes": top(counts)}
+                    for category, counts in sorted(sizes_by_category.items())
+                ],
+                "colors": top(colors),
+            },
+            "exchanges": exchanges,
+            "exchanges_total": exchanges_total,
             "last_items": [
                 {
                     "title": r.title,

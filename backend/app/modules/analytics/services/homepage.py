@@ -75,6 +75,7 @@ def section_gates(permissions: Collection[str] | None) -> dict[str, bool]:
     return {
         "money": "finance:read" in held,
         "shift": "orders:read" in held,
+        "work": "orders:read" in held,
         "supplier_dues": purchasing,
         "customer_dues": "customers:read" in held,
         "sizes": "inventory:read" in held,
@@ -212,6 +213,21 @@ async def _today(
             }
         )
 
+    # Paid invoices only: distinct orders money actually arrived for
+    # today (till receipt or captured payment — the gross fragment's own
+    # rows). A placed-but-unpaid COD order is work in the queue, not an
+    # invoice the average may divide by; dividing net (money taken) by
+    # placed orders understated the average invoice on every COD day.
+    paid_orders = int(
+        (
+            await session.execute(
+                text(f"SELECT COUNT(DISTINCT order_id) FROM ({_GROSS_MONEY_SQL}) paid"),
+                params,
+            )
+        ).scalar_one()
+        or 0
+    )
+
     channel_rows = (
         await session.execute(
             text(
@@ -255,10 +271,11 @@ async def _today(
         "refunded": _m(refunded) if show_money else None,
         "net": _m(net) if show_money else None,
         "orders": orders,
-        # Net AOV: the hero is net, so the average beside it is net too
-        # (``revenue_summary`` keeps gross_aov/net_aov apart; here the one
-        # average must match the one hero).
-        "aov": _m(_aov(net, orders)) if show_money else None,
+        "paid_orders": paid_orders,
+        # Net average PAID invoice: the hero is money taken net of
+        # refunds, so its divisor is the invoices money arrived for —
+        # never placed-but-unpaid orders (see paid_orders above).
+        "aov": _m(_aov(net, paid_orders)) if show_money else None,
         "previous_same_time_net": _m(prev_net) if show_money else None,
         "delta_pct": delta_pct(net, prev_net) if show_money else None,
         "hourly": hourly,
@@ -578,6 +595,12 @@ async def _sizes(
             )
         )
 
+    window = {
+        "tenant_id": str(tenant_id),
+        # The last 7 merchant days including today.
+        "since": today_start - timedelta(days=6),
+        "until": now,
+    }
     sold_rows = (
         await session.execute(
             text(
@@ -589,21 +612,69 @@ async def _sizes(
                   JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id
                  WHERE oi.tenant_id = :tenant_id
                    AND o.status NOT IN {_UNPLACED_ORDER_STATUSES}
+                   -- A whole-order return/refund kept nothing: its lines
+                   -- are not demand. Partial returns net out below.
+                   AND o.status NOT IN ('returned', 'refunded')
                    AND o.deleted_at IS NULL
                    AND o.placed_at >= :since
                    AND o.placed_at < :until
                  GROUP BY oi.variant_id
                 """
             ),
-            {
-                "tenant_id": str(tenant_id),
-                # The last 7 merchant days including today.
-                "since": today_start - timedelta(days=6),
-                "until": now,
-            },
+            window,
         )
     ).all()
-    sold = {str(row.variant_id): (int(row.sold or 0), _money(row.revenue)) for row in sold_rows}
+    # What came back in the same window, both doors: till return lines
+    # and order partial-return/exchange records (orders.extra.returns).
+    # A size that sold 10 and took 8 back is not "fast" — ranking and
+    # coverage read the NET kept pieces, or the shop reorders the size
+    # customers keep handing back.
+    returned_rows = (
+        await session.execute(
+            text(
+                """
+                SELECT variant_id,
+                       COALESCE(SUM(quantity), 0) AS returned,
+                       COALESCE(SUM(amount), 0) AS amount
+                  FROM (
+                    SELECT rl.variant_id AS variant_id, rl.quantity AS quantity,
+                           rl.refund_total AS amount
+                      FROM pos_return_lines rl
+                      JOIN pos_receipts r
+                        ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                     WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                       AND r.issued_at >= :since AND r.issued_at < :until
+                    UNION ALL
+                    SELECT (line->>'variant_id')::uuid AS variant_id,
+                           (line->>'quantity')::int AS quantity,
+                           (line->>'amount')::numeric AS amount
+                      FROM orders o,
+                           jsonb_array_elements(
+                               COALESCE(o.extra->'returns', '[]'::jsonb)) AS rec,
+                           jsonb_array_elements(
+                               COALESCE(rec->'lines', '[]'::jsonb)) AS line
+                     WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL
+                       AND (rec->>'recorded_at')::timestamptz >= :since
+                       AND (rec->>'recorded_at')::timestamptz < :until
+                       AND line->>'variant_id' IS NOT NULL
+                  ) back
+                 GROUP BY variant_id
+                """
+            ),
+            window,
+        )
+    ).all()
+    returned = {
+        str(row.variant_id): (int(row.returned or 0), _money(row.amount)) for row in returned_rows
+    }
+    sold = {}
+    for row in sold_rows:
+        back_qty, back_amount = returned.get(str(row.variant_id), (0, ZERO))
+        sold[str(row.variant_id)] = (
+            int(row.sold or 0) - back_qty,
+            _money(row.revenue) - back_amount,
+            back_qty,
+        )
 
     incoming_rows = (
         await session.execute(
@@ -630,15 +701,22 @@ async def _sizes(
     rows = []
     for stock in stock_rows:
         variant_id = str(stock["variant_id"])
-        sold_7d, revenue_7d = sold.get(variant_id, (0, ZERO))
+        sold_7d, revenue_7d, returned_7d = sold.get(variant_id, (0, ZERO, 0))
+        on_hand = int(stock["sellable"])
+        # Days of cover at the net kept rate: how long the shelf lasts
+        # if the last 7 days repeat. No net demand, no cover claim.
+        coverage_days = round(on_hand / (sold_7d / 7), 1) if sold_7d > 0 else None
         rows.append(
             {
                 "variant_id": variant_id,
                 "product_name": stock["product_title"],
                 "size": _option(stock.get("options") or {}, _SIZE_KEYS),
                 "color": _option(stock.get("options") or {}, _COLOR_KEYS),
-                "on_hand": int(stock["sellable"]),
+                "on_hand": on_hand,
+                # NET kept pieces (sold minus returned in the window).
                 "sold_7d": sold_7d,
+                "returned_7d": returned_7d,
+                "coverage_days": coverage_days,
                 "revenue_7d": _m(revenue_7d) if show_money else None,
                 "incoming": incoming.get(variant_id, 0),
                 "status": stock["status"],
@@ -667,13 +745,19 @@ async def _sizes(
 # ---------------------------------------------------------------- incoming ---
 
 
-async def _incoming(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
+async def _incoming(session: AsyncSession, tenant_id: uuid.UUID, *, business_date: date) -> dict:
     """Goods on their way: sent / partially received orders still owed pieces.
 
     ``pieces`` is what the order still stands for (ordered minus
     closed-short), ``received_pieces`` what arrived, and ``total_pieces``
     the sum still to arrive across every such order — not just the listed
     page. Drafts are not incoming: nothing was sent to a supplier yet.
+
+    ``expected_at`` is the SUPPLIER'S PROMISE, not a confirmed shipment:
+    the summary counts promises already broken (expected before today,
+    pieces still owed), due today, the next promise still ahead, and
+    orders carrying no promise at all — over every open order, so a
+    broken promise past the listed page still surfaces.
     """
     rows = (
         await session.execute(
@@ -701,17 +785,39 @@ async def _incoming(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
                     HAVING SUM(l.quantity - l.quantity_received
                                - l.quantity_closed_short) > 0
                 )
-                SELECT agg.*, SUM(remaining) OVER () AS total_pieces
+                SELECT agg.*, SUM(remaining) OVER () AS total_pieces,
+                       COUNT(*) FILTER (WHERE expected_at < :today)
+                           OVER () AS overdue_promise_orders,
+                       COALESCE(SUM(remaining) FILTER (WHERE expected_at < :today)
+                           OVER (), 0) AS overdue_promise_pieces,
+                       COUNT(*) FILTER (WHERE expected_at = :today)
+                           OVER () AS due_today_orders,
+                       MIN(expected_at) FILTER (WHERE expected_at >= :today)
+                           OVER () AS next_promise_date,
+                       COUNT(*) FILTER (WHERE expected_at IS NULL)
+                           OVER () AS no_promise_orders
                   FROM agg
                  ORDER BY expected_at ASC NULLS LAST, number
                  LIMIT :limit
                 """
             ),
-            {"tenant_id": str(tenant_id), "limit": INCOMING_LIMIT},
+            {
+                "tenant_id": str(tenant_id),
+                "limit": INCOMING_LIMIT,
+                "today": business_date,
+            },
         )
     ).all()
+    head = rows[0] if rows else None
     return {
-        "total_pieces": int(rows[0].total_pieces) if rows else 0,
+        "total_pieces": int(head.total_pieces) if head else 0,
+        "overdue_promise_orders": int(head.overdue_promise_orders) if head else 0,
+        "overdue_promise_pieces": int(head.overdue_promise_pieces) if head else 0,
+        "due_today_orders": int(head.due_today_orders) if head else 0,
+        "next_promise_date": (
+            head.next_promise_date.isoformat() if head and head.next_promise_date else None
+        ),
+        "no_promise_orders": int(head.no_promise_orders) if head else 0,
         "orders": [
             {
                 "id": str(row.id),
@@ -809,6 +915,31 @@ async def _timeline(
     ]
 
 
+# -------------------------------------------------------------------- work ---
+
+
+async def _work(
+    session: AsyncSession, tenant_id: uuid.UUID, *, now: datetime, show_money: bool
+) -> dict:
+    """Orders work queue: exclusive stage counts, stuck, COD, deposit.
+
+    Quoted from orders' own summary (function-scope, the same deliberate
+    edge pattern as purchasing/pos above) so stage definitions have one
+    owner. Counts/stuck/deposit-blocked are operational (orders:read);
+    COD cash and deposit shortfall are shop money (finance:read).
+    """
+    from app.modules.orders.service import OrderService
+
+    summary = await OrderService.work_queue_summary(session, tenant_id, now=now)
+    return {
+        "stages": summary["stages"],
+        "stuck": summary["stuck"],
+        "cod_awaiting_settlement": (_m(summary["cod_awaiting_settlement"]) if show_money else None),
+        "deposit_blocked": summary["deposit_blocked"],
+        "deposit_shortfall": _m(summary["deposit_shortfall"]) if show_money else None,
+    }
+
+
 # ----------------------------------------------------------------- compose ---
 
 
@@ -871,7 +1002,16 @@ async def homepage(
         if gates["sizes"]
         else None
     )
-    incoming = await _incoming(session, tenant_id) if gates["incoming"] else None
+    incoming = (
+        await _incoming(session, tenant_id, business_date=business_date)
+        if gates["incoming"]
+        else None
+    )
+    work = (
+        await _work(session, tenant_id, now=now, show_money=gates["money"])
+        if gates["work"]
+        else None
+    )
     timeline = await _timeline(
         session,
         tenant_id,
@@ -892,5 +1032,6 @@ async def homepage(
         "dues": dues,
         "sizes": sizes,
         "incoming": incoming,
+        "work": work,
         "timeline": timeline,
     }

@@ -490,9 +490,11 @@ class HomepageChannelOut(BaseModel):
 class HomepageTodayOut(BaseModel):
     """Today so far in the tenant's day, against yesterday at the same time.
 
-    ``aov`` is net/orders, matching the net hero. ``delta_pct`` is a
-    one-decimal string, or null when yesterday's same-time net was not
-    positive. Gross/refunded/net are the analytics revenue definitions.
+    ``aov`` is the net average PAID invoice: net over ``paid_orders``
+    (invoices money arrived for today), never over placed-but-unpaid
+    orders. ``delta_pct`` is a one-decimal string, or null when
+    yesterday's same-time net was not positive. Gross/refunded/net are
+    the analytics revenue definitions.
     """
 
     # Shop money: null without finance:read (orders still counted).
@@ -500,6 +502,9 @@ class HomepageTodayOut(BaseModel):
     refunded: MoneyStr | None
     net: MoneyStr | None
     orders: int
+    paid_orders: int = Field(
+        description="Distinct orders money arrived for today (till receipt or captured payment)."
+    )
     aov: MoneyStr | None
     previous_same_time_net: MoneyStr | None
     delta_pct: str | None = Field(
@@ -586,9 +591,12 @@ class HomepageDuesOut(BaseModel):
 
 
 class HomepageSizeOut(BaseModel):
-    """One low/out size, ranked by the revenue it brought in over 7 days.
+    """One low/out size, ranked by net revenue kept over 7 days.
 
     ``on_hand`` is sellable pieces (physical minus quarantined).
+    ``sold_7d``/``revenue_7d`` are NET of returns in the window;
+    ``coverage_days`` is sellable stock at that net rate (null when
+    nothing net sold — no cover claim without demand).
     """
 
     variant_id: str
@@ -597,6 +605,8 @@ class HomepageSizeOut(BaseModel):
     color: str | None
     on_hand: int
     sold_7d: int
+    returned_7d: int = 0
+    coverage_days: float | None = None
     revenue_7d: MoneyStr | None
     incoming: int = Field(description="Pieces still to arrive on sent/partial purchase orders.")
     status: str = Field(description="'low' or 'out', by the stock screen's rule.")
@@ -620,8 +630,54 @@ class HomepageIncomingOrderOut(BaseModel):
 
 
 class HomepageIncomingOut(BaseModel):
+    """Open purchase orders still owed pieces, and the supplier promises
+    behind them (``expected_at`` is a promise, not a confirmed shipment)."""
+
     total_pieces: int = Field(description="Pieces still to arrive across every open order.")
+    overdue_promise_orders: int = Field(
+        default=0, description="Open orders whose promised date passed with pieces still owed."
+    )
+    overdue_promise_pieces: int = 0
+    due_today_orders: int = Field(default=0, description="Promised for today, still owed.")
+    next_promise_date: str | None = Field(
+        default=None, description="Earliest promised date today or later, or null."
+    )
+    no_promise_orders: int = Field(
+        default=0, description="Open orders with no promised date agreed."
+    )
     orders: list[HomepageIncomingOrderOut]
+
+
+class HomepageWorkStagesOut(BaseModel):
+    """Exclusive work stages: an order is in exactly one (problem wins
+    over cod), so the counts sum to the work that exists."""
+
+    confirm: int
+    pick: int
+    ship: int
+    cod: int
+    problem: int
+
+
+class HomepageWorkStuckOut(BaseModel):
+    total: int = Field(description="Orders waiting past after_hours in confirm/pick/ship.")
+    by_stage: dict[str, int]
+    oldest_hours: float | None = None
+    after_hours: int
+
+
+class HomepageWorkOut(BaseModel):
+    """Orders queue on the homepage (orders:read; money finance:read)."""
+
+    stages: HomepageWorkStagesOut
+    stuck: HomepageWorkStuckOut
+    cod_awaiting_settlement: MoneyStr | None = Field(
+        description="COD cash with couriers, not handed over. Null without finance:read."
+    )
+    deposit_blocked: int = Field(
+        description="Open orders whose deposit shortfall blocks confirm/ship."
+    )
+    deposit_shortfall: MoneyStr | None = None
 
 
 class HomepageTimelineEventOut(BaseModel):
@@ -655,4 +711,5 @@ class HomepageOut(BaseModel):
     dues: HomepageDuesOut | None
     sizes: HomepageSizesOut | None
     incoming: HomepageIncomingOut | None
+    work: HomepageWorkOut | None = None
     timeline: list[HomepageTimelineEventOut]

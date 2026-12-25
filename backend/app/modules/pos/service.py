@@ -2534,7 +2534,7 @@ class PosService(PosReceiptReads):
         CustomerService = _customers_service().CustomerService
 
         created = await CustomerService.create_from_import(
-            session, tenant_id, name="زبون نقدي", source="pos"
+            session, tenant_id, name="زبون نقدي", source="pos", walk_in=True
         )
         return created.id
 

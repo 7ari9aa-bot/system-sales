@@ -269,9 +269,11 @@ async def test_exchange_of_an_unpaid_order_grants_no_cashable_credit(db, tenant_
         by_user_id=tenant_ctx.user.id,
     )
     # No money ever arrived, so no credit rides over: the customer owes
-    # the replacement in full (the original total already dropped).
+    # the replacement in full at the PURCHASE price (100 — the domain
+    # same-model rule; L's 120 ladder never re-prices a size swap),
+    # the original total already dropped.
     assert D(result["credit_applied"]) == D("0.00")
-    assert D(result["amount_due"]) == D("120.00")
+    assert D(result["amount_due"]) == D("100.00")
     replacement_id = uuid.UUID(result["replacement_order_id"])
     payments = list(
         (

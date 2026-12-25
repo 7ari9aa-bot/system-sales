@@ -476,9 +476,26 @@ class TimelineEntry(BaseModel):
     meta: dict = {}
 
 
-class CustomerPreferences(BaseModel):
+class CustomerSizeCategory(BaseModel):
+    category: str | None = None
     sizes: list[str] = []
+
+
+class CustomerPreferences(BaseModel):
+    """Net kept taste: sizes by category (a shirt M is not a shoe 42),
+    returns already subtracted."""
+
+    sizes: list[str] = []
+    sizes_by_category: list[CustomerSizeCategory] = []
     colors: list[str] = []
+
+
+class CustomerExchange(BaseModel):
+    at: str | None = None
+    order_number: str | None = None
+    replacement_number: str | None = None
+    amount: str = "0"
+    pieces: int = 0
 
 
 class CustomerLastItem(BaseModel):
@@ -501,6 +518,8 @@ class Customer360(BaseModel):
     tasks: list[Customer360Task]
     payments: Customer360Payments
     preferences: CustomerPreferences = CustomerPreferences()
+    exchanges: list[CustomerExchange] = []
+    exchanges_total: int = 0
     last_items: list[CustomerLastItem] = []
     merge_pending: int = 0
     stats: Customer360Stats

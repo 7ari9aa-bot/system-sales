@@ -62,12 +62,22 @@ def test_customer_extra_redaction_is_recursive_and_birthday_is_real():
         "secret": {"api_key": "x", "dob": "1990-01-01"},
     }
     cleaned = redacted_customer_extra(extra)
-    assert cleaned == {
-        "sizes": ["M"],
-        "profile": {"shoe": "42"},
-        "contact": {"nested": [{"ok": 1}]},
-        "secret": {},
-    }
+    # Integrated with the security allowlist: only source +
+    # profile.sizes/preferences survive at all, and PII-shaped keys
+    # are stripped recursively inside what survives — contact/secret
+    # shapes never ride out, however harmless their leaves look.
+    assert cleaned == {}
+    assert redacted_customer_extra(
+        {
+            "source": "whatsapp",
+            "profile": {
+                "sizes": ["M"],
+                "preferences": [{"style": "dark", "phone": "0100"}],
+                "birthday": "1990-01-01",
+            },
+            "contact": {"phone": "0100"},
+        }
+    ) == {"source": "whatsapp", "profile": {"sizes": ["M"], "preferences": [{"style": "dark"}]}}
     assert extra["profile"]["birthday"] == "1990-01-01"  # copy, not mutation
     for bad in ("2025-02-30", "2999-01-01", "1899-12-31", "01/01/1990"):
         with pytest.raises(PydanticValidationError):
@@ -123,7 +133,7 @@ async def test_unpaid_and_partially_paid_exchange_do_not_mint_credit(db, tenant_
         by_user_id=tenant_ctx.user.id,
     )
     assert Decimal(result["credit_applied"]) == Decimal("0.00")
-    assert Decimal(result["amount_due"]) == Decimal("120.00")
+    assert Decimal(result["amount_due"]) == Decimal("100.00")  # purchase price, not L ladder
     replacement_id = uuid.UUID(result["replacement_order_id"])
     assert not [p for p in await _payments(db, tenant_id, replacement_id) if p.provider]
 
@@ -143,7 +153,7 @@ async def test_unpaid_and_partially_paid_exchange_do_not_mint_credit(db, tenant_
     )
     # The paid 100 still covers the kept piece; no excess is in shop.
     assert Decimal(result["credit_applied"]) == Decimal("0.00")
-    assert Decimal(result["amount_due"]) == Decimal("120.00")
+    assert Decimal(result["amount_due"]) == Decimal("100.00")  # purchase price, not L ladder
 
 
 async def test_exchange_waits_for_cod_settlement_then_uses_real_cash(db, tenant_ctx):
@@ -184,7 +194,7 @@ async def test_exchange_waits_for_cod_settlement_then_uses_real_cash(db, tenant_
         by_user_id=tenant_ctx.user.id,
     )
     assert Decimal(result["credit_applied"]) == Decimal("100.00")
-    assert Decimal(result["amount_due"]) == Decimal("20.00")
+    assert Decimal(result["amount_due"]) == Decimal("0.00")  # purchase price, fully credited
 
 
 async def test_exchange_credit_preserves_tender_slices_and_is_not_revenue(db, tenant_ctx):
