@@ -14,7 +14,7 @@ import { apiCached, isWorkspaceUnavailableError, peekCache, subscribeCache } fro
 import { subscribeRealtime } from "@/lib/realtimeHub";
 import { useI18n, useT } from "@/lib/i18n";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
-import useUsageSummary from "@/hooks/useUsageSummary";
+import useUsageSummary from "@/hooks/useUsageSummary"; import HeroMoneySplit from "./HeroMoneySplit";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import { Card, Drawer, HomepageSkeleton, HourlyChart, OrdersWorkStrip, Row } from "./HomepageParts";
 
@@ -183,7 +183,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
               <b className="num">{tone ? "−" : ""}{money(value)}</b>
             </div>
           ))}
-          <div className="hp-d-chips">
+          <HeroMoneySplit today={today} currency={currency} money={money} t={t} /><div className="hp-d-chips">
             {today.orders != null ? (
               <span>{t("home.command.hero.orders")} <b className="num">{formatCount(today.orders)}</b></span>
             ) : null}

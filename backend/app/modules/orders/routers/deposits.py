@@ -66,6 +66,33 @@ async def create_deposit_policy(body: DepositPolicyCreateRequest, ctx: DepositSe
     return _policy_out(policy)
 
 
+class DepositQuoteRequest(BaseModel):
+    subtotal: Decimal = Field(ge=0)
+    shipping_total: Decimal | None = Field(default=None, ge=0)
+    grand_total: Decimal = Field(ge=0)
+
+
+@router.post("/orders/deposit-quote")
+async def quote_deposit(body: DepositQuoteRequest, ctx: OrdersReadCtx):
+    """Deposit the active policy will require for this cart, before an
+    order exists (inbox create-order). The amount is a customer-facing
+    price term staff must quote in the chat — unlike collected money
+    on an order, redacting it would defeat the endpoint."""
+    quote = await DepositService.quote_deposit(
+        ctx.session,
+        ctx.tenant_id,
+        subtotal=body.subtotal,
+        shipping_total=body.shipping_total,
+        grand_total=body.grand_total,
+    )
+    return {
+        "currency": quote["currency"],
+        "deposit": str(quote["deposit"]),
+        "policy_version": quote["policy_version"],
+        "deposit_type": quote["deposit_type"],
+    }
+
+
 @router.get("/orders/{order_id}/deposit")
 async def get_order_deposit(ctx: OrdersReadCtx, order_id: uuid.UUID):
     """Preview stored order amounts under today's policy, not a frozen customer quote."""

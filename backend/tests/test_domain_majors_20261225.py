@@ -286,7 +286,7 @@ async def _warehouse_with_stock(db, tenant_id, variant_id, qty):
     return warehouse
 
 
-async def test_door_partial_refusal_quarantines_and_collects(db: AsyncSession, tenant_ctx):
+async def test_door_partial_refusal_waits_for_shop_receipt(db: AsyncSession, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     customer = await _customer(db, tenant_id)
     _, variant_id = await _variant(db, tenant_id)
@@ -315,7 +315,9 @@ async def test_door_partial_refusal_quarantines_and_collects(db: AsyncSession, t
             {"t": tenant_id, "v": variant_id},
         )
     ).one()
-    assert balance.quarantined == 1
+    # Still with the courier: NOT restocked, NOT quarantined.
+    assert balance.quarantined == 0
+    assert result["lines"][0]["received_quantity"] == 0
     # Replay is idempotent.
     again = await ReturnsService.process_door_outcome(
         db,
@@ -326,6 +328,37 @@ async def test_door_partial_refusal_quarantines_and_collects(db: AsyncSession, t
         idempotency_key="door-test-0001",
     )
     assert again["id"] == result["id"]
+    # Inspection before shop receipt is refused.
+    with pytest.raises(ConflictError):
+        await ReturnsService.inspect_return(
+            db,
+            tenant_id,
+            order.id,
+            result["id"],
+            lines=[{"order_item_id": item.id, "quantity": 1, "outcome": "sellable"}],
+        )
+    # The queue names it awaiting receipt, then awaiting inspection.
+    queue = await ReturnsService.inspection_queue(db, tenant_id)
+    assert [e["order_id"] for e in queue["awaiting_receipt"]] == [str(order.id)]
+    assert queue["awaiting_inspection"] == []
+    # Shop receipt: restock into quarantine, exactly once.
+    received = await ReturnsService.receive_return(db, tenant_id, order.id, result["id"])
+    assert received["received"] == [{"order_item_id": str(item.id), "quantity": 1}]
+    replay = await ReturnsService.receive_return(db, tenant_id, order.id, result["id"])
+    assert replay["received"] == []
+    balance = (
+        await db.execute(
+            text(
+                "SELECT on_hand, quarantined FROM inventory_balances "
+                "WHERE tenant_id=:t AND variant_id=:v"
+            ),
+            {"t": tenant_id, "v": variant_id},
+        )
+    ).one()
+    assert balance.quarantined == 1
+    queue = await ReturnsService.inspection_queue(db, tenant_id)
+    assert queue["awaiting_receipt"] == []
+    assert [e["order_id"] for e in queue["awaiting_inspection"]] == [str(order.id)]
     # Inspect: sellable releases quarantine exactly once.
     await ReturnsService.inspect_return(
         db,

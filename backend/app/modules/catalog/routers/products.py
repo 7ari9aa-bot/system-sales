@@ -49,7 +49,7 @@ async def _variant_extras(
     from sqlalchemy import text as sa_text
 
     ids = [str(v) for v in variant_ids]
-    extras: dict[str, dict] = {i: {"unit_cost": None, "stock": 0} for i in ids}
+    extras: dict[str, dict] = {i: {"unit_cost": None, "stock": 0, "available": 0} for i in ids}
     if not ids:
         return extras
     if include_cost:
@@ -68,15 +68,34 @@ async def _variant_extras(
     stock_rows = (
         await session.execute(
             sa_text(
-                "SELECT variant_id, COALESCE(SUM(on_hand), 0) FROM inventory_balances "
+                "SELECT variant_id, COALESCE(SUM(on_hand), 0), "
+                "COALESCE(SUM(quarantined), 0) FROM inventory_balances "
                 "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
                 "GROUP BY variant_id"
             ),
             {"tid": str(tenant_id), "ids": ids},
         )
     ).all()
-    for variant_id, on_hand in stock_rows:
-        extras[str(variant_id)]["stock"] = int(on_hand or 0)
+    reserved_rows = (
+        await session.execute(
+            sa_text(
+                "SELECT variant_id, COALESCE(SUM(quantity), 0) "
+                "FROM inventory_reservations "
+                "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
+                "AND status = 'ACTIVE' "
+                "AND (expires_at IS NULL OR expires_at > now()) "
+                "GROUP BY variant_id"
+            ),
+            {"tid": str(tenant_id), "ids": ids},
+        )
+    ).all()
+    reserved = {str(v): int(q or 0) for v, q in reserved_rows}
+    for variant_id, on_hand, quarantined in stock_rows:
+        key = str(variant_id)
+        extras[key]["stock"] = int(on_hand or 0)
+        extras[key]["available"] = max(
+            int(on_hand or 0) - int(quarantined or 0) - reserved.get(key, 0), 0
+        )
     return extras
 
 

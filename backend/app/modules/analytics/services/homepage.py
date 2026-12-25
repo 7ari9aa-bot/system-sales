@@ -140,6 +140,62 @@ def _iso(value: datetime | None) -> str | None:
 # ------------------------------------------------------------------- today ---
 
 
+async def _money_split(
+    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime
+) -> dict[str, dict]:
+    """Today's money split by currency and kind (till vs captured).
+
+    The hero headline is the TENANT currency only (documented
+    decision): adding a USD capture to EGP till sales as one "net
+    sales" number was arithmetic on unlike things. Other currencies
+    are stated beside it, never converted and never folded in. Kind
+    matters the same way: a till invoice is a sale handed over, a
+    captured payment may be a deposit on a parcel still in the shop
+    — the drawer names both instead of calling the sum sales.
+    """
+    rows = (
+        await session.execute(
+            text(
+                f"""
+                SELECT money.currency AS currency, money.source AS source,
+                       money.kind AS kind, COALESCE(SUM(money.amount), 0) AS amount
+                  FROM (
+                        SELECT currency, source, amount, 'gross' AS kind
+                          FROM ({_GROSS_MONEY_SQL}) g
+                        UNION ALL
+                        SELECT currency, source, amount, 'refund' AS kind
+                          FROM ({_REFUNDED_MONEY_SQL}) r
+                       ) money
+                 GROUP BY 1, 2, 3
+                """
+            ),
+            {"tenant_id": str(tenant_id), "since": since, "until": until},
+        )
+    ).all()
+    split: dict[str, dict] = {}
+    for row in rows:
+        code = str(row.currency or "").upper() or "EGP"
+        bucket = split.setdefault(
+            code,
+            {
+                "currency": code,
+                "gross": ZERO,
+                "refunded": ZERO,
+                "till_gross": ZERO,
+                "captured_gross": ZERO,
+                "till_refunded": ZERO,
+                "captured_refunded": ZERO,
+            },
+        )
+        amount = _money(row.amount)
+        leg = "gross" if row.kind == "gross" else "refunded"
+        bucket[leg] += amount
+        bucket[f"{row.source}_{leg}"] += amount
+    for bucket in split.values():
+        bucket["net"], _ = net_of(bucket["gross"], bucket["refunded"])
+    return split
+
+
 async def _today(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -152,27 +208,48 @@ async def _today(
     local_now: datetime,
     show_money: bool,
     show_orders: bool = True,
+    currency: str = "EGP",
 ) -> dict:
     # A gated section's queries never run (the module rule): without
     # finance:read the money aggregates are nulls on the wire, so paying
     # four window scans to compute them was pure waste on every refresh
     # for every staff login (perf majors 2026-12-25).
+    # The headline is the tenant currency only; ``by_currency`` states
+    # every currency that moved today and ``kinds`` splits the tenant
+    # currency into till invoices vs captured payments (see
+    # ``_money_split``). Orders count is currency-free.
     if show_money or show_orders:
-        gross, refunded, orders = await _summary_aggregates(
+        _all_gross, _all_refunded, orders = await _summary_aggregates(
             session, tenant_id, since=today_start, until=now
         )
     else:
-        gross, refunded, orders = ZERO, ZERO, 0
-    net, _excess = net_of(gross, refunded)
+        orders = 0
+    split = (
+        await _money_split(session, tenant_id, since=today_start, until=now) if show_money else {}
+    )
+    home = split.get(currency.upper()) or {
+        "gross": ZERO,
+        "refunded": ZERO,
+        "net": ZERO,
+        "till_gross": ZERO,
+        "captured_gross": ZERO,
+        "till_refunded": ZERO,
+        "captured_refunded": ZERO,
+    }
+    gross, refunded, net = home["gross"], home["refunded"], home["net"]
     if show_money:
-        prev_gross, prev_refunded, _prev_orders = await _summary_aggregates(
-            session, tenant_id, since=prev_start, until=prev_until
-        )
-        prev_net, _prev_excess = net_of(prev_gross, prev_refunded)
+        prev_split = await _money_split(session, tenant_id, since=prev_start, until=prev_until)
+        prev_net = (prev_split.get(currency.upper()) or {"net": ZERO})["net"]
     else:
         prev_net = ZERO
 
-    params = {"tenant_id": str(tenant_id), "since": today_start, "until": now, "tz": tz_name}
+    params = {
+        "tenant_id": str(tenant_id),
+        "since": today_start,
+        "until": now,
+        "tz": tz_name,
+        "currency": currency.upper(),
+    }
     money_rows = (
         []
         if not show_money
@@ -187,8 +264,10 @@ async def _today(
                            AS refunded
                   FROM (
                         SELECT at, amount, 'gross' AS kind FROM ({_GROSS_MONEY_SQL}) g
+                         WHERE upper(g.currency) = :currency
                         UNION ALL
                         SELECT at, amount, 'refund' AS kind FROM ({_REFUNDED_MONEY_SQL}) r
+                         WHERE upper(r.currency) = :currency
                        ) money
                  GROUP BY 1
                 """
@@ -248,7 +327,10 @@ async def _today(
         else int(
             (
                 await session.execute(
-                    text(f"SELECT COUNT(DISTINCT order_id) FROM ({_GROSS_MONEY_SQL}) paid"),
+                    text(
+                        f"SELECT COUNT(DISTINCT order_id) FROM ({_GROSS_MONEY_SQL}) paid "
+                        "WHERE upper(paid.currency) = :currency"
+                    ),
                     params,
                 )
             ).scalar_one()
@@ -265,10 +347,12 @@ async def _today(
                     f"""
                 WITH gross AS (
                     SELECT COALESCE(channel, 'unknown') AS channel, SUM(amount) AS amount
-                      FROM ({_GROSS_MONEY_SQL}) g GROUP BY 1
+                      FROM ({_GROSS_MONEY_SQL}) g
+                     WHERE upper(g.currency) = :currency GROUP BY 1
                 ), refunded AS (
                     SELECT COALESCE(channel, 'unknown') AS channel, SUM(amount) AS amount
-                      FROM ({_REFUNDED_MONEY_SQL}) r GROUP BY 1
+                      FROM ({_REFUNDED_MONEY_SQL}) r
+                     WHERE upper(r.currency) = :currency GROUP BY 1
                 ), placed AS (
                     SELECT COALESCE(channel, 'unknown') AS channel, COUNT(*) AS orders
                       FROM orders
@@ -310,6 +394,36 @@ async def _today(
         "aov": _m(_aov(net, paid_orders)) if show_money else None,
         "previous_same_time_net": _m(prev_net) if show_money else None,
         "delta_pct": delta_pct(net, prev_net) if show_money else None,
+        # Every currency that moved today, tenant first; the headline
+        # above is the tenant row only. ``kinds`` is the tenant
+        # currency split till-invoice vs captured-payment, gross and
+        # refunded — the honest basis under the hero.
+        "by_currency": (
+            [
+                {
+                    "currency": bucket["currency"],
+                    "gross": _m(bucket["gross"]),
+                    "refunded": _m(bucket["refunded"]),
+                    "net": _m(bucket["net"]),
+                }
+                for bucket in sorted(
+                    split.values(),
+                    key=lambda b: (b["currency"] != currency.upper(), b["currency"]),
+                )
+            ]
+            if show_money
+            else []
+        ),
+        "kinds": (
+            {
+                "till_gross": _m(home["till_gross"]),
+                "captured_gross": _m(home["captured_gross"]),
+                "till_refunded": _m(home["till_refunded"]),
+                "captured_refunded": _m(home["captured_refunded"]),
+            }
+            if show_money
+            else None
+        ),
         "hourly": hourly,
         "channels": [
             {
@@ -600,8 +714,16 @@ async def _sizes(
     today_start: datetime,
     now: datetime,
     show_money: bool,
+    currency: str = "EGP",
 ) -> dict:
     """Sizes that sold in the last 7 merchant days and are low or out.
+
+    Demand is pieces HANDED OVER in the window (documented decision):
+    delivered/completed orders by delivery date, and till sales by
+    receipt date. A pending/confirmed/shipped COD order is a promise
+    that may be refused at the door — counting it as demand reorders
+    sizes customers never took. Revenue ranks in the tenant currency
+    only; pieces count whatever the currency.
 
     Ranked by the revenue they brought in (financial impact first); low/out
     sizes with no recent sale fill any remaining rows, out before low, so
@@ -625,24 +747,45 @@ async def _sizes(
         # The last 7 merchant days including today.
         "since": today_start - timedelta(days=6),
         "until": now,
+        "currency": currency.upper(),
     }
     sold_rows = (
         await session.execute(
             text(
-                f"""
+                """
                 SELECT oi.variant_id AS variant_id,
                        COALESCE(SUM(oi.quantity), 0) AS sold,
-                       COALESCE(SUM(oi.total), 0) AS revenue
+                       COALESCE(SUM(oi.total) FILTER (
+                           WHERE upper(o.currency) = :currency), 0) AS revenue
                   FROM order_items oi
                   JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id
                  WHERE oi.tenant_id = :tenant_id
-                   AND o.status NOT IN {_UNPLACED_ORDER_STATUSES}
-                   -- A whole-order return/refund kept nothing: its lines
-                   -- are not demand. Partial returns net out below.
-                   AND o.status NOT IN ('returned', 'refunded')
                    AND o.deleted_at IS NULL
-                   AND o.placed_at >= :since
-                   AND o.placed_at < :until
+                   -- Handed over in the window: delivered/completed by
+                   -- delivery date (placed_at when no shipment stamped
+                   -- it), or a till sale by receipt date. Promises
+                   -- (pending/confirmed/processing/shipped) and
+                   -- whole-order returns are not demand; partial
+                   -- returns net out below.
+                   AND (
+                     (o.status IN ('delivered', 'completed')
+                      AND COALESCE(
+                            (SELECT max(s.delivered_at) FROM shipments s
+                              WHERE s.tenant_id = o.tenant_id AND s.order_id = o.id
+                                AND s.delivered_at IS NOT NULL),
+                            o.placed_at) >= :since
+                      AND COALESCE(
+                            (SELECT max(s.delivered_at) FROM shipments s
+                              WHERE s.tenant_id = o.tenant_id AND s.order_id = o.id
+                                AND s.delivered_at IS NOT NULL),
+                            o.placed_at) < :until)
+                     OR EXISTS (
+                          SELECT 1 FROM pos_receipts pr
+                           WHERE pr.tenant_id = o.tenant_id AND pr.order_id = o.id
+                             AND pr.kind = 'sale'
+                             AND pr.issued_at >= :since AND pr.issued_at < :until)
+                   )
+                   AND o.status NOT IN ('cancelled', 'returned', 'refunded')
                  GROUP BY oi.variant_id
                 """
             ),
@@ -663,16 +806,20 @@ async def _sizes(
                        COALESCE(SUM(amount), 0) AS amount
                   FROM (
                     SELECT rl.variant_id AS variant_id, rl.quantity AS quantity,
-                           rl.refund_total AS amount
+                           CASE WHEN upper(COALESCE(o.currency, :currency)) = :currency
+                                THEN rl.refund_total ELSE 0 END AS amount
                       FROM pos_return_lines rl
                       JOIN pos_receipts r
                         ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                      LEFT JOIN orders o ON o.id = rl.order_id
+                       AND o.tenant_id = rl.tenant_id
                      WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
                        AND r.issued_at >= :since AND r.issued_at < :until
                     UNION ALL
                     SELECT (line->>'variant_id')::uuid AS variant_id,
                            (line->>'quantity')::int AS quantity,
-                           (line->>'amount')::numeric AS amount
+                           CASE WHEN upper(o.currency) = :currency
+                                THEN (line->>'amount')::numeric ELSE 0 END AS amount
                       FROM orders o,
                            jsonb_array_elements(
                                COALESCE(o.extra->'returns', '[]'::jsonb)) AS rec,
@@ -1057,6 +1204,7 @@ async def homepage(
         local_now=local_now,
         show_money=gates["money"],
         show_orders=gates["orders"],
+        currency=currency,
     )
     first_day = await _first_day(session, tenant_id)
     shift = await _shift(session, tenant_id, show_money=gates["money"]) if gates["shift"] else None
@@ -1078,7 +1226,12 @@ async def homepage(
 
     sizes = (
         await _sizes(
-            session, tenant_id, today_start=today_start, now=now, show_money=gates["money"]
+            session,
+            tenant_id,
+            today_start=today_start,
+            now=now,
+            show_money=gates["money"],
+            currency=currency,
         )
         if gates["sizes"]
         else None

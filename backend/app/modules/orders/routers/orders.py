@@ -253,6 +253,14 @@ async def get_order_stages(ctx: OrdersReadCtx):
     }
 
 
+@router.get("/orders/returns/inspection-queue")
+async def get_inspection_queue(ctx: OrdersReadCtx, limit: int = Query(default=50, ge=1, le=200)):
+    """Returned pieces waiting on a human: awaiting shop receipt
+    (door-refused, still with the courier) and awaiting inspection
+    (quarantined in the building). Declared before ``/orders/{id}``."""
+    return await ReturnsService.inspection_queue(ctx.session, ctx.tenant_id, limit=limit)
+
+
 @router.get("/orders/{order_id}")
 async def get_order(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response):
     order = await OrderService.get(ctx.session, ctx.tenant_id, order_id)
@@ -600,8 +608,9 @@ class DoorOutcomeRequest(BaseModel):
 
 @router.post("/orders/{order_id}/door-outcome")
 async def door_outcome(order_id: uuid.UUID, body: DoorOutcomeRequest, ctx: OrdersMoneyCtx):
-    """Partial refusal at the door: kept goods delivered, refused
-    pieces quarantined, courier cash recorded as COD-authorized."""
+    """Partial refusal at the door: kept goods delivered, courier cash
+    recorded as COD-authorized. Refused pieces stay with the courier —
+    no restock until the shop receives the parcel (``.../receive``)."""
     await _require_not_counter_sale(ctx, order_id)
     return await ReturnsService.process_door_outcome(
         ctx.session,
@@ -617,6 +626,37 @@ async def door_outcome(order_id: uuid.UUID, body: DoorOutcomeRequest, ctx: Order
         ],
         collected_amount=body.collected_amount,
         idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
+
+
+class ReceiveLineRequest(BaseModel):
+    order_item_id: uuid.UUID
+    quantity: int = Field(gt=0)
+
+
+class ReceiveReturnRequest(BaseModel):
+    # Omitted/empty = everything still outstanding arrived.
+    lines: list[ReceiveLineRequest] = Field(default_factory=list)
+
+
+@router.post("/orders/{order_id}/returns/{return_id}/receive")
+async def receive_return(
+    order_id: uuid.UUID, return_id: str, body: ReceiveReturnRequest, ctx: OrdersMoneyCtx
+):
+    """Book door-refused pieces into the shop: the only restock, into
+    quarantine. Before this they are with the courier and inspection
+    refuses them."""
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.receive_return(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        return_id,
+        lines=[
+            {"order_item_id": line.order_item_id, "quantity": line.quantity} for line in body.lines
+        ]
+        or None,
         by_user_id=ctx.user.id,
     )
 

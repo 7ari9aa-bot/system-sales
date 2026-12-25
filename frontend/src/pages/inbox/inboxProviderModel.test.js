@@ -82,6 +82,26 @@ describe("inbox delta/reconcile helpers (extracted)", () => {
     expect(reconcileFreshMessages(existing, fresh).map((m) => m.id)).toEqual(["a", "b", "echo"]);
   });
 
+  it("reconcile never duplicates: unsaved-old echo, empty fresh, duplicate ids", () => {
+    // An unsaved echo older than the fresh window used to land in both
+    // the older bucket and the echo bucket.
+    const existing = [
+      { id: "echo", createdAt: "2026-12-25T08:00:00Z", unsaved: true },
+      { id: "old", createdAt: "2026-12-25T09:00:00Z" },
+      { id: "old", createdAt: "2026-12-25T09:00:00Z" },
+    ];
+    const fresh = [
+      { id: "a", createdAt: "2026-12-25T10:00:00Z" },
+      { id: "a", createdAt: "2026-12-25T10:00:00Z" },
+    ];
+    const polled = reconcileFreshMessages(existing, fresh, { keepOlder: true });
+    expect(polled.map((m) => m.id)).toEqual(["old", "a", "echo"]);
+    // Empty fresh page (poll raced a delete): loaded rows once, echoes last.
+    const emptied = reconcileFreshMessages(existing, [], { keepOlder: true });
+    expect(emptied.map((m) => m.id)).toEqual(["old", "echo"]);
+    expect(reconcileFreshMessages(existing, []).map((m) => m.id)).toEqual(["echo"]);
+  });
+
   it("prepends an older page without duplicates", () => {
     expect(prependOlderMessages([{ id: "b" }], [{ id: "a" }, { id: "b" }]).map((m) => m.id))
       .toEqual(["a", "b"]);

@@ -280,6 +280,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-drawer-chart { width: 540px; }
 .hp-drawer-dues, .hp-drawer-sizes { width: 460px; }
 .hp-drawer-empty { font-size: 14px; line-height: 22px; color: var(--ds-ink-muted); margin: 0; padding-block: 8px; }
+.hp-d-note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ds-ink-muted); }
 .hp-d-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .hp-d-chips > span {
   display: inline-flex; gap: 6px; align-items: baseline; padding: 6px 12px;

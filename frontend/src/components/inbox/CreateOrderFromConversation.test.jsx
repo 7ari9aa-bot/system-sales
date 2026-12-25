@@ -23,6 +23,7 @@ const conversation = {
   customerId: "cust-1",
   customer: "منى",
   channel: "whatsapp",
+  phone: "+20 101 234 5678",
 };
 
 beforeEach(() => {
@@ -39,10 +40,19 @@ beforeEach(() => {
           {
             id: "p-1",
             title: "فستان",
-            variants: [{ id: "v-1", is_active: true, price: "450", option_values: { size: "M" } }],
+            variants: [{ id: "v-1", is_active: true, price: "450", available: 3, option_values: { size: "M" } }],
           },
         ],
       });
+    }
+    if (path.startsWith("/customers/cust-1/refusal-history")) {
+      return Promise.resolve({
+        full: 1, partial: 0, total: 1, recent_180d: 1,
+        warn: true, strong_warn: false, fee_due: "60.00", events: [],
+      });
+    }
+    if (path === "/orders/deposit-quote" && opts?.method === "POST") {
+      return Promise.resolve({ deposit: "90.00", deposit_type: "percentage" });
     }
     if (path === "/orders" && opts?.method === "POST") {
       return Promise.resolve({ id: "o-1", number: "ORD-10", grand_total: "510.00" });
@@ -69,7 +79,11 @@ test("books a delivery order from the chat with a duplicate warning and idempote
   fireEvent.change(screen.getByLabelText(/عنوان التوصيل/), {
     target: { value: "12 شارع التحرير" },
   });
+  fireEvent.change(screen.getByLabelText(/المحافظة/), { target: { value: "القاهرة" } });
   fireEvent.change(screen.getByLabelText(/رسوم الشحن/), { target: { value: "60" } });
+  // Refusal history and the required deposit are named before booking.
+  expect(await screen.findByText(/رفض الاستلام عند الباب/)).toBeTruthy();
+  expect(await screen.findByText(/العربون المطلوب/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "إنشاء الطلب" }));
 
   expect(await screen.findByText(/ORD-10/)).toBeTruthy();
@@ -81,12 +95,26 @@ test("books a delivery order from the chat with a duplicate warning and idempote
     channel: "whatsapp",
     conversation_id: "conv-1",
     fulfillment_type: "delivery",
-    shipping_address: { address: "12 شارع التحرير" },
+    shipping_address: { address: "12 شارع التحرير", governorate: "القاهرة", phone: "01012345678" },
     shipping_total: 60,
     items: [{ variant_id: "v-1", quantity: 1 }],
   });
-  // Nothing was sent to the customer: the only POST is the order itself.
+  // Nothing was sent to the customer: POSTs are the internal deposit
+  // quote and the order itself — no message send anywhere.
   const posts = apiMock.mock.calls.filter(([, opts]) => opts?.method === "POST");
-  expect(posts).toHaveLength(1);
+  expect(posts.map(([path]) => path).sort()).toEqual(["/orders", "/orders/deposit-quote"]);
+  // The duplicate check includes shipped orders still with the courier.
+  const dup = apiMock.mock.calls.find(([path]) => path.startsWith("/orders?conversation_id="));
+  expect(dup[0]).toContain("shipped");
   await waitFor(() => expect(screen.getByText(/أبلغ العميل/)).toBeTruthy());
+});
+
+
+test("normalizeEgyptianMobile accepts the shapes customers type", async () => {
+  const { normalizeEgyptianMobile } = await import("./CreateOrderFromConversation");
+  expect(normalizeEgyptianMobile("+201012345678")).toBe("01012345678");
+  expect(normalizeEgyptianMobile("0020 101 234 5678")).toBe("01012345678");
+  expect(normalizeEgyptianMobile("٠١٠١٢٣٤٥٦٧٨")).toBe("01012345678");
+  expect(normalizeEgyptianMobile("12345")).toBe("");
+  expect(normalizeEgyptianMobile("")).toBe("");
 });
