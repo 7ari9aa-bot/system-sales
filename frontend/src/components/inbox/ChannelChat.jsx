@@ -1095,16 +1095,18 @@ export default function ChannelChat({
         className={cn("shrink-0 p-2 relative z-20", isWhatsApp && "px-0 py-0", isInstagram && "px-3 py-2", isMessenger && "px-4 py-3", isTelegram && "px-2 py-1 sm:px-3 sm:py-1.5")}
         style={isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isWhatsApp ? "transparent" : isTelegram ? "var(--tg-input-bg)" : isInstagram ? "var(--ig-bg)" : isMessenger ? "var(--ms-bg)" : th.inputBg, borderTop: isWhatsApp ? "none" : "1px solid " + th.inputBorder }}
       >
-        {readOnlyReason && hideConnectionNotices ? null : readOnlyReason ? (
+        {readOnlyReason && !hideConnectionNotices && (
           <div
             role="status"
             data-testid="channel-readonly-notice"
             dir={lang === "ar" ? "rtl" : "ltr"}
-            className="flex min-h-11 items-center justify-center px-4 py-2 text-center text-[12.5px] font-medium text-muted-foreground"
+            className="flex items-center justify-center px-4 py-1.5 text-center text-[12.5px] font-medium text-muted-foreground"
           >
             {readOnlyReason}
           </div>
-        ) : isWhatsApp && isRecordingVoice ? (
+        )}
+        <fieldset disabled={Boolean(readOnlyReason)} className="contents">
+        {isWhatsApp && isRecordingVoice && !readOnlyReason ? (
           <VoiceRecorder
             lang={lang}
             onCancel={() => setIsRecordingVoice(false)}
@@ -1122,6 +1124,8 @@ export default function ChannelChat({
             customerName={conversation.customer}
             lastCustomerMessageAt={conversation.lastCustomerMessageAt}
             sending={sending || uploading}
+            disabled={Boolean(readOnlyReason)}
+            disabledReason={readOnlyReason}
             lang={lang}
             fontFamily={WHATSAPP_FONT}
             onPickFile={pickFile}
@@ -1449,6 +1453,7 @@ export default function ChannelChat({
             </button>
           </div>
         )}
+        </fieldset>
       </div>
 
       {/* Contact details: WhatsApp has its own panel built from real data only. */}

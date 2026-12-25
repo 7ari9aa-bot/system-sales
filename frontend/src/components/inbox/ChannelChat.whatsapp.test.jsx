@@ -70,15 +70,15 @@ describe("ChannelChat on WhatsApp", () => {
 });
 
 describe("ChannelChat read-only preview (unconnected channel, demo data)", () => {
-  test("composer is replaced by the sending-off notice; no send surface renders", () => {
+  test("composer stays visible but disabled, with the sending-off notice above it", () => {
     const html = render([msg("m1", { text: "[تجريبي] مرحبا" })], {
       readOnlyReason: "الإرسال مقفول: القناة غير متصلة، ودي بيانات تجريبية للعرض فقط.",
     });
     expect(html).toContain('data-testid="channel-readonly-notice"');
     expect(html).toContain("الإرسال مقفول");
-    expect(html).not.toContain('data-testid="composer-input"');
-    expect(html).not.toContain('data-testid="composer-send"');
-    expect(html).not.toContain('data-testid="composer-attach"');
+    expect(html).toContain('data-testid="composer-input"');
+    expect(html).toMatch(/data-testid="composer-input"[^>]*disabled/);
+    expect(html).toContain('data-testid="composer-attach"');
     expect(html).not.toContain('data-testid="composer-send-template"');
   });
 
@@ -88,8 +88,8 @@ describe("ChannelChat read-only preview (unconnected channel, demo data)", () =>
       hideConnectionNotices: true,
     });
     expect(html).not.toContain('data-testid="channel-readonly-notice"');
-    expect(html).not.toContain("الإرسال مقفول");
-    expect(html).not.toContain('data-testid="composer-input"');
+    expect(html).toContain('data-testid="composer-input"');
+    expect(html).toMatch(/data-testid="composer-input"[^>]*disabled/);
   });
 
   test("without a read-only reason the composer renders as before", () => {
