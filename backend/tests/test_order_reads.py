@@ -25,7 +25,7 @@ from app.modules.catalog.service import CatalogService
 from app.modules.customers.service import CustomerService
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.inventory.service import InventoryService
-from app.modules.orders.models import Order, OrderStatusHistory
+from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.orders.service import OrderService
 from app.modules.platform.models import AuditLog
 
@@ -74,6 +74,8 @@ async def _order(db: AsyncSession, tenant_id: uuid.UUID, *, customer=None, qty: 
         tenant_id,
         (customer or await _buyer(db, tenant_id)).id,
         [{"variant_id": variant.id, "quantity": qty}],
+        channel="whatsapp",
+        shipping_address={"address": "12 شارع فيصل", "city": "الجيزة"},
     )
 
 
@@ -405,8 +407,28 @@ async def test_shipping_update_refuses_a_stale_version(db: AsyncSession, tenant_
 async def test_shipping_update_refuses_an_order_that_already_left(db: AsyncSession, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     order = await _order(db, tenant_id)
-    for status in ("confirmed", "processing", "shipped"):
+    for status in ("confirmed", "processing"):
         await OrderService.change_status(db, tenant_id, order.id, status)
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(
+                    OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    await OrderService.save_picking(
+        db,
+        tenant_id,
+        order.id,
+        [{"order_item_id": item.id, "picked_quantity": item.quantity} for item in items],
+    )
+    await OrderService.create_shipment(
+        db, tenant_id, order.id, carrier="Courier", tracking_number="WB-LEFT"
+    )
 
     with pytest.raises(ConflictError):
         await OrderService.update_shipping(

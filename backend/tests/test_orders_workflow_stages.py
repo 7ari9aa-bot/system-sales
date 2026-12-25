@@ -57,7 +57,15 @@ async def _order(
         currency=currency,
         fulfillment_type=fulfillment_type,
         pickup_point_name="Main branch" if fulfillment_type == "pickup" else None,
-        shipping_address=shipping_address,
+        shipping_address=(
+            shipping_address
+            if shipping_address is not None
+            else (
+                {"address": "12 شارع فيصل", "city": "الجيزة"}
+                if fulfillment_type == "delivery"
+                else None
+            )
+        ),
         extra={},
     )
     db.add(order)
@@ -463,7 +471,9 @@ async def test_detail_carries_customer_totals_and_cod_position(db: AsyncSession,
     assert payload["shipping_address_redacted"] is False
 
     # No address on file: nothing withheld, flag stays false for staff too.
-    bare = await _order(db, tenant_id, customer.id, status="pending")
+    bare = await _order(
+        db, tenant_id, customer.id, status="pending", shipping_address={}
+    )
     payload = await get_order(staff, bare.id, Response())
     assert payload["shipping_address"] is None
     assert payload["shipping_address_redacted"] is False
@@ -501,7 +511,9 @@ async def test_pickup_handover_from_processing_and_shipment_refused(db: AsyncSes
     )
 
     with pytest.raises(ConflictError):
-        await OrderService.create_shipment(db, tenant_id, pickup.id, carrier="Courier")
+        await OrderService.create_shipment(
+            db, tenant_id, pickup.id, carrier="Courier", tracking_number="WB-PICKUP"
+        )
 
     handed = await OrderService.change_status(db, tenant_id, pickup.id, "delivered")
     assert handed.status == "delivered"
@@ -648,25 +660,33 @@ async def test_shipment_failed_and_returned_from_pending_and_picked_up(
     customer = await _customer(db, tenant_id, name="Door Refusal Buyer", phone="01012345678")
 
     refused = await _order(db, tenant_id, customer.id, status="processing")
-    shipment = await OrderService.create_shipment(db, tenant_id, refused.id, carrier="Courier")
+    shipment = await OrderService.create_shipment(
+        db, tenant_id, refused.id, carrier="Courier", tracking_number="WB-REFUSED"
+    )
     assert shipment.status == "pending"
     shipment = await OrderService.set_shipment_status(
         db, tenant_id, shipment.id, "failed", by_user_id=tenant_ctx.user.id
     )
     assert shipment.status == "failed"
+    # Item 15: failure opens the problem path; the order is NOT closed
+    # until staff retry or return the parcel to the shop.
     fresh = await OrderService.get(db, tenant_id, refused.id, with_items=False)
-    assert fresh.status == "returned"
+    assert fresh.status == "shipped"
+    assert refused.id in await _ids(db, tenant_id, stage="problem")
     # Terminal stays terminal.
     with pytest.raises(ConflictError):
         await OrderService.set_shipment_status(db, tenant_id, shipment.id, "picked_up")
 
     bounced = await _order(db, tenant_id, customer.id, status="processing")
-    shipment2 = await OrderService.create_shipment(db, tenant_id, bounced.id, carrier="Courier")
+    shipment2 = await OrderService.create_shipment(
+        db, tenant_id, bounced.id, carrier="Courier", tracking_number="WB-BOUNCED"
+    )
     shipment2 = await OrderService.set_shipment_status(db, tenant_id, shipment2.id, "picked_up")
     shipment2 = await OrderService.set_shipment_status(db, tenant_id, shipment2.id, "returned")
     assert shipment2.status == "returned"
     fresh2 = await OrderService.get(db, tenant_id, bounced.id, with_items=False)
-    assert fresh2.status == "returned"
+    assert fresh2.status == "shipped"
+    assert bounced.id in await _ids(db, tenant_id, stage="problem")
     with pytest.raises(ConflictError):
         await OrderService.set_shipment_status(db, tenant_id, shipment2.id, "in_transit")
 

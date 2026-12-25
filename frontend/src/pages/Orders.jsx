@@ -23,6 +23,7 @@ import { useI18n } from "@/lib/i18n";
 import {
   ACTION_LABELS,
   CHANNEL_LABELS,
+  FAILURE_REASON_LABELS,
   ORDER_STAGES,
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -32,7 +33,9 @@ import {
   addressFields,
   ageInfo,
   canEditShipping,
+  canPartialReturn,
   canReturnOrder,
+  confirmBlockers,
   cappedAmount,
   centsMoney,
   codStages,
@@ -52,9 +55,11 @@ import {
   nextAction,
   parseItemVariant,
   placeLabel,
+  returnableQuantity,
   queueCsv,
   refundableCents,
   resolveStage,
+  shipBlockers,
   stageForOrder,
 } from "@/lib/ordersAction";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
@@ -1198,13 +1203,48 @@ function OrderDetailBody({
           .reduce((sum, payment) => sum + moneyCents(payment.refunded), 0),
       ),
   });
-  const latestShipment = shipments[shipments.length - 1] || null;
-  const action = nextAction({ ...order, remaining: centsMoney(collectableCents), cod_awaiting_settlement: centsMoney(cod.awaiting) });
+  // Head of the retry chain: a shipment no other shipment names as parent.
+  const latestShipment =
+    shipments.find(
+      (shipment) =>
+        !shipments.some((other) => other.parent_shipment_id === shipment.id),
+    ) ||
+    shipments[shipments.length - 1] ||
+    null;
+  const action = nextAction({
+    ...order,
+    remaining: centsMoney(collectableCents),
+    cod_awaiting_settlement: centsMoney(cod.awaiting),
+    latest_shipment_status: latestShipment?.status,
+  });
   const age = ageInfo(order.created_at, isAr);
 
   // Form state. This component is keyed by order id, so every field
   // below starts empty/default for each order — nothing carries over.
-  const [picked, setPicked] = useState(() => new Set());
+  // Picking is saved server-side (item 17): start from the order's own
+  // picked quantities, and every tick writes back before it counts.
+  const [picked, setPicked] = useState(
+    () =>
+      new Set(
+        (order.items || [])
+          .filter((item) => Number(item.picked_quantity || 0) >= Number(item.quantity || 0))
+          .map((item) => item.id),
+      ),
+  );
+  const [failureReason, setFailureReason] = useState("refused");
+  const [retryCarrier, setRetryCarrier] = useState("");
+  const [retryTracking, setRetryTracking] = useState("");
+  const [feeAmount, setFeeAmount] = useState("");
+  const [feeCollected, setFeeCollected] = useState("");
+  const [feeMethod, setFeeMethod] = useState("cod");
+  const [feeWaive, setFeeWaive] = useState(false);
+  const [feeCollectAmount, setFeeCollectAmount] = useState("");
+  const [returnMode, setReturnMode] = useState("return");
+  const [returnQtys, setReturnQtys] = useState({});
+  const [replacementVariants, setReplacementVariants] = useState({});
+  const [variantOptions, setVariantOptions] = useState({});
+  const [exchangeShipping, setExchangeShipping] = useState("");
+  const returnKeyRef = useRef(null);
   const [carrier, setCarrier] = useState("");
   const [tracking, setTracking] = useState("");
   const [shipNote, setShipNote] = useState("");
@@ -1477,6 +1517,51 @@ function OrderDetailBody({
           )}
         </p>
       )}
+
+      {!counterSale &&
+        ["pending", "confirmed", "processing"].includes(order.status) &&
+        (order.gate_blockers || []).length > 0 && (
+          <div
+            role="alert"
+            className="mt-4 rounded-[12px] border border-warning/50 bg-warning-soft/40 px-4 py-3 text-[14px] leading-[22px]"
+          >
+            <p className="font-semibold">
+              {isAr
+                ? order.status === "pending"
+                  ? "قبل التأكيد لازم:"
+                  : "قبل الشحن لازم:"
+                : order.status === "pending"
+                  ? "Before confirming:"
+                  : "Before shipping:"}
+            </p>
+            <ul className="mt-1 list-inside list-disc">
+              {(order.gate_blockers || []).map((code) => (
+                <li key={code}>
+                  {code === "address" &&
+                    (isAr
+                      ? pickup
+                        ? "تسجيل نقطة الاستلام"
+                        : "إضافة عنوان التوصيل (شارع ومدينة/محافظة)"
+                      : pickup
+                        ? "Record the pickup point"
+                        : "Add the delivery address (street and city/governorate)")}
+                  {code === "deposit" &&
+                    (isAr
+                      ? `تحصيل العربون: مطلوب ${money(order.deposit?.required)} وصل المحل ${money(order.deposit?.collected)} ولسه ${money(order.deposit?.shortfall)}`
+                      : `Collect the deposit: ${money(order.deposit?.required)} required, ${money(order.deposit?.collected)} in shop, ${money(order.deposit?.shortfall)} still due`)}
+                  {code === "picking" &&
+                    (isAr
+                      ? "إكمال تجهيز كل القطع من الرف"
+                      : "Finish picking every piece")}
+                  {code === "reservation" &&
+                    (isAr
+                      ? "حجز المخزون للطلب (هيتاخد عند التأكيد/الشحن لو متاح)"
+                      : "Reserve the stock (taken at confirm/ship when available)")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       {counterSale && (
         <div className="mt-4">
           <p className="text-[14px] leading-[22px] text-muted-foreground">
@@ -1494,11 +1579,12 @@ function OrderDetailBody({
       <section className="mt-6" aria-label={isAr ? "قطع الطلب" : "Order items"}>
         <h2 className={cn(sectionTitle, "flex flex-wrap items-baseline gap-2")}>
           {isAr ? "القطع" : "Items"}
-          {!counterSale && (
+          {!counterSale &&
+            ["pending", "confirmed", "processing"].includes(order.status) && (
             <span className={cn(secondary, "ms-auto font-normal")}>
               {isAr
-                ? `علّم اللي اتجمع من الرف (${picked.size}/${(order.items || []).length}) — تعليم محلي لا يُحفظ`
-                : `Tick what you picked (${picked.size}/${(order.items || []).length}) — local only, not saved`}
+                ? `علّم اللي اتجمع من الرف (${picked.size}/${(order.items || []).length}) — بيتحفظ وبيقفل الشحن لحد ما يكمل`
+                : `Tick what you picked (${picked.size}/${(order.items || []).length}) — saved, and shipping waits for it`}
             </span>
           )}
         </h2>
@@ -1512,14 +1598,37 @@ function OrderDetailBody({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() =>
+                    disabled={
+                      !editable ||
+                      Boolean(busy) ||
+                      !["pending", "confirmed", "processing"].includes(order.status)
+                    }
+                    onChange={(event) => {
+                      const nextPicked = event.target.checked;
                       setPicked((previous) => {
                         const next = new Set(previous);
-                        if (next.has(item.id)) next.delete(item.id);
-                        else next.add(item.id);
+                        if (nextPicked) next.add(item.id);
+                        else next.delete(item.id);
                         return next;
-                      })
-                    }
+                      });
+                      act(
+                        `picking-${item.id}`,
+                        () =>
+                          api(`/orders/${order.id}/picking`, {
+                            method: "PATCH",
+                            body: {
+                              lines: [
+                                {
+                                  order_item_id: item.id,
+                                  picked_quantity: nextPicked ? item.quantity : 0,
+                                },
+                              ],
+                            },
+                          }),
+                        "اتحفظ تجهيز القطعة.",
+                        "Picking saved.",
+                      );
+                    }}
                     aria-label={
                       isAr ? `اتجمع: ${variant.name}` : `Picked: ${variant.name}`
                     }
@@ -1542,6 +1651,14 @@ function OrderDetailBody({
                     {" · "}
                     {isAr ? "سعر القطعة" : "Unit"}{" "}
                     <bdi className="tabular-nums">{money(item.unit_price)}</bdi>
+                    {Number(item.returned_quantity || 0) > 0 && (
+                      <span className="font-semibold text-destructive">
+                        {" · "}
+                        {isAr
+                          ? `رجع منها ${item.returned_quantity}`
+                          : `${item.returned_quantity} returned`}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="shrink-0 text-[14px] font-semibold leading-[22px] tabular-nums [unicode-bidi:normal]">
@@ -1619,6 +1736,25 @@ function OrderDetailBody({
             <span className="text-muted-foreground">· {isAr ? "استُرد" : "refunded"} <bdi className="tabular-nums">{money(order.refunded_total)}</bdi></span>
           )}
         </p>
+        {!counterSale && order.deposit && moneyCents(order.deposit.required) > 0 && (
+          <p className="mt-2 text-[14px] leading-[22px]">
+            <span className="font-semibold">{isAr ? "العربون: " : "Deposit: "}</span>
+            {isAr
+              ? `مطلوب ${money(order.deposit.required)} · وصل المحل ${money(order.deposit.collected)}`
+              : `${money(order.deposit.required)} required · ${money(order.deposit.collected)} in shop`}
+            {moneyCents(order.deposit.shortfall) > 0 ? (
+              <span className="font-semibold text-destructive">
+                {isAr
+                  ? ` · لسه ${money(order.deposit.shortfall)} قبل التأكيد/الشحن`
+                  : ` · ${money(order.deposit.shortfall)} still due before confirm/ship`}
+              </span>
+            ) : (
+              <span className="font-semibold text-success">
+                {isAr ? " · مكتمل" : " · satisfied"}
+              </span>
+            )}
+          </p>
+        )}
         {counterSale && payments.length === 0 && (
           <p className="mt-2 text-[14px] leading-[22px] text-muted-foreground">
             {isAr
@@ -1667,7 +1803,7 @@ function OrderDetailBody({
             : isAr
               ? "عنوان التوصيل"
               : "Delivery address"}
-          {editable && canEditShipping(order) && !order.shipping_address_redacted && !editingAddress && (
+          {editable && canEditShipping(order, latestShipment) && !order.shipping_address_redacted && !editingAddress && (
             <button
               type="button"
               onClick={() => {
@@ -1892,8 +2028,8 @@ function OrderDetailBody({
                     api(`/orders/${order.id}/shipments`, {
                       method: "POST",
                       body: {
-                        carrier: carrier.trim() || null,
-                        tracking_number: tracking.trim() || null,
+                        carrier: carrier.trim(),
+                        tracking_number: tracking.trim(),
                         note: shipNote.trim() || null,
                       },
                     }),
@@ -1908,8 +2044,8 @@ function OrderDetailBody({
               </h3>
               <p className={secondary}>
                 {isAr
-                  ? "سلّم الطرد لشركة الشحن أو المندوب الذي تتعامل معه، ثم سجّل بياناته هنا. لا توجد شركة شحن خارجية مرتبطة تلقائيًا."
-                  : "Hand the parcel to the courier you work with, then record its details here. No external carrier is connected automatically."}
+                  ? "سلّم الطرد لشركة الشحن أو المندوب الذي تتعامل معه، ثم سجّل البوليصة هنا — الشركة ورقم التتبع إلزاميان، والشحن مقفول لحد ما العنوان والعربون والتجهيز يكملوا. لا توجد شركة شحن خارجية مرتبطة تلقائيًا."
+                  : "Hand the parcel to the courier you work with, then record the waybill here — carrier and tracking are required, and shipping stays locked until address, deposit and picking are complete. No external carrier is connected automatically."}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className={fieldLabel}>
@@ -1917,6 +2053,7 @@ function OrderDetailBody({
                   <input
                     value={carrier}
                     onChange={(e) => setCarrier(e.target.value)}
+                    required
                     maxLength={63}
                     className={cn(inputClass, "mt-1")}
                     placeholder={isAr ? "مثال: مندوب المتجر" : "e.g. Shop courier"}
@@ -1927,6 +2064,7 @@ function OrderDetailBody({
                   <input
                     value={tracking}
                     onChange={(e) => setTracking(e.target.value)}
+                    required
                     maxLength={127}
                     dir="ltr"
                     className={cn(inputClass, "mt-1 text-start tabular-nums")}
@@ -1942,12 +2080,28 @@ function OrderDetailBody({
                   className={cn(inputClass, "mt-1")}
                 />
               </label>
-              <button type="submit" disabled={Boolean(busy)} className={btnAccent}>
+              <button
+                type="submit"
+                disabled={
+                  Boolean(busy) ||
+                  !carrier.trim() ||
+                  !tracking.trim() ||
+                  shipBlockers(order).filter((code) => code !== "reservation").length > 0
+                }
+                className={btnAccent}
+              >
                 {busy === "shipment" && (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 )}
                 {isAr ? "تسجيل الشحنة" : "Record shipment"}
               </button>
+              {shipBlockers(order).filter((code) => code !== "reservation").length > 0 && (
+                <p className={secondary}>
+                  {isAr
+                    ? "الشحن مقفول: كمّل العنوان/العربون/التجهيز من التنبيه فوق الأول."
+                    : "Shipping is locked: complete address/deposit/picking above first."}
+                </p>
+              )}
             </form>
           )}
 
@@ -1994,14 +2148,24 @@ function OrderDetailBody({
                         className="flex flex-wrap items-center gap-2 rounded-[8px] border border-destructive/40 bg-destructive/5 p-2"
                       >
                         <span className="text-[12px] font-medium leading-[18px]">
-                          {next === "failed"
-                            ? isAr
-                              ? "تعذر التسليم يبدأ مرتجع الشحن ويرجع البضاعة للمخزون. متأكد؟"
-                              : "Failed delivery starts the shipping return and restocks the goods. Sure?"
-                            : isAr
-                              ? "عودة الطرد تبدأ مرتجع الشحن وترجع البضاعة للمخزون. متأكد؟"
-                              : "A returned parcel starts the shipping return and restocks the goods. Sure?"}
+                          {isAr
+                            ? "ده بيفتح مسار المشكلة بس — الطلب ما بيقفلش. بعدها تختار إعادة المحاولة بعنوان مصحح أو عودة الطرد للمحل برسوم رفض."
+                            : "This only opens the problem path — the order does not close. Next you choose retry with a corrected address, or return-to-shop with a refusal fee."}
                         </span>
+                        <label className={fieldLabel}>
+                          {isAr ? "سبب التعذر" : "Failure reason"}
+                          <select
+                            value={failureReason}
+                            onChange={(e) => setFailureReason(e.target.value)}
+                            className={cn(inputClass, "mt-1 h-8 w-auto")}
+                          >
+                            {Object.entries(FAILURE_REASON_LABELS).map(([code, pair]) => (
+                              <option key={code} value={code}>
+                                {label(pair, isAr)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                         <button
                           type="button"
                           disabled={Boolean(busy)}
@@ -2011,14 +2175,10 @@ function OrderDetailBody({
                               () =>
                                 api(`/shipments/${latestShipment.id}/status`, {
                                   method: "POST",
-                                  body: { status: next },
+                                  body: { status: next, failure_reason: failureReason },
                                 }),
-                              next === "failed"
-                                ? "تم تسجيل تعذر التسليم وبدء مرتجع الشحن."
-                                : "تم تسجيل عودة الطرد وبدء مرتجع الشحن.",
-                              next === "failed"
-                                ? "Delivery failure recorded; shipping return started."
-                                : "Parcel return recorded; shipping return started.",
+                              "اتسجلت مشكلة الشحنة — اختار إعادة المحاولة أو العودة للمحل.",
+                              "Shipment problem recorded — choose retry or return-to-shop.",
                             ).then((ok) => ok && setConfirmingShipmentExit(null))
                           }
                           className={btnDanger}
@@ -2095,9 +2255,259 @@ function OrderDetailBody({
             </div>
           )}
 
+
+          {/* Failed parcel: retry with corrected address, or return to
+              shop with a refusal fee (item 15). */}
+          {(editable || moneyEditable) &&
+            order.status === "shipped" &&
+            latestShipment &&
+            ["failed", "returned"].includes(latestShipment.status) && (
+              <div
+                id="order-shipment-problem"
+                className="space-y-4 rounded-[12px] border border-destructive/40 bg-destructive/5 p-4"
+              >
+                <div>
+                  <h3 className={sectionTitle}>
+                    {isAr ? "مشكلة في التسليم" : "Delivery problem"}
+                  </h3>
+                  <p className={cn(secondary, "mt-1")}>
+                    {label(
+                      FAILURE_REASON_LABELS[latestShipment.failure_reason],
+                      isAr,
+                      latestShipment.failure_reason,
+                    )}
+                    {latestShipment.tracking_number && (
+                      <>
+                        {" · "}
+                        <bdi className="tabular-nums">{latestShipment.tracking_number}</bdi>
+                      </>
+                    )}
+                    {isAr
+                      ? " — الطلب لسه مفتوح. صحّح العنوان من قسم العنوان فوق لو غلط، وبعدين أعد المحاولة ببوليصة جديدة، أو رجّع الطرد للمحل."
+                      : " — the order is still open. Correct the address above if it is wrong, then retry with a new waybill, or return the parcel to the shop."}
+                  </p>
+                </div>
+                {editable && (
+                  <form
+                    className="space-y-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      act(
+                        "shipment-retry",
+                        () =>
+                          api(
+                            `/orders/${order.id}/shipments/${latestShipment.id}/retry`,
+                            {
+                              method: "POST",
+                              body: {
+                                carrier: retryCarrier.trim(),
+                                tracking_number: retryTracking.trim(),
+                              },
+                            },
+                          ),
+                        "اتسجلت إعادة المحاولة ببوليصة جديدة.",
+                        "Retry recorded with a new waybill.",
+                      );
+                    }}
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className={fieldLabel}>
+                        {isAr ? "شركة الشحن أو المندوب" : "Carrier or courier"}
+                        <input
+                          value={retryCarrier}
+                          onChange={(e) => setRetryCarrier(e.target.value)}
+                          required
+                          maxLength={63}
+                          className={cn(inputClass, "mt-1")}
+                        />
+                      </label>
+                      <label className={fieldLabel}>
+                        {isAr ? "رقم بوليصة جديدة" : "New waybill number"}
+                        <input
+                          value={retryTracking}
+                          onChange={(e) => setRetryTracking(e.target.value)}
+                          required
+                          maxLength={127}
+                          dir="ltr"
+                          className={cn(inputClass, "mt-1 text-start tabular-nums")}
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={Boolean(busy) || !retryCarrier.trim() || !retryTracking.trim()}
+                      className={btnAccent}
+                    >
+                      {busy === "shipment-retry" && (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      )}
+                      {isAr ? "إعادة محاولة التسليم" : "Retry delivery"}
+                    </button>
+                  </form>
+                )}
+                {moneyEditable && (
+                  <form
+                    className="space-y-3 border-t border-destructive/20 pt-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      act(
+                        "return-to-shop",
+                        () =>
+                          api(
+                            `/orders/${order.id}/shipments/${latestShipment.id}/return-to-shop`,
+                            {
+                              method: "POST",
+                              body: {
+                                refusal_fee_amount: feeAmount.trim() || null,
+                                fee_collected_amount: feeCollected.trim() || null,
+                                fee_method: feeMethod,
+                                fee_received_in_shop: feeMethod === "cash",
+                                waive_fee: feeWaive,
+                              },
+                            },
+                          ),
+                        "رجع الطرد للمحل واتقفل الطلب مرتجع.",
+                        "Parcel returned to shop; order closed as returned.",
+                      );
+                    }}
+                  >
+                    <p className={secondary}>
+                      {isAr
+                        ? "عودة للمحل بترجع البضاعة للمخزون وبتقفل الطلب. رسوم الرفض (مصاريف الشحن) منفصلة عن فلوس البضاعة: اللي اتحصّل منها مع المندوب بيتسجل COD وبيتورّد، واللي لسه ما اتحصّلش بيبقى مستحق على العميل."
+                        : "Return-to-shop restocks and closes the order. The refusal fee is separate from goods money: what the courier collected rides COD settlement, what is uncollected stays due from the customer."}
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <label className={fieldLabel}>
+                        {isAr ? "رسوم الرفض" : "Refusal fee"}
+                        <input
+                          value={feeAmount}
+                          onChange={(e) => setFeeAmount(e.target.value)}
+                          inputMode="decimal"
+                          dir="ltr"
+                          placeholder="0.00"
+                          className={cn(inputClass, "mt-1 text-start tabular-nums")}
+                        />
+                      </label>
+                      <label className={fieldLabel}>
+                        {isAr ? "اتحصّل منها" : "Collected of it"}
+                        <input
+                          value={feeCollected}
+                          onChange={(e) => setFeeCollected(e.target.value)}
+                          inputMode="decimal"
+                          dir="ltr"
+                          placeholder="0.00"
+                          className={cn(inputClass, "mt-1 text-start tabular-nums")}
+                        />
+                      </label>
+                      <label className={fieldLabel}>
+                        {isAr ? "طريقة تحصيل الرسوم" : "Fee collected via"}
+                        <select
+                          value={feeMethod}
+                          onChange={(e) => setFeeMethod(e.target.value)}
+                          className={cn(inputClass, "mt-1")}
+                        >
+                          <option value="cod">
+                            {isAr ? "مع المندوب (COD)" : "With courier (COD)"}
+                          </option>
+                          <option value="cash">
+                            {isAr ? "وصلت المحل نقدًا" : "Cash in shop"}
+                          </option>
+                        </select>
+                      </label>
+                    </div>
+                    <label className="flex items-center gap-2 text-[14px] leading-[22px]">
+                      <input
+                        type="checkbox"
+                        checked={feeWaive}
+                        onChange={(e) => setFeeWaive(e.target.checked)}
+                        className="h-4 w-4 accent-[hsl(var(--primary))]"
+                      />
+                      {isAr ? "إعفاء العميل من رسوم الرفض" : "Waive the refusal fee"}
+                    </label>
+                    <button type="submit" disabled={Boolean(busy)} className={btnDanger}>
+                      {busy === "return-to-shop" && (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      )}
+                      {isAr ? "عودة الطرد للمحل وإقفال الطلب" : "Return to shop and close"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+          {/* Refusal fee still due: collect or waive (item 15). */}
+          {moneyEditable && order.refusal_fee && moneyCents(order.refusal_fee.due) > 0 && (
+            <form
+              className="space-y-3 rounded-[12px] border border-warning/50 bg-warning-soft/40 p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const amount = cappedAmount(
+                  feeCollectAmount,
+                  moneyCents(order.refusal_fee.due),
+                );
+                if (!amount) {
+                  setFormError(amountError);
+                  return;
+                }
+                setFormError(null);
+                act(
+                  "refusal-fee-collect",
+                  () =>
+                    api(`/orders/${order.id}/refusal-fee/collect`, {
+                      method: "POST",
+                      body: { amount, method: "cash", received_in_shop: true },
+                    }),
+                  "اتسجل تحصيل رسوم الرفض.",
+                  "Refusal fee collection recorded.",
+                );
+              }}
+            >
+              <h3 className={sectionTitle}>
+                {isAr ? "رسوم رفض مستحقة" : "Refusal fee due"}
+              </h3>
+              <p className={secondary}>
+                {isAr
+                  ? `رسوم الرفض ${money(order.refusal_fee.amount)} · اتحصّل ${money(order.refusal_fee.collected)} · لسه ${money(order.refusal_fee.due)} على العميل.`
+                  : `Fee ${money(order.refusal_fee.amount)} · collected ${money(order.refusal_fee.collected)} · ${money(order.refusal_fee.due)} still due from the customer.`}
+              </p>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className={fieldLabel}>
+                  {isAr ? "المبلغ المحصّل في المحل" : "Collected in shop"}
+                  <input
+                    value={feeCollectAmount}
+                    onChange={(e) => setFeeCollectAmount(e.target.value)}
+                    inputMode="decimal"
+                    dir="ltr"
+                    className={cn(inputClass, "mt-1 w-40 text-start tabular-nums")}
+                  />
+                </label>
+                <button type="submit" disabled={Boolean(busy)} className={btnAccent}>
+                  {isAr ? "تسجيل التحصيل" : "Record collection"}
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    act(
+                      "refusal-fee-waive",
+                      () =>
+                        api(`/orders/${order.id}/refusal-fee/waive`, { method: "POST" }),
+                      "تم إعفاء العميل من رسوم الرفض.",
+                      "Refusal fee waived.",
+                    )
+                  }
+                  className={btnGhost}
+                >
+                  {isAr ? "إعفاء من الرسوم" : "Waive fee"}
+                </button>
+              </div>
+            </form>
+          )}
+
           {moneyEditable &&
             !pickup &&
             ["shipped", "delivered", "completed"].includes(order.status) &&
+            !["failed", "returned"].includes(latestShipment?.status) &&
             collectableCents > 0 && (
               <form
                 id="order-cod-collection-form"
@@ -2667,6 +3077,282 @@ function OrderDetailBody({
         </section>
       )}
 
+
+      {/* Partial return / size-colour exchange after delivery (item 14),
+          plus the recorded returns history. */}
+      {!counterSale && (order.returns || []).length > 0 && (
+        <section className="mt-6" aria-label={isAr ? "سجل المرتجعات" : "Returns history"}>
+          <h2 className={sectionTitle}>{isAr ? "مرتجعات واستبدالات" : "Returns & exchanges"}</h2>
+          <ul className="mt-2 space-y-2">
+            {(order.returns || []).map((entry, index) => (
+              <li
+                key={entry.idempotency_key || index}
+                className="rounded-[12px] border border-border px-4 py-3 text-[14px] leading-[22px]"
+              >
+                <span className="font-semibold">
+                  {entry.kind === "exchange"
+                    ? isAr
+                      ? "استبدال"
+                      : "Exchange"
+                    : isAr
+                      ? "مرتجع جزئي"
+                      : "Partial return"}
+                </span>
+                {" · "}
+                {isAr
+                  ? `قيمة الراجع ${money(entry.returned_amount)}`
+                  : `Returned value ${money(entry.returned_amount)}`}
+                {entry.kind === "exchange" && (
+                  <>
+                    {" · "}
+                    {isAr
+                      ? `البديل ${money(entry.replacement_total)} · رصيد الراجع ${money(entry.credit_applied)}`
+                      : `Replacement ${money(entry.replacement_total)} · credit ${money(entry.credit_applied)}`}
+                    {moneyCents(entry.amount_due) > 0 &&
+                      (isAr
+                        ? ` · على العميل ${money(entry.amount_due)}`
+                        : ` · customer owes ${money(entry.amount_due)}`)}
+                    {entry.replacement_order_id && (
+                      <>
+                        {" · "}
+                        <Link
+                          to={`/orders?order=${entry.replacement_order_id}`}
+                          className="font-semibold text-primary underline"
+                        >
+                          {isAr
+                            ? `طلب البديل ${entry.replacement_order_number || ""}`
+                            : `Replacement order ${entry.replacement_order_number || ""}`}
+                        </Link>
+                      </>
+                    )}
+                  </>
+                )}
+                {moneyCents(entry.refund_due) > 0 && (
+                  <span className="font-semibold text-destructive">
+                    {isAr
+                      ? ` · مستحق رد ${money(entry.refund_due)} من سجل الدفع`
+                      : ` · ${money(entry.refund_due)} refund due from the payment ledger`}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {moneyEditable && canPartialReturn(order) && (
+        <section className="mt-6" aria-label={isAr ? "مرتجع جزئي أو استبدال" : "Partial return or exchange"}>
+          <h2 className={sectionTitle}>
+            {isAr ? "مرتجع جزئي / استبدال مقاس أو لون" : "Partial return / size-colour exchange"}
+          </h2>
+          <p className={cn(secondary, "mt-1")}>
+            {isAr
+              ? "اختار القطع الراجعة وعددها. الراجع بيرجع للمخزون وقيمته بتتخصم من الطلب؛ لو وصلت فلوسه المحل بيبان مستحق رد. الاستبدال بيفتح طلب بديل بنفس الموديل وبيحسب فرق السعر."
+              : "Pick the returning pieces and quantities. They restock and their value leaves the order total; money already in shop shows as refund due. Exchange opens a replacement order of the same model and states the price difference."}
+          </p>
+          <form
+            className="mt-3 space-y-3 rounded-[12px] border border-border p-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const lines = (order.items || [])
+                .filter((item) => Number(returnQtys[item.id] || 0) > 0)
+                .map((item) => ({
+                  order_item_id: item.id,
+                  quantity: Number(returnQtys[item.id]),
+                }));
+              if (!lines.length) {
+                setFormError(
+                  isAr ? "اختار قطعة راجعة واحدة على الأقل." : "Choose at least one returning piece.",
+                );
+                return;
+              }
+              if (!returnKeyRef.current) {
+                returnKeyRef.current = `orders-ui-${order.id}-${Date.now()}`;
+              }
+              const key = returnKeyRef.current;
+              setFormError(null);
+              let ok = false;
+              if (returnMode === "exchange") {
+                const exchangeLines = lines.map((line) => ({
+                  order_item_id: line.order_item_id,
+                  quantity: line.quantity,
+                  replacement_variant_id: replacementVariants[line.order_item_id],
+                }));
+                if (exchangeLines.some((line) => !line.replacement_variant_id)) {
+                  setFormError(
+                    isAr
+                      ? "اختار المقاس/اللون البديل لكل قطعة راجعة."
+                      : "Choose the replacement size/colour for each returning piece.",
+                  );
+                  return;
+                }
+                ok = await act(
+                  "exchange",
+                  () =>
+                    api(`/orders/${order.id}/exchange`, {
+                      method: "POST",
+                      body: {
+                        lines: exchangeLines,
+                        shipping_total: exchangeShipping.trim() || null,
+                        idempotency_key: key,
+                      },
+                    }),
+                  "تم الاستبدال واتفتح طلب البديل — فرق السعر باين في سجل المرتجعات.",
+                  "Exchange done; replacement order opened — the difference is in the returns history.",
+                );
+              } else {
+                ok = await act(
+                  "partial-return",
+                  () =>
+                    api(`/orders/${order.id}/partial-return`, {
+                      method: "POST",
+                      body: { lines, idempotency_key: key },
+                    }),
+                  "اتسجل المرتجع الجزئي ورجعت القطع للمخزون.",
+                  "Partial return recorded and restocked.",
+                );
+              }
+              if (ok) {
+                returnKeyRef.current = null;
+                setReturnQtys({});
+                setReplacementVariants({});
+              }
+            }}
+          >
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={isAr ? "نوع العملية" : "Operation"}>
+              {[
+                ["return", isAr ? "مرتجع" : "Return"],
+                ["exchange", isAr ? "استبدال" : "Exchange"],
+              ].map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={returnMode === value}
+                  onClick={() => setReturnMode(value)}
+                  className={returnMode === value ? btnAccent : btnGhost}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <ul className="space-y-3">
+              {(order.items || [])
+                .filter((item) => returnableQuantity(item) > 0)
+                .map((item) => {
+                  const variant = parseItemVariant(item);
+                  const qty = Number(returnQtys[item.id] || 0);
+                  const options = variantOptions[item.id] || [];
+                  return (
+                    <li key={item.id} className="flex flex-wrap items-end gap-3 border-b border-border pb-3">
+                      <span className="min-w-40 flex-1">
+                        <span className="block text-[14px] font-semibold leading-[22px]">
+                          <bdi>{variant.name}</bdi>
+                        </span>
+                        <span className={secondary}>
+                          {variant.variant && <bdi>{variant.variant}</bdi>}
+                          {isAr
+                            ? ` · قابل للرجوع ${returnableQuantity(item)} من ${item.quantity}`
+                            : ` · ${returnableQuantity(item)} of ${item.quantity} returnable`}
+                        </span>
+                      </span>
+                      <label className={fieldLabel}>
+                        {isAr ? "عدد الراجع" : "Returning"}
+                        <input
+                          type="number"
+                          min="0"
+                          max={returnableQuantity(item)}
+                          value={returnQtys[item.id] ?? ""}
+                          onChange={(e) =>
+                            setReturnQtys((previous) => ({
+                              ...previous,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          className={cn(inputClass, "mt-1 w-24 tabular-nums")}
+                        />
+                      </label>
+                      {returnMode === "exchange" && qty > 0 && (
+                        <label className={fieldLabel}>
+                          {isAr ? "المقاس/اللون البديل" : "Replacement size/colour"}
+                          <select
+                            value={replacementVariants[item.id] || ""}
+                            onFocus={async () => {
+                              if (!item.product_id || variantOptions[item.id]) return;
+                              try {
+                                const answer = await api(
+                                  `/products/${item.product_id}/variants`,
+                                );
+                                setVariantOptions((previous) => ({
+                                  ...previous,
+                                  [item.id]: Array.isArray(answer) ? answer : answer?.items || [],
+                                }));
+                              } catch {
+                                setFormError(
+                                  isAr
+                                    ? "تعذر تحميل مقاسات/ألوان الموديل."
+                                    : "Could not load the model's variants.",
+                                );
+                              }
+                            }}
+                            onChange={(e) =>
+                              setReplacementVariants((previous) => ({
+                                ...previous,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            className={cn(inputClass, "mt-1 w-56")}
+                          >
+                            <option value="">{isAr ? "اختار البديل" : "Choose replacement"}</option>
+                            {options.map((option) => (
+                              <option key={option.id} value={option.id}>
+                                {option.title ||
+                                  Object.values(option.option_values || {})
+                                    .filter(Boolean)
+                                    .join(" / ") ||
+                                  [option.size, option.color].filter(Boolean).join(" / ") ||
+                                  option.sku ||
+                                  option.id}
+                                {option.sku ? ` · ${option.sku}` : ""}
+                                {option.price ? ` · ${money(option.price)}` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </li>
+                  );
+                })}
+            </ul>
+            {returnMode === "exchange" && (
+              <label className={fieldLabel}>
+                {isAr ? "مصاريف شحن الاستبدال (اختياري)" : "Exchange shipping (optional)"}
+                <input
+                  value={exchangeShipping}
+                  onChange={(e) => setExchangeShipping(e.target.value)}
+                  inputMode="decimal"
+                  dir="ltr"
+                  placeholder="0.00"
+                  className={cn(inputClass, "mt-1 w-40 text-start tabular-nums")}
+                />
+              </label>
+            )}
+            <button type="submit" disabled={Boolean(busy)} className={btnAccent}>
+              {(busy === "partial-return" || busy === "exchange") && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              {returnMode === "exchange"
+                ? isAr
+                  ? "تنفيذ الاستبدال"
+                  : "Do the exchange"
+                : isAr
+                  ? "تسجيل المرتجع الجزئي"
+                  : "Record partial return"}
+            </button>
+          </form>
+        </section>
+      )}
+
       {/* Cancel / return: two-step, at the end, never the primary. */}
       {moneyEditable &&
         ((order.status === "pending" || order.status === "confirmed") ||
@@ -2814,7 +3500,17 @@ function OrderDetailBody({
             {editable && action === "confirm" && (
               <button
                 type="button"
-                disabled={Boolean(busy)}
+                disabled={
+                  Boolean(busy) ||
+                  confirmBlockers(order).filter((code) => code !== "reservation").length > 0
+                }
+                title={
+                  confirmBlockers(order).filter((code) => code !== "reservation").length > 0
+                    ? isAr
+                      ? "كمّل العنوان/العربون من التنبيه فوق الأول"
+                      : "Complete address/deposit above first"
+                    : undefined
+                }
                 onClick={() => changeStatus("confirmed", "تم تأكيد الطلب.", "Order confirmed.")}
                 className={btnAccent}
               >
@@ -2919,6 +3615,15 @@ function OrderDetailBody({
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 )}
                 {isAr ? "تم التسليم" : "Mark delivered"}
+              </button>
+            )}
+            {(editable || moneyEditable) && action === "shipment_problem" && (
+              <button
+                type="button"
+                onClick={() => scrollToForm("order-shipment-problem")}
+                className={btnDanger}
+              >
+                {isAr ? "حل مشكلة التسليم" : "Resolve delivery problem"}
               </button>
             )}
             {editable && action === "ship" && (

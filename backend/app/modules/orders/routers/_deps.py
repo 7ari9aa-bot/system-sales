@@ -113,6 +113,7 @@ def _order_detail_out(
     *,
     permission_codes: set[str],
     customer: tuple[str | None, str | None] | None = None,
+    gates: dict | None = None,
 ) -> dict:
     """One order, read the way the correction screens read it (§146-guarded).
 
@@ -124,6 +125,7 @@ def _order_detail_out(
     is never flattened into a zero remaining.
     """
     items = getattr(order, "items", [])
+    gate_items = {row["order_item_id"]: row for row in (gates or {}).get("items") or []}
     customer_name, customer_phone = customer if customer else (None, None)
     net_collected = position["net_collected"]
     balance = Decimal(str(order.grand_total)) - Decimal(str(net_collected))
@@ -167,6 +169,37 @@ def _order_detail_out(
         "cod_awaiting_settlement": str(position.get("cod_awaiting_settlement", "0.00")),
         "cod_settled": str(position.get("cod_settled", "0.00")),
         "cod_refunded": str(position.get("cod_refunded", "0.00")),
+        # Fulfilment gates (items 14-17), stated by the server: the screen
+        # shows blockers from these facts and never re-derives a gate.
+        "address_ok": (gates or {}).get("address_ok"),
+        "picking_complete": (gates or {}).get("picking_complete"),
+        "reservation_ok": (gates or {}).get("reservation_ok"),
+        "gate_blockers": (gates or {}).get("blockers") or [],
+        "deposit": (
+            {
+                "required": str(gates["deposit"]["required"]),
+                "collected": str(gates["deposit"]["collected"]),
+                "shortfall": str(gates["deposit"]["shortfall"]),
+                "satisfied": gates["deposit"]["satisfied"],
+                "policy_version": gates["deposit"]["policy_version"],
+                "deposit_type": gates["deposit"]["deposit_type"],
+            }
+            if gates and gates.get("deposit")
+            else None
+        ),
+        "returns": (gates or {}).get("returns") or [],
+        "refusal_fee": (
+            {
+                "amount": str(gates["refusal_fee"]["amount"]),
+                "collected": str(gates["refusal_fee"]["collected"]),
+                "due": str(gates["refusal_fee"]["due"]),
+                "status": gates["refusal_fee"]["status"],
+                "shipment_id": gates["refusal_fee"].get("shipment_id"),
+                "awaiting_settlement": str(position.get("refusal_fee_awaiting_settlement", "0.00")),
+            }
+            if gates and gates.get("refusal_fee")
+            else None
+        ),
         "shipping_address": order.shipping_address,
         # True only when an address exists but §146 withholds it: the
         # screen hides address editing then, instead of offering to
@@ -203,6 +236,9 @@ def _order_detail_out(
                 "title": item.title,
                 "sku": item.sku,
                 "quantity": item.quantity,
+                "product_id": gate_items.get(str(item.id), {}).get("product_id"),
+                "picked_quantity": gate_items.get(str(item.id), {}).get("picked_quantity", 0),
+                "returned_quantity": gate_items.get(str(item.id), {}).get("returned_quantity", 0),
                 "unit_price": str(item.unit_price),
                 "discount_pct": str(getattr(item, "discount_pct", "0")),
                 "total": str(item.total),
@@ -254,6 +290,12 @@ def _shipment_out(shipment: Shipment) -> dict:
         "carrier": shipment.carrier,
         "tracking_number": shipment.tracking_number,
         "status": shipment.status,
+        "failure_reason": getattr(shipment, "failure_reason", None),
+        "parent_shipment_id": (
+            str(shipment.parent_shipment_id)
+            if getattr(shipment, "parent_shipment_id", None)
+            else None
+        ),
         "shipped_at": shipment.shipped_at.isoformat() if shipment.shipped_at else None,
         "delivered_at": (shipment.delivered_at.isoformat() if shipment.delivered_at else None),
         "label_url": shipment.label_url,

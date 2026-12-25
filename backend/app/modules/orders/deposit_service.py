@@ -209,27 +209,7 @@ class DepositService:
                 tax_total=order.tax_total,
                 grand_total=order.grand_total,
             )
-        collected = (
-            select(func.coalesce(func.sum(OrderPayment.amount), 0))
-            .where(
-                OrderPayment.tenant_id == tenant_id,
-                OrderPayment.order_id == order.id,
-                OrderPayment.status.in_(COLLECTED_PAYMENT_STATUSES),
-            )
-            .scalar_subquery()
-        )
-        refunded = (
-            select(func.coalesce(func.sum(Refund.amount), 0))
-            .join(OrderPayment, OrderPayment.id == Refund.payment_id)
-            .where(
-                Refund.tenant_id == tenant_id,
-                OrderPayment.tenant_id == tenant_id,
-                OrderPayment.order_id == order.id,
-                Refund.status.in_(CONFIRMED_REFUND_STATES),
-            )
-            .scalar_subquery()
-        )
-        gross, returned = (await session.execute(select(collected, refunded))).one()
+        gross, returned = await DepositService._collected_and_refunded(session, tenant_id, order.id)
         return {
             "order_id": order.id,
             "currency": order.currency,
@@ -240,4 +220,61 @@ class DepositService:
             ),
             "policy_version": policy.version if policy else None,
             "deposit_type": policy.deposit_type if policy else None,
+        }
+
+    @staticmethod
+    async def _collected_and_refunded(
+        session: AsyncSession, tenant_id: uuid.UUID, order_id: uuid.UUID
+    ) -> tuple[Decimal, Decimal]:
+        """Money IN THE SHOP for the goods: captured tenders minus confirmed
+        refunds. Courier-held COD (`authorized`) is not a deposit the shop
+        holds, and a refusal-fee payment is the shop's fee, not goods money
+        the customer prepaid — neither may satisfy a deposit."""
+        collected = (
+            select(func.coalesce(func.sum(OrderPayment.amount), 0))
+            .where(
+                OrderPayment.tenant_id == tenant_id,
+                OrderPayment.order_id == order_id,
+                OrderPayment.status.in_(COLLECTED_PAYMENT_STATUSES),
+                OrderPayment.provider.is_distinct_from("refusal_fee"),
+            )
+            .scalar_subquery()
+        )
+        refunded = (
+            select(func.coalesce(func.sum(Refund.amount), 0))
+            .join(OrderPayment, OrderPayment.id == Refund.payment_id)
+            .where(
+                Refund.tenant_id == tenant_id,
+                OrderPayment.tenant_id == tenant_id,
+                OrderPayment.order_id == order_id,
+                OrderPayment.provider.is_distinct_from("refusal_fee"),
+                Refund.status.in_(CONFIRMED_REFUND_STATES),
+            )
+            .scalar_subquery()
+        )
+        gross, returned = (await session.execute(select(collected, refunded))).one()
+        return Decimal(str(gross)), Decimal(str(returned))
+
+    @staticmethod
+    async def deposit_gate(session: AsyncSession, tenant_id: uuid.UUID, order) -> dict[str, Any]:
+        """The enforced deposit position for one order (item 16).
+
+        The preview endpoint and the confirm/ship gates read the SAME
+        computation, so the number staff see is the number that blocks
+        them. No policy (or a `none` policy) requires nothing — COD
+        remains a legitimate way to trade.
+        """
+        preview = await DepositService.preview_deposit(session, tenant_id, order.id)
+        gross, returned = await DepositService._collected_and_refunded(session, tenant_id, order.id)
+        collected = net_collected(gross, returned)
+        required = preview["deposit"]
+        shortfall = max(required - collected, Decimal("0.00"))
+        return {
+            "required": required,
+            "collected": collected,
+            "shortfall": shortfall,
+            "satisfied": shortfall <= 0,
+            "policy_version": preview["policy_version"],
+            "deposit_type": preview["deposit_type"],
+            "currency": order.currency,
         }

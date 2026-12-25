@@ -187,7 +187,13 @@ async def list_orders(
             "refund_due": str(
                 max(collected - position["cod_awaiting_settlement"], Decimal("0.00"))
                 if o.status in ("cancelled", "returned")
-                else Decimal("0.00")
+                else max(
+                    collected - position["cod_awaiting_settlement"] - Decimal(str(o.grand_total)),
+                    Decimal("0.00"),
+                )
+            ),
+            "refusal_fee_due": str(
+                (OrderService.refusal_fee_state(o) or {}).get("due", Decimal("0.00"))
             ),
             "remaining": str(max(balance, Decimal("0.00"))),
             "overpaid": str(max(-balance, Decimal("0.00"))),
@@ -236,6 +242,7 @@ async def get_order(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response)
     identities = await OrderService.customer_identities(
         ctx.session, ctx.tenant_id, [order.customer_id]
     )
+    gates = await OrderService.fulfilment_gates(ctx.session, ctx.tenant_id, order_id)
     # §17: advertise the CAS token the status route's If-Match expects.
     apply_etag(response, order.version)
     return _order_detail_out(
@@ -243,6 +250,7 @@ async def get_order(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response)
         position,
         permission_codes=ctx.permission_codes,
         customer=identities.get(order.customer_id),
+        gates=gates,
     )
 
 
@@ -403,3 +411,77 @@ async def create_order(
         "grand_total": str(order.grand_total),
         "currency": order.currency,
     }
+
+
+class PartialReturnLineRequest(BaseModel):
+    order_item_id: uuid.UUID
+    quantity: int = Field(gt=0)
+
+
+class PartialReturnRequest(BaseModel):
+    lines: list[PartialReturnLineRequest] = Field(min_length=1)
+    reason: str = Field(default="customer_return", max_length=31)
+    idempotency_key: str = Field(min_length=8, max_length=127)
+
+
+class OrderExchangeLineRequest(BaseModel):
+    order_item_id: uuid.UUID
+    quantity: int = Field(gt=0)
+    replacement_variant_id: uuid.UUID
+
+
+class OrderExchangeRequest(BaseModel):
+    lines: list[OrderExchangeLineRequest] = Field(min_length=1)
+    shipping_total: Decimal | None = Field(default=None, ge=0)
+    idempotency_key: str = Field(min_length=8, max_length=127)
+
+
+@router.post("/orders/{order_id}/partial-return")
+async def partial_return_order(
+    order_id: uuid.UUID, body: PartialReturnRequest, ctx: OrdersMoneyCtx
+):
+    """Return part of a delivered/completed order (item 14).
+
+    Restocks the returned pieces, takes their value out of the total, and
+    states the refund due; the money itself moves through the refund door.
+    Idempotent on the caller key.
+    """
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.process_partial_return(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        lines=[
+            {"order_item_id": line.order_item_id, "quantity": line.quantity} for line in body.lines
+        ],
+        reason=body.reason,
+        idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
+
+
+@router.post("/orders/{order_id}/exchange")
+async def exchange_order(order_id: uuid.UUID, body: OrderExchangeRequest, ctx: OrdersMoneyCtx):
+    """Swap size/colour of the same product (item 14).
+
+    Creates the replacement order, rides the returned value over as
+    exchange credit, and states the price difference due (or the excess
+    refund due on a cheaper swap). Idempotent on the caller key.
+    """
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.process_exchange(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        lines=[
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "replacement_variant_id": line.replacement_variant_id,
+            }
+            for line in body.lines
+        ],
+        shipping_total=body.shipping_total,
+        idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
