@@ -54,7 +54,7 @@ https://<api-host>/api/v1/integrations/meta/oauth/callback
 
 الرابط: `https://<api-host>/api/v1/webhooks/instagram`
 
-الحقول (كلها): `messages` و`messaging_postbacks` و`messaging_seen` و`message_reactions` و`message_edit` و`comments` و`mentions` و`live_comments` و`story_insights`.
+الحقول (كلها): `messages` و`messaging_postbacks` و`messaging_seen` و`message_reactions` و`message_edit` و`comments` و`mentions` و`live_comments` و`story_insights` و`messaging_optins` و`standby`. حقل `story_insights` يحتاج صلاحية الإحصاءات (انظر بوابة App Review تحت)؛ بدونه لا يصل شيء منه ولا يتعطل غيره.
 
 مهم: اشتراك الصفحة المرتبطة (`/{page-id}/subscribed_apps`) **لا يضبط** Webhooks إنستجرام ولا يقبل حقولها. حقول إنستجرام تُختار من لوحة التطبيق على كائن Instagram نفسه، والخادم يشترك فقط في اشتراك الصفحة المرتبطة بالحساب.
 
@@ -220,7 +220,7 @@ The older `/api/v1/webhooks/messenger` and `/api/v1/webhooks/facebook` URLs stil
 
 URL: `https://<api-host>/api/v1/webhooks/instagram`
 
-Fields (all): `messages`, `messaging_postbacks`, `messaging_seen`, `message_reactions`, `message_edit`, `comments`, `mentions`, `live_comments`, `story_insights`.
+Fields (all): `messages`, `messaging_postbacks`, `messaging_seen`, `message_reactions`, `message_edit`, `comments`, `mentions`, `live_comments`, `story_insights`, `messaging_optins`, `standby`. `story_insights` needs the insights permission (App Review gate below); without it nothing arrives on that field and nothing else breaks.
 
 Important: subscribing the linked Page (`/{page-id}/subscribed_apps`) does **not** configure Instagram webhooks and does not accept their fields. Instagram's fields are picked in the app dashboard on the Instagram object itself; the server only subscribes the Page that the account is linked to.
 

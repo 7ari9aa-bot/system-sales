@@ -31,7 +31,7 @@
 | `instagram_manage_messages` | إرسال واستقبال رسائل Instagram | نعم — `meta_oauth.py:66`، ومذكورة في `meta_scopes.py:45` | نعم |
 | `instagram_manage_comments` | قراءة الردود على التعليقات وإخفاؤها وحذفها، واستقبال الإشارات (mentions) | نعم — `meta_oauth.py:70`، `meta_scopes.py:46` | نعم |
 | `instagram_content_publish` | نشر منشورات وريلز وستوريز وكاروسيل | نعم — `meta_oauth.py:70`، `meta_scopes.py:47` | نعم |
-| `instagram_manage_insights` | قراءة إحصاءات الحساب والوسائط | **لا — فجوة** (انظر §5) | نعم |
+| `instagram_manage_insights` | قراءة إحصاءات الحساب والوسائط | نعم — خلف علم `meta_instagram_insights_enabled` (انظر §5) | نعم |
 | `instagram_manage_events` | إنشاء وإدارة أحداث Instagram | لا — غير مستعمل | نعم |
 | `instagram_shopping_tag_products` | وسم المنتجات داخل الوسائط | لا — غير مستعمل | نعم |
 | `business_management` | إدارة أصول محفظة الأعمال | لا — غير مستعمل | نعم |
@@ -62,12 +62,16 @@
 
 ## 5. الفجوات المقاسة
 
-1. **`instagram_manage_insights` غير مطلوب والكود ينادي الإحصاءات.** الواجهة تقرأ
-   `GET /social/posts/{post_id}/insights` (`backend/app/modules/conversations/routers/social.py:195-205`)
-   و`InstagramAdapter.get_media_insights` (`backend/app/modules/conversations/gateway/instagram.py:1067-1100`)
-   ينادي `/{media_id}/insights`. وثائق Meta تشترط `instagram_manage_insights` لهذا النداء،
-   فلا يوجد في `_INSTAGRAM_SCOPES` ولا في `INSTAGRAM_REQUIRED_SCOPES`. النتيجة على حساب حقيقي:
-   رفض Meta عند أول فتح لتبويب الإحصاءات.
+1. **`instagram_manage_insights`: يُطلب فعليًا، خلف بوابة App Review.** المساران يطلبانه
+   (`instagram_manage_insights` في Facebook Login و`instagram_business_manage_insights` في
+   Instagram Login) فقط عند تفعيل `meta_instagram_insights_enabled`، لأن طلب صلاحية لا
+   يملكها التطبيق بعد يجعل Meta ترفض حوار الربط كله («Invalid Scopes»، حي 2026-12-09)
+   فيتعطل الـDM الأساسي لأجل تبويب إحصاءات. التفعيل إذن خطوة تشغيل بعد إضافة منتج
+   Instagram والصلاحية ومراجعة Meta (Advanced Access لحسابات الغير)، وبعدها إعادة ربط
+   إنستجرام مرة لمنحها. وحتى تُمنح، نقطتا الإحصاءات لا تناديان Meta أصلًا: ترجعان
+   `state: needs_permission` بسبب صريح (`instagram_insights.insights_permission_state`)،
+   وحقل `story_insights` لا يُشترك فيه في مسار Instagram Login قبل التفعيل. ربط منح
+   الصلاحية فعلًا يظل يعمل حتى لو أُطفئ العلم بعدها.
 2. **`instagram_basic` مطلوب لكنه ليس في قائمة التحقق.** `INSTAGRAM_REQUIRED_SCOPES`
    (`meta_scopes.py:44-48`) تتحقق من ثلاث صلاحيات فقط، فلا تُنبّه المالك إذا رفض `instagram_basic`
    (وهو شرط كل قراءة بروفايل ووسائط).
@@ -117,3 +121,24 @@
 
 غير مدعوم عبر الـ API (يُوثَّق ولا يُنفَّذ): المجلدات، الستوريز كرسالة، الرسائل الجماعية،
 سحب رسالة أُرسلت، تعديل نص رسالة أُرسلت، وحفظ المحادثة/الأرشفة.
+
+
+## 9. تاريخ المحادثات و`messaging_optins` و`standby` (2026-12-25)
+
+- **مزامنة التاريخ عند الربط**: Conversations API في المسارين
+  (`gateway/instagram_backfill.py`): Instagram Login على `graph.instagram.com/{ig-id}/conversations?platform=instagram`،
+  وFacebook Login على `graph.facebook.com/{page-id}/conversations?platform=instagram` بتوكن الصفحة.
+  تفاصيل الرسائل لأحدث 20 رسالة في المحادثة فقط (حد Meta)، ومحادثات Requests الخاملة
+  30 يومًا لا ترجعها Meta أصلًا — غيابها ليس حذفًا ولا يُحذف شيء على أساسه. الكتابة
+  بالكاتب المشترك مع ماسنجر: dedupe بمعرّف رسالة Meta ضد الـwebhooks، بلا حدث
+  `message.received` (الوكيل لا يرد على التاريخ)، ونافذة المراسلة وغير المقروء بأرقام
+  Meta لا بـ«الآن». أول مسح بعد الربط يستورد ما قبل الربط، ومسح كل 30 دقيقة يصلح ما
+  فاته webhook؛ حدود التشغيل 50 محادثة/3 صفحات (`meta_linking.BACKFILL_BOUNDS`).
+- **`messaging_optins`**: يُشترك فيه (لوحة التطبيق + اشتراك حساب Instagram Login)
+  ويُعالج: يُسجَّل في دفتر الموافقات تحت `service_messages` بمصدر `meta_optin`، ولا
+  يُصنع منه رضا تسويقي (Meta أوقفت opt-in الرسائل التسويقية 2026-02-10)، وتوكن
+  الإشعارات لا يُخزَّن أبدًا.
+- **`standby`**: يُشترك فيه ويُعالج: الرسالة الواصلة بينما تطبيق آخر يملك المحادثة
+  تُخزَّن موسومة `standby` ويصل تنبيه للفريق، لكن بلا رد وكيل/تلقائي وبلا حدث
+  `message.received` — قاعدة Meta: لا ترد على رسائل standby.
+- كل ما سبق «مبني في الكود» باختبارات fake gateway؛ لا تحقق حي مع Meta بعد.

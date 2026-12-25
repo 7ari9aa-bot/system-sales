@@ -230,6 +230,38 @@ _CAPABILITIES: dict[str, tuple[dict[str, Any], ...]] = {
             "live_fields": (),
             "quiet_when_idle": True,
         },
+        # Pre-link DM history via the Conversations API (both login paths), capped per run.
+        # A read, so no webhook field proves it; either login family's messages scope does.
+        {
+            "key": "conversation_history",
+            "scopes_any": (
+                "instagram_business_manage_messages",
+                "instagram_manage_messages",
+            ),
+            "fields": (),
+            "live_fields": (),
+            "quiet_when_idle": True,
+        },
+        {
+            "key": "messaging_optins",
+            "scopes_any": (
+                "instagram_business_manage_messages",
+                "instagram_manage_messages",
+            ),
+            "fields": ("messaging_optins",),
+            "live_fields": (),
+            "quiet_when_idle": True,
+        },
+        {
+            "key": "standby",
+            "scopes_any": (
+                "instagram_business_manage_messages",
+                "instagram_manage_messages",
+            ),
+            "fields": ("standby",),
+            "live_fields": (),
+            "quiet_when_idle": True,
+        },
         {
             "key": "publishing",
             "scopes": ("instagram_business_content_publish",),

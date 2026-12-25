@@ -169,3 +169,97 @@ async def sweep_messenger_backfill(*, http=None, now: datetime | None = None) ->
             logger.exception("messenger_backfill.failed tenant=%s", tenant_id)
             continue
     return read
+
+
+#: Instagram caps per store per run (meta_linking.BACKFILL_BOUNDS["instagram"]).
+IG_PAGE_SIZE = 25
+IG_MAX_CONVERSATIONS = 50
+IG_MAX_PAGES = 3
+
+
+async def backfill_one_instagram_tenant(tenant_id: uuid.UUID, *, http=None) -> dict | None:
+    """Read and store one store's Instagram DM history; None when not connected.
+
+    A connection that never ran is always due, so the first sweep after linking imports the
+    pre-link history; later sweeps reconcile what a missed webhook dropped. Dedupe by Meta
+    message id makes both safe to repeat.
+    """
+    from app.modules.conversations.instagram_backfill_service import InstagramBackfillService
+    from app.modules.platform.services.channel_access import channel_credentials_config
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            await bind_tenant(session, tenant_id)
+            integration = (
+                await session.execute(
+                    select(Integration).where(
+                        Integration.tenant_id == tenant_id,
+                        Integration.provider == "instagram",
+                        Integration.kind == "channel",
+                        Integration.status == "active",
+                    )
+                )
+            ).scalar_one_or_none()
+            if integration is None:
+                return None
+            credentials = await channel_credentials_config(session, tenant_id, "instagram") or {}
+            token = str(credentials.get("api_key") or "")
+            account_id = str(
+                credentials.get("account_id") or (integration.config or {}).get("account_id") or ""
+            )
+            login = str(credentials.get("login") or (integration.config or {}).get("login") or "")
+            page_id = str((credentials.get("_meta") or {}).get("page_id") or "") or None
+            if not token or not account_id or (login != "instagram" and not page_id):
+                summary = {
+                    "stopped": "error",
+                    "error": "no instagram account id, page id or token for this connection",
+                }
+                _record(integration, summary)
+                return summary
+            try:
+                summary = await InstagramBackfillService.backfill_tenant(
+                    tenant_id,
+                    session=session,
+                    account_id=account_id,
+                    token=token,
+                    login=login or None,
+                    page_id=page_id,
+                    http=http,
+                    page_size=IG_PAGE_SIZE,
+                    max_conversations=IG_MAX_CONVERSATIONS,
+                    max_pages=IG_MAX_PAGES,
+                )
+            except Exception as exc:  # noqa: BLE001 - recorded on the row, re-raised to the sweep
+                _record(integration, {"stopped": "error", "error": str(exc)[:400]})
+                raise
+            _record(integration, summary)
+            return summary
+
+
+async def sweep_instagram_backfill(*, http=None, now: datetime | None = None) -> int:
+    """Re-read every connected Instagram account whose interval elapsed. Returns stores read."""
+    read = 0
+    for tenant_id in await _tenants_with_messenger():
+        try:
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await bind_tenant(session, tenant_id)
+                    integration = (
+                        await session.execute(
+                            select(Integration).where(
+                                Integration.tenant_id == tenant_id,
+                                Integration.provider == "instagram",
+                                Integration.kind == "channel",
+                                Integration.status == "active",
+                            )
+                        )
+                    ).scalar_one_or_none()
+            if integration is None or not is_due(integration, now):
+                continue
+            result = await backfill_one_instagram_tenant(tenant_id, http=http)
+            if result is not None:
+                read += 1
+        except Exception:  # noqa: BLE001 - one store must never stop the sweep
+            logger.exception("instagram_backfill.failed tenant=%s", tenant_id)
+            continue
+    return read

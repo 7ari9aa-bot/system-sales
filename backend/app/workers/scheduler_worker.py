@@ -269,6 +269,12 @@ async def _reconcile_messenger_backfill() -> int:
     return await sweep_messenger_backfill()
 
 
+async def _reconcile_instagram_backfill() -> int:
+    from app.workers.messenger_backfill_worker import sweep_instagram_backfill
+
+    return await sweep_instagram_backfill()
+
+
 async def _sweep_voice_sessions(close_fn_name: str) -> int:
     """Run one voice reaper over every active tenant, one bound transaction each.
 
@@ -401,6 +407,9 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # opens an empty inbox and a missed delivery leaves a hole. This sweep reads each connected
     # Page's own conversations on an interval and fills both, capped per store.
     "messenger.backfill_reconcile": (timedelta(minutes=30), _reconcile_messenger_backfill),
+    # Same for Instagram DMs (Conversations API, both login paths): the first sweep after
+    # linking imports pre-link history; later sweeps heal missed webhooks. Capped per store.
+    "instagram.backfill_reconcile": (timedelta(minutes=30), _reconcile_instagram_backfill),
     # A voice session only becomes ACTIVE once the media path opens; when the provider never
     # answers, nothing else moves it, and it stayed live forever. Every two minutes, older than
     # the setup timeout only.

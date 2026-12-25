@@ -397,9 +397,10 @@ BACKFILL_BOUNDS: dict[str, BackfillBounds] = {
     "messenger": BackfillBounds(
         "messenger", max_pages=5, max_items=100, max_days=90, rate_limit_per_minute=200
     ),
-    # Instagram messaging is NOT walked by the Messenger walker (it reads a Page's conversations,
-    # which an Instagram Login connection does not have), so reconcile reports it as unsupported.
-    # These caps are for the comment list only, and Meta caps how far that goes.
+    # Instagram DMs are walked by their own Conversations API walker (both login paths;
+    # gateway/instagram_backfill.py). Meta returns message details for only the 20 most
+    # recent messages per thread and never returns Requests-folder conversations idle for
+    # 30 days — a limited history import, never a full sync.
     "instagram": BackfillBounds(
         "instagram", max_pages=3, max_items=50, max_days=30, rate_limit_per_minute=200
     ),
@@ -519,6 +520,22 @@ EVENT_REGISTRY: tuple[EventSpec, ...] = (
         "story metrics",
         "story insight row",
         "per-story view",
+        "delivered",
+    ),
+    EventSpec(
+        "instagram",
+        "messaging_optins",
+        "customer opt-in",
+        "consent ledger row (service_messages)",
+        "consent state, never manufactured marketing consent",
+        "delivered",
+    ),
+    EventSpec(
+        "instagram",
+        "standby",
+        "message while another app owns the thread",
+        "message row (marked standby)",
+        "stored + staff bell, no AI/auto reply",
         "delivered",
     ),
     EventSpec(

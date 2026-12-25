@@ -265,6 +265,17 @@ class IngestService:
             if message.reply_to_message_id
             else None
         )
+        # Standby (another app owns the thread): stored so staff see the whole thread, but
+        # Meta's rule is "do not respond to standby messages" — no message.received outbox
+        # event (the AI hook), no greeting/away auto-reply, no SLA clock for an answer that
+        # is another app's to give. The bell still rings: a human may need to take over.
+        standby = bool(
+            isinstance(message.raw, dict)
+            and isinstance(message.raw.get("_ig"), dict)
+            and message.raw["_ig"].get("standby")
+        )
+        if standby:
+            provider_metadata = {**(provider_metadata or {}), "standby": True}
         referral = cls._referral_details(message)
         if referral:
             # Meta extends the messaging window to 7 days for a conversation that began from a
@@ -387,37 +398,39 @@ class IngestService:
         # when the tenant has no SLA policy, so this costs nothing for tenants
         # that do not use SLAs. Idempotent by conversation, so a replayed
         # inbound event cannot restart (and thereby extend) the clock.
-        from app.modules.operations.sla import SlaService
+        if not standby:
+            from app.modules.operations.sla import SlaService
 
-        await SlaService.start(
-            session,
-            tenant_id,
-            conversation_id=conversation.id,
-            channel=message.channel,
-        )
-        await add_outbox_event(
-            session,
-            aggregate_type="message",
-            aggregate_id=created.id,
-            event_type="message.received",
-            tenant_id=tenant_id,
-            payload={
-                "conversation_id": str(conversation.id),
-                # The consumer must know WHICH message this event carries. Without
-                # it the AI hook answers "the newest inbound message", so a delayed
-                # delivery answers a later message twice and the earlier one never.
-                "message_id": str(created.id),
-                "customer_id": str(customer.id),
-                "channel": message.channel,
-                "body": message.body,
-                "media_url": created.media_url or message.media_url,
-                "media_type": message.media_type,
-            },
-            # Literal: Message is append-only (AppendOnlyCreatedAtMixin) with
-            # no version column — a message row is never mutated, so 1 is its
-            # only possible aggregate version (§153).
-            aggregate_version=1,
-        )
+            await SlaService.start(
+                session,
+                tenant_id,
+                conversation_id=conversation.id,
+                channel=message.channel,
+            )
+        if not standby:
+            await add_outbox_event(
+                session,
+                aggregate_type="message",
+                aggregate_id=created.id,
+                event_type="message.received",
+                tenant_id=tenant_id,
+                payload={
+                    "conversation_id": str(conversation.id),
+                    # The consumer must know WHICH message this event carries. Without
+                    # it the AI hook answers "the newest inbound message", so a delayed
+                    # delivery answers a later message twice and the earlier one never.
+                    "message_id": str(created.id),
+                    "customer_id": str(customer.id),
+                    "channel": message.channel,
+                    "body": message.body,
+                    "media_url": created.media_url or message.media_url,
+                    "media_type": message.media_type,
+                },
+                # Literal: Message is append-only (AppendOnlyCreatedAtMixin) with
+                # no version column — a message row is never mutated, so 1 is its
+                # only possible aggregate version (§153).
+                aggregate_version=1,
+            )
         # Gap 1: a new inbound message rings the owners' bell (aggregated per
         # conversation — see notify_new_message). Best-effort on purpose: the
         # webhook owes Meta a fast 200, and a bell that fails must never lose
@@ -454,6 +467,9 @@ class IngestService:
         # Greeting / away (owner-enabled only, off by default): the same
         # savepoint discipline as the bell — an automatic message that
         # fails must never lose the customer's message that triggered it.
+        # Never on standby: another app owns the thread and is answering.
+        if standby:
+            return conversation.id
         try:
             from app.modules.conversations.inbox_tools import InboxAutomationService
 
@@ -1649,6 +1665,48 @@ class IngestService:
         return updated
 
     @staticmethod
+    async def apply_optins(
+        session: AsyncSession, tenant_id: uuid.UUID, channel: str, optins: list[dict]
+    ) -> int:
+        """``messaging_optins``: record the customer's opt-in where consent is read.
+
+        The identity is resolved/created (an opt-in names a real person who just agreed to
+        hear from the store) and the grant lands in the append-only consent ledger under
+        ``service_messages`` — never ``marketing`` (see record_meta_messaging_optin). No
+        message row and no outbox event: an opt-in is not a conversation turn and must not
+        wake the agent. Returns how many grants were newly recorded.
+        """
+        from app.core.consent import record_meta_messaging_optin
+
+        recorded = 0
+        for optin in optins:
+            customer_ref = str(optin.get("customer_ref") or "")
+            if not customer_ref:
+                continue
+            customer = await CustomerService.get_or_create_by_identity(
+                session, tenant_id, channel=channel, external_id=customer_ref, name=None
+            )
+            proof = {
+                key: optin.get(key)
+                for key in (
+                    "ref",
+                    "payload",
+                    "type",
+                    "title",
+                    "has_notification_token",
+                    "token_expiry_timestamp",
+                    "timestamp",
+                )
+                if optin.get(key) is not None
+            }
+            outcome = await record_meta_messaging_optin(
+                session, tenant_id, customer_id=customer.id, channel=channel, proof=proof
+            )
+            if outcome:
+                recorded += 1
+        return recorded
+
+    @staticmethod
     async def apply_handover(
         session: AsyncSession, tenant_id: uuid.UUID, channel: str, handover: dict
     ) -> bool:
@@ -1875,6 +1933,19 @@ class IngestService:
             if callable(parse_handovers):
                 for handover in parse_handovers(payload):
                     await IngestService.apply_handover(session, tenant_id, channel, handover)
+            # messaging_optins: the customer opted in on a Meta surface. Recorded in the
+            # consent ledger (service messages, never manufactured marketing consent).
+            parse_optins = getattr(adapter, "parse_optins", None)
+            if callable(parse_optins):
+                optins = parse_optins(payload)
+                if optins:
+                    recorded = await IngestService.apply_optins(session, tenant_id, channel, optins)
+                    logger.info(
+                        "webhook.optins_recorded tenant=%s channel=%s recorded=%s",
+                        tenant_id,
+                        channel,
+                        recorded,
+                    )
             # A template's review state changed. The event is only a signal: our copy is brought
             # up to date from Meta itself, never written from what the event says, so a forged or
             # stale event cannot approve anything.
