@@ -38,13 +38,13 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
         type="button"
         aria-pressed={active}
         onClick={onOpen}
-        className={cn("flex min-h-[72px] min-w-0 flex-1 gap-3 px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]", lang === "ar" ? "text-right" : "text-left")}
+        className={cn("flex min-h-[76px] min-w-0 flex-1 items-center gap-3 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]", lang === "ar" ? "text-right" : "text-left")}
       >
         <div className="shrink-0">
           {ConversationAvatar ? (
-            <ConversationAvatar conversation={row} className="h-12 w-12 text-[12px]" />
+            <ConversationAvatar conversation={row} className="h-[49px] w-[49px] text-[12px]" />
           ) : (
-            <div className="grid h-12 w-12 place-items-center rounded-full text-[12px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: row.color }}>{row.initials}</div>
+            <div className="grid h-[49px] w-[49px] place-items-center rounded-full text-[12px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: row.color }}>{row.initials}</div>
           )}
         </div>
         <div className="min-w-0 flex-1">

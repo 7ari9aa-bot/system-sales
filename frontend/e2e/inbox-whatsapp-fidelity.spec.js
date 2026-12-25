@@ -82,7 +82,7 @@ test("the WhatsApp avatar is the default disc: light blue in light mode (sampled
   }
 });
 
-test("the list uses WhatsApp Web's own type sizes and 72px rows", async ({ page }) => {
+test("the list uses WhatsApp Web's own type sizes and 76px rows", async ({ page }) => {
   await boot(page, "light", { width: 1440, height: 900 });
   const m = await page.evaluate(() => {
     const row = document.querySelector("[data-testid=chat-row]");
@@ -96,7 +96,7 @@ test("the list uses WhatsApp Web's own type sizes and 72px rows", async ({ page 
     };
   });
   expect(m).toMatchObject({ name: 17, preview: 14, search: 15, tab: 14 });
-  expect(m.rowHeight).toBeGreaterThanOrEqual(72);
+  expect(m.rowHeight).toBeGreaterThanOrEqual(76);
   expect(m.rowHeight).toBeLessThanOrEqual(73);
 });
 
@@ -144,7 +144,7 @@ test("light: surfaces match the real WhatsApp Web screenshot", async ({ page }) 
     header: "rgb(255, 255, 255)",
     list: "rgb(255, 255, 255)",
     search: "rgb(246, 245, 244)",
-    wallpaper: "rgb(245, 241, 235)",
+    wallpaper: "rgb(239, 234, 226)",
   });
 });
 

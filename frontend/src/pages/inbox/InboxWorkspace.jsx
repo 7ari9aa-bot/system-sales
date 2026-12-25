@@ -120,12 +120,12 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       )}
 
-      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_60px] overflow-hidden"}>
+      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_64px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div
         ref={inboxSplitRef}
-        dir="ltr"
-        style={{ "--inbox-chat-list-width": `${chatListWidth}px` }}
+        dir={isWhatsApp && lang === "ar" ? "rtl" : "ltr"}
+        style={{ "--inbox-chat-list-width": isWhatsApp ? "clamp(380px, 30vw, 575px)" : `${chatListWidth}px` }}
         className={cn(
           "grid min-h-0 flex-1 grid-cols-1",
           isWhatsApp
@@ -350,7 +350,7 @@ export default function InboxWorkspace({ embedded = false }) {
           )}
         </div>
 
-        {!isFacebook && (
+        {!isFacebook && !isWhatsApp && (
           <div
             role="separator"
             aria-label={lang === "ar" ? "تغيير عرض قائمة المحادثات" : "Resize conversation list"}
