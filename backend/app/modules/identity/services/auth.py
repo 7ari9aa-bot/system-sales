@@ -1581,15 +1581,15 @@ class AuthService:
             raise SessionRevokedError("invalid refresh token")
         if row.revoked_at is not None:
             age_seconds = (_now() - row.revoked_at).total_seconds()
-            # Grace is ONE redemption, not a 45-second minting window: the
-            # racing tab gets its pair and the row is expired in the same
-            # locked update, so a second presentation of the same token —
-            # by a thief replaying it or a third tab — is reuse, and reuse
-            # revokes the family (RFC 9700 §4.14). Logout already expires
-            # its row the same way, which is what keeps a logged-out token
-            # out of the grace path entirely.
-            grace_spent = row.expires_at <= _now()
-            if age_seconds > _REFRESH_REUSE_GRACE_SECONDS or grace_spent:
+            # Grace covers EVERY racing tab inside the window, not one
+            # redemption: with several tabs open (plus automation) three or
+            # more refreshes present the same token, and expiring the row
+            # on the first grace made the third "reuse" — revoking every
+            # session the user owns (151 production events, 120 in one
+            # day). Logout/password-reset still expire their rows, and an
+            # expired row stays out of grace via the expires_at check
+            # below. Past the window, replay is reuse (RFC 9700 §4.14).
+            if age_seconds > _REFRESH_REUSE_GRACE_SECONDS:
                 await _revoke_family_on_reuse(row.user_id)
                 await _record_security_event(
                     "token_reuse_detected",
@@ -1620,8 +1620,9 @@ class AuthService:
         await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=row.tenant_id)
         if row.revoked_at is None:
             row.revoked_at = _now()  # rotation
-        else:
-            row.expires_at = _now()  # grace redeemed: never again
+        # Grace path: leave revoked_at/expires_at untouched so sibling
+        # tabs racing inside the window are tolerated too; the window is
+        # measured from the original rotation and cannot slide.
         pair = AuthService._issue_pair(
             session,
             user,
