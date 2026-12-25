@@ -38,7 +38,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
   const emptyText = query.trim() ? w.noMatch : archiveView ? w.emptyArchive : tab === "unread" ? w.emptyUnread : tab === "mine" ? w.emptyMine : tab === "unassigned" ? w.emptyUnassigned : w.empty;
 
   return (
-    <div className="wa-scope flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
+    <div dir={lang === "ar" ? "rtl" : "ltr"} className="wa-scope flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
       <div className="space-y-4 border-b border-[color:var(--wa-divider)] px-3 pb-0 pt-3">
         {archiveView ? (
           <div className="flex items-center gap-3 pb-2">
@@ -61,7 +61,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" aria-label={w.tabs} className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-2.5">
+          <div role="tablist" aria-label={w.tabs} className="flex flex-nowrap items-center gap-x-2 overflow-x-auto pb-2.5 scrollbar-thin">
             {tabs.map((id) => (
               <button
                 key={id}
@@ -72,7 +72,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
                 data-pill={tab === id ? "active" : "idle"}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "whitespace-nowrap rounded-full border px-3.5 py-[11px] text-[14px] leading-[18px] sm:py-[5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] sm:px-3",
+                  "whitespace-nowrap rounded-full border px-3 py-[11px] text-[13.5px] leading-[18px] sm:py-[5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
                   tab === id
                     ? "border-[color:var(--wa-pill-active-rule)] font-medium text-[color:var(--wa-green-text)]"
                     : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]",

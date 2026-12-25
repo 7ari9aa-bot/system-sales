@@ -42,7 +42,7 @@ export default function ChatHeader({
   const closeMenu = () => { setMenuOpen(false); moreRef.current?.focus(); };
 
   return (
-    <header dir="ltr" data-testid="chat-header" className="relative z-20 flex h-[59px] shrink-0 items-center gap-1 border-b border-[color:var(--wa-header-rule)] bg-[var(--wa-bg-header)] px-4">
+    <header dir={lang === "ar" ? "rtl" : "ltr"} data-testid="chat-header" className="relative z-20 flex h-16 shrink-0 items-center gap-1 border-b border-[color:var(--wa-header-rule)] bg-[var(--wa-bg-header)] px-4">
       {onBack && (
         <button type="button" onClick={onBack} aria-label={w.back} data-testid="header-back" className={cn(iconBtn, "-ms-2 lg:hidden")}>
           <BackIcon size={22} className={lang === "ar" ? "rotate-180" : undefined} />
@@ -62,7 +62,7 @@ export default function ChatHeader({
             {isMuted(conversation) && <span title={w.muted} role="img" aria-label={w.muted} className="text-[color:var(--wa-text-faint)]"><MuteIcon size={14} /></span>}
           </span>
           {subtitle && (
-            <span data-testid="header-subtitle" data-window={windowInfo.state} dir="auto" className={cn("flex items-center gap-1 truncate text-[13px]", warn ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-text-secondary)]")}>
+            <span data-testid="header-subtitle" data-window={windowInfo.state} dir={lang === "ar" ? "rtl" : "ltr"} className={cn("flex items-center justify-start gap-1 truncate text-start text-[13px] [unicode-bidi:plaintext]", warn ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-text-secondary)]")}>
               {warn && <ClockIcon size={13} aria-hidden="true" />}
               <span className="truncate">{subtitle}</span>
             </span>
@@ -78,7 +78,7 @@ export default function ChatHeader({
           <MoreIcon size={20} />
         </button>
         {menuOpen && (
-          <div data-testid="header-menu" className="absolute right-0 top-11 z-30 max-w-[calc(100vw-16px)]" dir={lang === "ar" ? "rtl" : "ltr"}>
+          <div data-testid="header-menu" className="absolute end-0 top-11 z-30 max-w-[calc(100vw-16px)]" dir={lang === "ar" ? "rtl" : "ltr"}>
             <ChatListMenu row={conversation} lang={lang} pinnedCount={pinnedCount} onChange={onChange} onClose={closeMenu} />
           </div>
         )}
