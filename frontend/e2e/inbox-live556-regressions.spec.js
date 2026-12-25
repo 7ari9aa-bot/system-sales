@@ -157,3 +157,33 @@ test("Messenger: own surface, slim one-row business strip", async ({ page }) => 
   expect(strip.height).toBeLessThan(44);
   await page.screenshot({ path: `${SHOTS}/messenger-own-1920x852.png` });
 });
+
+test("Messenger + assignment filters: zero counts always render (approvals/mine 0)", async ({ page }) => {
+  await boot(page, "messenger", null, 560);
+  await expect(page.getByTestId("responsive-filters")).toBeVisible({ timeout: 15_000 });
+  // Wide: every pill in the row, zero counts painted like WhatsApp.
+  await expect(page.getByTestId("filter-count-approvals")).toHaveText("0");
+  await expect(page.getByTestId("filter-count-mine")).toHaveText("0");
+  await expect(page.getByTestId("filter-count-all")).toHaveText("8");
+  await page.screenshot({ path: "../../inbox-live561-shots/messenger-zero-counts-wide-1920x852.png" });
+});
+
+test("Messenger narrow: zero counts inside the overflow dropdown", async ({ page }) => {
+  await boot(page, "messenger", null, 280);
+  await expect(page.getByTestId("responsive-filters")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("filter-more").click();
+  await expect(page.getByTestId("filter-more-menu")).toBeVisible();
+  await expect(page.getByTestId("filter-count-approvals")).toHaveText("0");
+  await expect(page.getByTestId("filter-count-mine")).toHaveText("0");
+  await page.screenshot({ path: "../../inbox-live561-shots/messenger-zero-counts-dropdown-1920x852.png" });
+});
+
+test("Telegram/Instagram assignment filters: mine 0 renders", async ({ page }) => {
+  await boot(page, "telegram");
+  await expect(page.getByTestId("assignment-filter-mine")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("filter-count-mine")).toHaveText("0");
+  await boot(page, "instagram");
+  await page.getByTestId("ig-assignment-toggle").click();
+  await expect(page.getByTestId("assignment-filter-mine")).toBeVisible();
+  await expect(page.getByTestId("filter-count-mine")).toHaveText("0");
+});
