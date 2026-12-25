@@ -9,7 +9,7 @@
 import React from "react";
 vi.setConfig({ testTimeout: 20000 });
 import { expect, test, vi, beforeEach } from "vitest";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
 import Orders from "./Orders";
@@ -1309,4 +1309,37 @@ test("14: exchange picks a replacement variant and states the difference", async
     ).toBe(true),
   );
   expect(await screen.findByText(/على العميل/)).toBeTruthy();
+});
+
+test("COD collection double submit posts once and carries an idempotency key", async () => {
+  renderPage("/orders?stage=ship");
+  fireEvent.click(await screen.findByTestId("order-row-ORD-100"));
+  await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText("شركة الشحن أو المندوب"), {
+    target: { value: "مندوب المتجر" },
+  });
+  fireEvent.change(screen.getByLabelText("رقم التتبع أو البوليصة"), {
+    target: { value: "TRK-1" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "تسجيل الشحنة" }));
+  await screen.findByText("تحصيل الدفع عند الاستلام", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText("المندوب أو رقم البوليصة"), {
+    target: { value: "courier-7" },
+  });
+  const button = screen.getByRole("button", { name: "تسجيل التحصيل" });
+  const form = button.closest("form");
+  // Two submits in the same tick, before any re-render can disable the
+  // button: the synchronous guard, not the busy state, must stop the second.
+  act(() => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.filter(([p]) => p === `/orders/${A}/cod/collection`).length,
+    ).toBeGreaterThan(0),
+  );
+  const calls = apiMock.mock.calls.filter(([p]) => p === `/orders/${A}/cod/collection`);
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1].headers?.["Idempotency-Key"]).toBeTruthy();
 });

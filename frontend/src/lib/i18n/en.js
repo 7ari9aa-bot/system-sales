@@ -1917,6 +1917,7 @@ export default {
   "customerAccount.noAccount.title": "This customer has no credit account yet",
   "customerAccount.noAccount.body": "Without an account they cannot buy on credit at the till or leave a deposit. Open one and set the most they may owe.",
   "customerAccount.noAccount.noPermission": "Opening an account and setting the credit limit is for the owner or manager.",
+  "customerAccount.accessUnknown": "Your permissions are not known yet, so money and reminder controls stay locked until they are.",
   "customerAccount.terms.title": "Account terms",
   "customerAccount.terms.openTitle": "Open a credit account",
   "customerAccount.terms.limitLabel": "Credit limit",

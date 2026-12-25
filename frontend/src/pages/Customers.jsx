@@ -77,11 +77,15 @@ export default function Customers() {
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState(null);
   const openerRef = useRef(null);
+  // List generation: bumped whenever the queue definition changes, so a
+  // load-more page fetched for the old search/filter/sort can never append
+  // into the new list (customer race).
+  const listTokenRef = useRef(0);
+  const savingRef = useRef(false);
 
-  // Write buttons follow the caller's grant (customers:write). Unknown
-  // access (roles/me failed) shows them and the server's 403 decides —
-  // the same rule the account panel uses; a known denial hides them
-  // instead of offering a button that only fails.
+  // Write buttons follow the caller's grant (customers:write) and fail
+  // closed: unknown access (still loading, or roles/me failed) hides them
+  // until the grant is known — the same rule the account panel uses.
   const [access, setAccess] = useState(null);
   useEffect(() => {
     let live = true;
@@ -90,7 +94,9 @@ export default function Customers() {
       .catch(() => live && setAccess({ unknown: true }));
     return () => { live = false; };
   }, []);
-  const canWrite = !access || access.unknown || access.permissions?.has?.("customers:write");
+  // Fail closed: write controls appear only once the grant is known, never
+  // while access is loading or its read failed (reminder fail-open class).
+  const canWrite = Boolean(access && !access.unknown && access.permissions?.has?.("customers:write"));
 
 
   const [showAddForm, setShowAddForm] = useState(false);
@@ -214,7 +220,8 @@ export default function Customers() {
   async function handleAddCustomer(e) {
     e.preventDefault();
     const name = newName.trim();
-    if (!name || savingCustomer) return;
+    if (!name || savingRef.current) return;
+    savingRef.current = true;
     setSavingCustomer(true);
     setAddError(null);
     try {
@@ -243,6 +250,7 @@ export default function Customers() {
           : (err?.message || (isAr ? "تعذر إضافة العميل." : "Could not add the customer."))
       );
     } finally {
+      savingRef.current = false;
       setSavingCustomer(false);
     }
   }
@@ -257,6 +265,7 @@ export default function Customers() {
 
   useEffect(() => {
     let alive = true;
+    listTokenRef.current += 1;
     setLoading(true);
     setError(null);
     const params = new URLSearchParams({ limit: "150", segment: filterSegment, sort: sortBy });
@@ -324,6 +333,7 @@ export default function Customers() {
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
     const view = listViewRef.current;
+    const token = listTokenRef.current;
     setLoadingMore(true);
     setError(null);
     try {
@@ -332,11 +342,13 @@ export default function Customers() {
       const response = await api(`/customers?${params.toString()}`);
       // The filter/search changed while this page was in flight:
       // appending it would mix two different lists.
-      if (listViewRef.current !== view) return;
+      if (listViewRef.current !== view || listTokenRef.current !== token) return;
       setCustomers((previous) => [...(previous || []), ...(response?.items || [])]);
       setNextCursor(response?.next_cursor || null);
     } catch (e) {
-      setError(e?.message || (isAr ? "تعذر تحميل المزيد من العملاء." : "Could not load more customers."));
+      if (listTokenRef.current === token) {
+        setError(e?.message || (isAr ? "تعذر تحميل المزيد من العملاء." : "Could not load more customers."));
+      }
     } finally {
       setLoadingMore(false);
     }

@@ -1917,6 +1917,7 @@ export default {
   "customerAccount.noAccount.title": "هذا العميل ليس له حساب آجل بعد",
   "customerAccount.noAccount.body": "من غير حساب لا يقدر يشتري آجلاً من الكاشير ولا يسيب عربوناً. افتح له حساباً وحدّد أقصى دين مسموح له.",
   "customerAccount.noAccount.noPermission": "فتح الحساب وتحديد حد الائتمان من صلاحية صاحب المحل أو المدير.",
+  "customerAccount.accessUnknown": "صلاحياتك لسه مش معروفة، فأزرار الفلوس والتذكير مقفولة لحد ما تتأكد.",
   "customerAccount.terms.title": "شروط الحساب",
   "customerAccount.terms.openTitle": "فتح حساب آجل",
   "customerAccount.terms.limitLabel": "حد الائتمان",

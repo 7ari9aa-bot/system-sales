@@ -186,3 +186,82 @@ def test_every_api_route_is_behind_the_middleware():
 
     installed = {m.cls.__name__ for m in app.user_middleware if getattr(m, "cls", None)}
     assert "CommitBeforeResponseMiddleware" in installed
+
+
+def test_a_raw_sql_write_still_counts_as_a_write():
+    """Raw text()/core DML never fires ``after_flush`` and leaves the identity
+    map empty, so the middleware judged such a request read-only and the
+    commit fell back to the dependency exit — after the client was told the
+    write happened (live-api cashier-expense / activity-log flake class).
+    The execution listener must mark the session for DML statements only."""
+    from sqlalchemy import text
+
+    from app.core.routing import _mark_raw_write
+
+    class _State:
+        def __init__(self, statement):
+            self.statement = statement
+            self.session = type("S", (), {"info": {}})()
+
+    for sql in (
+        "INSERT INTO expenses (id) VALUES (:id)",
+        "update pos_sessions set status = :s",
+        "DELETE FROM x WHERE id = :id",
+        "WITH moved AS (DELETE FROM x RETURNING id) INSERT INTO y SELECT * FROM moved",
+    ):
+        state = _State(text(sql))
+        _mark_raw_write(state)
+        assert state.session.info.get("wrote") is True, sql
+
+    for sql in (
+        "SELECT set_config('app.tenant_id', :t, true)",
+        "select status from pos_sessions where id = :s",
+    ):
+        state = _State(text(sql))
+        _mark_raw_write(state)
+        assert not state.session.info.get("wrote"), sql
+
+
+def test_a_failed_commit_never_answers_success():
+    """If the early commit fails, the client must not be told 201: the write
+    is not durable, so the middleware replaces the response with a 500
+    instead of logging and forwarding the success (fail-open)."""
+    session = FakeSession(wrote=True)
+
+    async def boom():
+        raise RuntimeError("commit exploded")
+
+    session.commit = boom  # type: ignore[method-assign]
+    messages: list[dict] = []
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 201, "headers": []})
+        await send({"type": "http.response.body", "body": b'{"id": 1}'})
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = {"type": "http", "state": {"db_session": session}}
+    asyncio.run(CommitBeforeResponseMiddleware(app)(scope, receive, send))
+
+    starts = [m for m in messages if m["type"] == "http.response.start"]
+    assert len(starts) == 1
+    assert starts[0]["status"] == 500
+    bodies = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
+    assert b'"id": 1' not in bodies
+
+
+def test_an_error_response_is_not_early_committed():
+    """A handled 4xx may carry partial writes the dependency exit rolls back;
+    early-committing it would persist a refused request's half-work."""
+    session = FakeSession(wrote=True)
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 409, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    _run(app, {"db_session": session})
+    assert session.commits == 0

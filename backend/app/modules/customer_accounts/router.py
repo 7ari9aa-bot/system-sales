@@ -361,8 +361,15 @@ async def adjust(
 
 
 @router.post("/entries/{entry_id}/reverse", response_model=EntryOut, status_code=201)
-async def reverse(entry_id: uuid.UUID, body: ReverseRequest, ctx: ManageCtx):
+async def reverse(
+    entry_id: uuid.UUID, body: ReverseRequest, ctx: ManageCtx, idempotency_key: IdemKey = None
+):
     row = await Svc.reverse(
-        ctx.session, ctx.tenant_id, entry_id, reason=body.reason, actor_user_id=ctx.user.id
+        ctx.session,
+        ctx.tenant_id,
+        entry_id,
+        reason=body.reason,
+        actor_user_id=ctx.user.id,
+        idempotency_key=idempotency_key,
     )
     return _entry(row)

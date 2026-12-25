@@ -48,8 +48,12 @@ test("confirm names customer, amount and resulting balance; reason required; pos
   });
   fireEvent.click(screen.getByRole("button", { name: "تأكيد عكس القيد" }));
   await waitFor(() => expect(onDone).toHaveBeenCalled());
-  expect(apiMock).toHaveBeenCalledWith("/customer-accounts/entries/e-2/reverse", {
-    method: "POST",
-    body: { reason: "سُجّل مرتين" },
-  });
+  expect(apiMock).toHaveBeenCalledWith(
+    "/customer-accounts/entries/e-2/reverse",
+    expect.objectContaining({
+      method: "POST",
+      body: { reason: "سُجّل مرتين" },
+      headers: { "Idempotency-Key": expect.stringContaining("entry-reverse-") },
+    }),
+  );
 });

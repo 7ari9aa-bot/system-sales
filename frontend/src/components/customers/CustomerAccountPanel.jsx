@@ -60,8 +60,13 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       live = false;
     };
   }, []);
+  // Switch race guard: completions for a previous customer never land here.
+  const customerIdRef = useRef(customerId);
+  customerIdRef.current = customerId;
+  const stillThisCustomer = (id) => customerIdRef.current === id;
   const canTakeMoney = mayTakeMoney(access);
   const canManage = mayManageAccount(access);
+  const accessKnown = Boolean(access && !access.unknown);
 
   // ---- this customer's account (the profile supplies who they are) ----
   const [account, setAccount] = useState(undefined); // undefined=loading, null=no account
@@ -137,6 +142,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
   async function saveTerms(e) {
     e.preventDefault();
     if (termsBusy || !customerId) return;
+    const forId = customerId;
     const rawLimit = limitInput.trim();
     let creditLimit = null;
     if (rawLimit) {
@@ -151,7 +157,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
     setTermsError(null);
     setNotice(null);
     try {
-      const saved = await api(`/customer-accounts/${customerId}`, {
+      const saved = await api(`/customer-accounts/${forId}`, {
         method: "PUT",
         body: {
           credit_limit: creditLimit,
@@ -159,11 +165,12 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
           due_days: dueDaysInput.trim() === "" ? null : Number(dueDaysInput),
         },
       });
+      if (!stillThisCustomer(forId)) return;
       setAccount(saved);
       setNotice(t("customerAccount.terms.saved"));
       setReloadTick((n) => n + 1);
     } catch (err) {
-      setTermsError(err?.message || t("customerAccount.error.termsFailed"));
+      if (stillThisCustomer(forId)) setTermsError(err?.message || t("customerAccount.error.termsFailed"));
     } finally {
       setTermsBusy(false);
     }
@@ -183,6 +190,7 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
   const [confirming, setConfirming] = useState(null); // { kind, amountCents, effectCents }
   const [postingBusy, setPostingBusy] = useState(false);
   const intentKeys = useRef(createIntentKeys("cust-acct"));
+  const postingRef = useRef(false);
 
   useEffect(() => {
     // Nothing typed for one customer carries to the next.
@@ -234,7 +242,8 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
   }, [confirming, postingBusy]);
 
   async function postConfirmed() {
-    if (!confirming || postingBusy || !customerId) return;
+    if (!confirming || postingRef.current || !customerId) return;
+    const forId = customerId;
     const { kind: postKind, amountCents } = confirming;
     const body =
       postKind === "adjustment"
@@ -246,13 +255,15 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
         : postKind === "deposit"
           ? `/customer-accounts/${customerId}/deposits`
           : `/customer-accounts/${customerId}/adjustments`;
-    const slot = `${customerId}:${postKind}`;
+    const slot = `${forId}:${postKind}`;
     const key = intentKeys.current.take(slot, body);
+    postingRef.current = true;
     setPostingBusy(true);
     setPostingError(null);
     try {
       await api(path, { method: "POST", body, headers: { "Idempotency-Key": key } });
       intentKeys.current.done(slot);
+      if (!stillThisCustomer(forId)) return;
       setConfirming(null);
       setAmountInput("");
       setReason("");
@@ -266,8 +277,9 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
       // The key is kept: pressing confirm again retries the SAME intention,
       // so a posting that landed but whose reply was lost replays instead
       // of doubling. Editing the amount mints a fresh key by fingerprint.
-      setPostingError(err?.message || t("customerAccount.error.postFailed"));
+      if (stillThisCustomer(forId)) setPostingError(err?.message || t("customerAccount.error.postFailed"));
     } finally {
+      postingRef.current = false;
       setPostingBusy(false);
     }
   }
@@ -278,14 +290,15 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
   async function loadOlderStatement() {
     const last = statement[statement.length - 1];
     if (!last || statementBusy) return;
+    const forId = customerId;
     setStatementBusy(true);
     try {
       const rows = await api(
-        `/customer-accounts/${customerId}/statement?limit=${STATEMENT_LIMIT}&before_seq=${last.seq}`,
+        `/customer-accounts/${forId}/statement?limit=${STATEMENT_LIMIT}&before_seq=${last.seq}`,
       );
-      if (Array.isArray(rows)) setStatement((prev) => [...prev, ...rows]);
+      if (Array.isArray(rows) && stillThisCustomer(forId)) setStatement((prev) => [...prev, ...rows]);
     } catch (err) {
-      setLoadError(err?.message || t("customerAccount.error.loadAccount"));
+      if (stillThisCustomer(forId)) setLoadError(err?.message || t("customerAccount.error.loadAccount"));
     } finally {
       setStatementBusy(false);
     }
@@ -369,8 +382,11 @@ export default function CustomerAccountPanel({ customerId, customerName: custome
           <p className="mt-1 max-w-xl text-[14px] text-muted-foreground">
             {t("customerAccount.noAccount.body")}
           </p>
-          {!canManage && (
+          {accessKnown && !canManage && (
             <p className="mt-2 text-[14px] font-medium">{t("customerAccount.noAccount.noPermission")}</p>
+          )}
+          {!accessKnown && (
+            <p className="mt-2 text-[14px] font-medium">{t("customerAccount.accessUnknown")}</p>
           )}
         </section>
       )}

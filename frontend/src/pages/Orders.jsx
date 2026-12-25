@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
+import { createIntentKeys } from "@/lib/intentKeys";
 import { useAuth } from "@/lib/AuthContext";
 import { formatCurrency } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
@@ -61,7 +62,6 @@ import {
   resolveStage,
   shipBlockers,
   stageForOrder,
-  contentBoundKey,
 } from "@/lib/ordersAction";
 import { whatsappHref } from "@/lib/phoneLinks";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
@@ -228,6 +228,7 @@ export default function Orders() {
   const [detailError, setDetailError] = useState(null);
   const [detailTick, setDetailTick] = useState(0);
   const [busy, setBusy] = useState(null);
+  const busyRef = useRef(false);
   const [actionError, setActionError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [access, setAccess] = useState(null);
@@ -474,9 +475,12 @@ export default function Orders() {
    * staff are told to reload, never that nothing changed.
    */
   async function act(key, run, successAr, successEn) {
-    if (busy) return false;
+    // Synchronous ref guard: two submits in one tick both see busy=null
+    // in state, so state alone let a double submit post money twice.
+    if (busyRef.current) return false;
     // Never act on a detail that belongs to another order.
     if (selectedId && detail && detail.order?.id !== selectedId) return false;
+    busyRef.current = true;
     setBusy(key);
     setActionError(null);
     setNotice(null);
@@ -500,6 +504,7 @@ export default function Orders() {
           /* the original error already says what happened */
         }
       }
+      busyRef.current = false;
       setBusy(null);
       return false;
     }
@@ -514,6 +519,7 @@ export default function Orders() {
           : `${successEn} But the screen could not refresh — reload to see the latest state.`,
       );
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
     return true;
@@ -1280,7 +1286,21 @@ function OrderDetailBody({
   const [replacementVariants, setReplacementVariants] = useState({});
   const [variantOptions, setVariantOptions] = useState({});
   const [exchangeShipping, setExchangeShipping] = useState("");
-  const returnKeyRef = useRef(null);
+  // One Idempotency-Key per money intention: a retry after a lost reply
+  // replays server-side instead of posting the money twice; editing the
+  // amount/body mints a fresh key by fingerprint.
+  const moneyKeysRef = useRef(null);
+  if (!moneyKeysRef.current) moneyKeysRef.current = createIntentKeys("orders-money");
+  const moneyPost = (slot, path, body, after) => async () => {
+    const answer = await api(path, {
+      method: "POST",
+      body,
+      headers: { "Idempotency-Key": moneyKeysRef.current.take(slot, body) },
+    });
+    moneyKeysRef.current.done(slot);
+    after?.(answer);
+    return answer;
+  };
   const [carrier, setCarrier] = useState("");
   const [tracking, setTracking] = useState("");
   const [shipNote, setShipNote] = useState("");
@@ -2492,11 +2512,11 @@ function OrderDetailBody({
                 setFormError(null);
                 act(
                   "refusal-fee-collect",
-                  () =>
-                    api(`/orders/${order.id}/refusal-fee/collect`, {
-                      method: "POST",
-                      body: { amount, method: "cash", received_in_shop: true },
-                    }),
+                  moneyPost(
+                    `${order.id}:refusal-fee-collect`,
+                    `/orders/${order.id}/refusal-fee/collect`,
+                    { amount, method: "cash", received_in_shop: true },
+                  ),
                   "اتسجل تحصيل رسوم الرفض.",
                   "Refusal fee collection recorded.",
                 );
@@ -2530,8 +2550,11 @@ function OrderDetailBody({
                   onClick={() =>
                     act(
                       "refusal-fee-waive",
-                      () =>
-                        api(`/orders/${order.id}/refusal-fee/waive`, { method: "POST" }),
+                      moneyPost(
+                        `${order.id}:refusal-fee-waive`,
+                        `/orders/${order.id}/refusal-fee/waive`,
+                        {},
+                      ),
                       "تم إعفاء العميل من رسوم الرفض.",
                       "Refusal fee waived.",
                     )
@@ -2562,20 +2585,20 @@ function OrderDetailBody({
                   setFormError(null);
                   act(
                     "cod-collection",
-                    async () => {
-                      const answer = await api(`/orders/${order.id}/cod/collection`, {
-                        method: "POST",
-                        body: {
-                          amount,
-                          provider_ref: codRef.trim() || null,
-                          currency: order.currency,
-                        },
-                      });
-                      suppressAmountDefaultRef.current.cod = true;
-                      setCodAmount("");
-                      setCodRef("");
-                      return answer;
-                    },
+                    moneyPost(
+                      `${order.id}:cod-collection`,
+                      `/orders/${order.id}/cod/collection`,
+                      {
+                        amount,
+                        provider_ref: codRef.trim() || null,
+                        currency: order.currency,
+                      },
+                      () => {
+                        suppressAmountDefaultRef.current.cod = true;
+                        setCodAmount("");
+                        setCodRef("");
+                      },
+                    ),
                     "تم تسجيل تحصيل النقد من العميل. ما يزال بانتظار التسوية إلى المتجر.",
                     "Cash collection from the customer recorded. It still awaits settlement to the shop.",
                   );
@@ -2638,19 +2661,19 @@ function OrderDetailBody({
                 setFormError(null);
                 act(
                   `cod-settle-${payment.id}`,
-                  async () => {
-                    const answer = await api(`/orders/${order.id}/cod/settlement`, {
-                      method: "POST",
-                      body: {
-                        payment_id: payment.id,
-                        amount,
-                        provider_ref: (settleRefs[payment.id] || "").trim() || null,
-                      },
-                    });
-                    setSettleAmounts((previous) => ({ ...previous, [payment.id]: "" }));
-                    setSettleRefs((previous) => ({ ...previous, [payment.id]: "" }));
-                    return answer;
-                  },
+                  moneyPost(
+                    `${order.id}:cod-settlement:${payment.id}`,
+                    `/orders/${order.id}/cod/settlement`,
+                    {
+                      payment_id: payment.id,
+                      amount,
+                      provider_ref: (settleRefs[payment.id] || "").trim() || null,
+                    },
+                    () => {
+                      setSettleAmounts((previous) => ({ ...previous, [payment.id]: "" }));
+                      setSettleRefs((previous) => ({ ...previous, [payment.id]: "" }));
+                    },
+                  ),
                   "تمت تسوية النقد إلى المتجر.",
                   "Cash settled into the shop.",
                 );
@@ -2756,22 +2779,22 @@ function OrderDetailBody({
                   setFormError(null);
                   act(
                     "manual-payment",
-                    async () => {
-                      const answer = await api(`/orders/${order.id}/payments`, {
-                        method: "POST",
-                        body: {
-                          method: payMethod,
-                          amount,
-                          currency: order.currency,
-                          provider_ref: payRef.trim() || null,
-                          received_in_shop: inShopAttested,
-                        },
-                      });
-                      suppressAmountDefaultRef.current.pay = true;
-                      setPayAmount("");
-                      setPayRef("");
-                      return answer;
-                    },
+                    moneyPost(
+                      `${order.id}:manual-payment`,
+                      `/orders/${order.id}/payments`,
+                      {
+                        method: payMethod,
+                        amount,
+                        currency: order.currency,
+                        provider_ref: payRef.trim() || null,
+                        received_in_shop: inShopAttested,
+                      },
+                      () => {
+                        suppressAmountDefaultRef.current.pay = true;
+                        setPayAmount("");
+                        setPayRef("");
+                      },
+                    ),
                     "تم تسجيل الدفع المستلم.",
                     "Received payment recorded.",
                   );
@@ -2937,27 +2960,24 @@ function OrderDetailBody({
                       setFormError(null);
                       act(
                         `refund-${payment.id}`,
-                        async () => {
-                          const answer = await api(
-                            `/orders/${order.id}/payments/${payment.id}/refunds`,
-                            {
-                              method: "POST",
-                              body: {
-                                amount,
-                                reason: (refundReasons[payment.id] || "").trim() || null,
-                              },
-                            },
-                          );
-                          setRefundAmounts((previous) => ({
-                            ...previous,
-                            [payment.id]: "",
-                          }));
-                          setRefundReasons((previous) => ({
-                            ...previous,
-                            [payment.id]: "",
-                          }));
-                          return answer;
-                        },
+                        moneyPost(
+                          `${order.id}:refund:${payment.id}`,
+                          `/orders/${order.id}/payments/${payment.id}/refunds`,
+                          {
+                            amount,
+                            reason: (refundReasons[payment.id] || "").trim() || null,
+                          },
+                          () => {
+                            setRefundAmounts((previous) => ({
+                              ...previous,
+                              [payment.id]: "",
+                            }));
+                            setRefundReasons((previous) => ({
+                              ...previous,
+                              [payment.id]: "",
+                            }));
+                          },
+                        ),
                         "تم تسجيل الاسترداد للعميل.",
                         "Refund to the customer recorded.",
                       ).then((ok) => ok && setOpenRefundId(null));
@@ -3206,25 +3226,22 @@ function OrderDetailBody({
                 );
                 return;
               }
-              // The key is bound to this exact content: a retry of the
-              // same submit replays, an edit after a failure is a new
-              // request with a new key (never the old key + new lines).
-              const signature = JSON.stringify({
-                mode: returnMode,
-                lines,
-                replacements:
-                  returnMode === "exchange"
-                    ? lines.map((line) => replacementVariants[line.order_item_id] || null)
-                    : null,
-                shipping: returnMode === "exchange" ? exchangeShipping.trim() : null,
-              });
-              returnKeyRef.current = contentBoundKey(
-                returnKeyRef.current,
-                signature,
-                () =>
-                  `orders-ui-${order.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+              // Fingerprint-bound to this exact content: a retry of the
+              // same submit replays, an edit after a failure mints a
+              // fresh key (never the old key + new lines). Only the
+              // replacements/shipping that actually go out are signed.
+              const key = moneyKeysRef.current.take(
+                `${order.id}:partial-return`,
+                {
+                  mode: returnMode,
+                  lines,
+                  replacements:
+                    returnMode === "exchange"
+                      ? lines.map((line) => replacementVariants[line.order_item_id] || null)
+                      : null,
+                  shipping: returnMode === "exchange" ? exchangeShipping.trim() : null,
+                },
               );
-              const key = returnKeyRef.current.key;
               setFormError(null);
               let ok = false;
               if (returnMode === "exchange") {
@@ -3268,7 +3285,7 @@ function OrderDetailBody({
                 );
               }
               if (ok) {
-                returnKeyRef.current = null;
+                moneyKeysRef.current.done(`${order.id}:partial-return`);
                 setReturnQtys({});
                 setReplacementVariants({});
               }

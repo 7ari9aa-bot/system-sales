@@ -165,6 +165,12 @@ export default function CustomerDrawer({
 
   const isArRef = useRef(isAr);
   isArRef.current = isAr;
+  // Customer-switch race guard: a mutation started for one customer must
+  // never apply its completion to the next customer's record (the inbox
+  // renders this drawer unkeyed, so switching mid-request is real).
+  const customerIdRef = useRef(customer?.id);
+  customerIdRef.current = customer?.id;
+  const stillThisCustomer = (id) => customerIdRef.current === id;
   const PAGE_SIZE = 50;
 
   useEffect(() => {
@@ -204,11 +210,9 @@ export default function CustomerDrawer({
   // Older orders/returns: fetch the NEXT page by offset and append.
   // Tab, record and scroll stay exactly where the merchant left them;
   // a failure is an inline error in the tab, not a lost record.
-  const customerIdRef = useRef(customer?.id);
-  customerIdRef.current = customer?.id;
   async function loadOlder() {
     if (loadingOlder || !customer?.id || !record) return;
-    const forCustomer = customer.id;
+    const forId = customer.id;
     setLoadingOlder(true);
     setOlderError("");
     try {
@@ -218,9 +222,9 @@ export default function CustomerDrawer({
       );
       // Switched customer while paging: never merge the previous
       // customer's older rows into the new record.
-      if (customerIdRef.current !== forCustomer) return;
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => {
-        if (!prev || prev.customer?.id !== forCustomer) return prev;
+        if (!prev || prev.customer?.id !== forId) return prev;
         const merge = (have, next) => {
           const seen = new Set((have || []).map((row) => row.id));
           return [...(have || []), ...(next || []).filter((row) => !seen.has(row.id))];
@@ -241,7 +245,9 @@ export default function CustomerDrawer({
         };
       });
     } catch (e) {
-      setOlderError(e?.message || (isAr ? "تعذر تحميل الأقدم. حاول مرة أخرى." : "Could not load older rows. Try again."));
+      if (stillThisCustomer(forId)) {
+        setOlderError(e?.message || (isAr ? "تعذر تحميل الأقدم. حاول مرة أخرى." : "Could not load older rows. Try again."));
+      }
     } finally {
       setLoadingOlder(false);
     }
@@ -253,28 +259,24 @@ export default function CustomerDrawer({
   // its summary counters and row stop showing pre-collection numbers.
   async function handleMoneyChanged() {
     if (!customer?.id) return;
-    const forCustomer = customer.id;
+    const forId = customer.id;
     try {
-      const data = await api(`/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100`);
-      if (customerIdRef.current !== forCustomer) {
-        onCustomerUpdated?.({ id: forCustomer, moneyChanged: true });
-        return;
-      }
-      setRecord((prev) => (prev && prev.customer?.id === forCustomer ? {
+      const data = await api(`/customers/${forId}/360?limit=${PAGE_SIZE}&timeline_limit=100`);
+      if (stillThisCustomer(forId)) setRecord((prev) => (prev && prev.customer?.id === forId ? {
         ...prev,
         customer: { ...prev.customer, ...data.customer },
         payments: data.payments || prev.payments,
         stats: { ...prev.stats, ...data.stats },
       } : prev));
       onCustomerUpdated?.({
-        id: customer.id,
+        id: forId,
         account_balance: data.customer?.account_balance,
         moneyChanged: true,
       });
     } catch {
       // The collection itself already succeeded and the account panel
       // reloaded its own statement; still flag the list as stale.
-      onCustomerUpdated?.({ id: customer.id, moneyChanged: true });
+      onCustomerUpdated?.({ id: forId, moneyChanged: true });
     }
   }
 
@@ -335,13 +337,16 @@ export default function CustomerDrawer({
     setActionError("");
     if (togglingBlock || !customer?.id) return;
     setTogglingBlock(true);
+    const forId = customer.id;
     const action = isBlocked ? "unblock" : "block";
     try {
-      const res = await api(`/customers/${customer.id}/${action}`, { method: "POST" });
-      setRecord((prev) => prev ? { ...prev, customer: { ...prev.customer, is_blocked: res.is_blocked } } : prev);
+      const res = await api(`/customers/${forId}/${action}`, { method: "POST" });
+      if (stillThisCustomer(forId)) {
+        setRecord((prev) => prev ? { ...prev, customer: { ...prev.customer, is_blocked: res.is_blocked } } : prev);
+      }
       onCustomerUpdated?.({ ...customer, is_blocked: res.is_blocked });
     } catch (e) {
-      setActionError(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
     } finally {
       setTogglingBlock(false);
     }
@@ -353,19 +358,21 @@ export default function CustomerDrawer({
     e.preventDefault();
     const tagClean = newTag.trim();
     if (!tagClean || addingTag) return;
+    const forId = customer.id;
     setAddingTag(true);
     try {
-      const added = await api(`/customers/${customer.id}/tags`, {
+      const added = await api(`/customers/${forId}/tags`, {
         method: "POST",
         body: { name: tagClean },
       });
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => ({
         ...prev,
         tags: [...(prev?.tags || []), added],
       }));
       setNewTag("");
     } catch (e) {
-      setActionError(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
     } finally {
       setAddingTag(false);
     }
@@ -374,16 +381,18 @@ export default function CustomerDrawer({
   // Remove Tag
   async function handleRemoveTag(tagName) {
     setActionError("");
+    const forId = customer.id;
     try {
-      await api(`/customers/${customer.id}/tags/${encodeURIComponent(tagName)}`, {
+      await api(`/customers/${forId}/tags/${encodeURIComponent(tagName)}`, {
         method: "DELETE",
       });
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => ({
         ...prev,
         tags: (prev?.tags || []).filter((t) => t.name !== tagName),
       }));
     } catch (e) {
-      setActionError(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
     }
   }
 
@@ -393,12 +402,14 @@ export default function CustomerDrawer({
     e.preventDefault();
     const noteClean = newNote.trim();
     if (!noteClean || addingNote) return;
+    const forId = customer.id;
     setAddingNote(true);
     try {
-      const added = await api(`/customers/${customer.id}/notes`, {
+      const added = await api(`/customers/${forId}/notes`, {
         method: "POST",
         body: { body: noteClean },
       });
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => ({
         ...prev,
         notes: [added, ...(prev?.notes || [])],
@@ -414,7 +425,7 @@ export default function CustomerDrawer({
       }));
       setNewNote("");
     } catch (e) {
-      setActionError(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
     } finally {
       setAddingNote(false);
     }
@@ -424,10 +435,11 @@ export default function CustomerDrawer({
   async function handleSaveEdit(e) {
     e.preventDefault();
     if (savingEdit || !customer?.id) return;
+    const forId = customer.id;
     setSavingEdit(true);
     setActionError("");
     try {
-      const saved = await api(`/customers/${customer.id}`, {
+      const saved = await api(`/customers/${forId}`, {
         method: "PATCH",
         // Redacted contact fields are blanks we were never shown;
         // sending them would erase the real phone/email. Name only.
@@ -439,11 +451,13 @@ export default function CustomerDrawer({
               email: editForm.email.trim() || null,
             },
       });
-      setRecord((prev) => (prev ? { ...prev, customer: { ...prev.customer, ...saved } } : prev));
+      if (stillThisCustomer(forId)) {
+        setRecord((prev) => (prev ? { ...prev, customer: { ...prev.customer, ...saved } } : prev));
+        setEditing(false);
+      }
       onCustomerUpdated?.({ ...customer, ...saved });
-      setEditing(false);
     } catch (err) {
-      setActionError(err?.status === 409
+      if (stillThisCustomer(forId)) setActionError(err?.status === 409
         ? (isAr ? "رقم الهاتف هذا مسجل لعميل آخر بالفعل." : "This phone number already belongs to another customer.")
         : (err?.message || (isAr ? "تعذر حفظ التعديلات." : "Could not save changes.")));
     } finally {
@@ -453,14 +467,15 @@ export default function CustomerDrawer({
 
   async function handleArchive() {
     if (archiving || !customer?.id) return;
+    const forId = customer.id;
     setArchiving(true);
     setActionError("");
     try {
-      await api(`/customers/${customer.id}/archive`, { method: "POST", body: {} });
+      await api(`/customers/${forId}/archive`, { method: "POST", body: {} });
       onCustomerUpdated?.({ ...customer, archived: true });
-      onClose?.();
+      if (stillThisCustomer(forId)) onClose?.();
     } catch (err) {
-      setActionError(err?.message || (isAr ? "تعذر أرشفة العميل." : "Could not archive the customer."));
+      if (stillThisCustomer(forId)) setActionError(err?.message || (isAr ? "تعذر أرشفة العميل." : "Could not archive the customer."));
     } finally {
       setArchiving(false);
     }

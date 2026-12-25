@@ -106,15 +106,17 @@ export function validatePosting({ kind, amountCents, balanceCents, reason }) {
  * taking a payment or a deposit is frontline work (`customers:write`);
  * opening credit, setting the limit and adjusting the balance change what
  * the shop is owed (`pos:override` — owner and manager, not the cashier).
- * Unknown access (still loading, or the read failed) is not denial: the
- * server's 403 is the rule, hiding a control is only courtesy.
+ * Unknown access (still loading, or the read failed) FAILS CLOSED: money
+ * and reminder controls stay hidden until the grant is actually known.
+ * Offering them and relying on the server's 403 was the reminder
+ * fail-open QA major — the button existed for staff who may not use it.
  */
 export function mayTakeMoney(access) {
-  if (!access || access.unknown) return true;
+  if (!access || access.unknown) return false;
   return Boolean(access.permissions?.has?.("customers:write"));
 }
 
 export function mayManageAccount(access) {
-  if (!access || access.unknown) return true;
+  if (!access || access.unknown) return false;
   return Boolean(access.permissions?.has?.("pos:override"));
 }

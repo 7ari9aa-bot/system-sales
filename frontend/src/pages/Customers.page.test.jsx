@@ -264,3 +264,39 @@ test("no filler work panel; table owns the height, no viewport calc", async () =
   expect(table.parentElement.className).toContain("flex-1");
   expect(table.parentElement.className).not.toContain("flex-[0_1_auto]");
 });
+
+test("unknown access fails closed: no write buttons until the grant is known", async () => {
+  accessMock.mockRejectedValue(new Error("access read failed"));
+  renderPage();
+  await screen.findAllByText(DEBTOR.name);
+  expect(screen.queryByRole("button", { name: /إضافة عميل/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /استيراد/ })).toBeNull();
+});
+
+test("a stale load-more page never lands in a changed filter (customer race)", async () => {
+  let resolveMore;
+  const morePage = new Promise((resolve) => { resolveMore = resolve; });
+  const vipRow = { ...DEBTOR, id: "c-vip", name: "عميلة الفي آي بي" };
+  const staleRow = { ...DEBTOR, id: "c-stale", name: "عميل الصفحة القديمة" };
+  apiMock.mockImplementation((path) => {
+    const p = String(path);
+    if (p.includes("installments/due")) return Promise.resolve([]);
+    if (p.includes("cursor=")) return morePage;
+    if (p.includes("segment=vip")) {
+      return Promise.resolve({ items: [vipRow], next_cursor: null, summary: SUMMARY });
+    }
+    return Promise.resolve({ items: [DEBTOR], next_cursor: "cur-1", summary: SUMMARY });
+  });
+  renderPage();
+  await screen.findAllByText(DEBTOR.name);
+  const scroller = screen.getByLabelText("العملاء").parentElement;
+  fireEvent.scroll(scroller);
+  // The merchant changes the filter while page two is still in flight.
+  fireEvent.click(screen.getAllByRole("button", { name: /VIP/ })[0]);
+  await screen.findAllByText(vipRow.name);
+  resolveMore({ items: [staleRow], next_cursor: "cur-stale" });
+  // Give the stale completion its chance to land, then prove it did not.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText(staleRow.name)).toBeNull();
+  expect(screen.getAllByText(vipRow.name).length).toBeGreaterThan(0);
+});

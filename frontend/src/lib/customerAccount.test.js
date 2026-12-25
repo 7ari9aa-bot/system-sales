@@ -80,8 +80,13 @@ describe("permissions mirror the backend names", () => {
     expect(mayManageAccount(access(["customers:write"]))).toBe(false);
   });
 
-  test("unknown access is not denial — the server's 403 decides", () => {
-    expect(mayTakeMoney(null)).toBe(true);
-    expect(mayManageAccount({ unknown: true })).toBe(true);
+  test("unknown or still-loading access fails closed — no money or reminder controls", () => {
+    // QA major (reminder fail-open): when the permission read fails or has
+    // not landed yet, the panel must not offer taking money, managing terms
+    // or sending a reminder and rely on the server's 403 to catch it.
+    expect(mayTakeMoney(null)).toBe(false);
+    expect(mayTakeMoney({ unknown: true })).toBe(false);
+    expect(mayManageAccount(null)).toBe(false);
+    expect(mayManageAccount({ unknown: true })).toBe(false);
   });
 });

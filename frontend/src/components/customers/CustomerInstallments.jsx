@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { CalendarClock, Loader2, MessageCircle } from "lucide-react";
 import { formatCurrency } from "@/lib/regional";
 import { api } from "@/lib/api";
@@ -28,6 +28,10 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
   const [notice, setNotice] = useState(null);
   const [reminderUrl, setReminderUrl] = useState(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const customerIdRef = useRef(customerId);
+  customerIdRef.current = customerId;
+  const stillThisCustomer = (id) => customerIdRef.current === id;
   const [total, setTotal] = useState("");
   const [count, setCount] = useState("3");
   const [cadence, setCadence] = useState("monthly");
@@ -49,19 +53,22 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
 
   async function createPlan(e) {
     e.preventDefault();
-    if (busy) return;
+    if (busyRef.current) return;
+    const forId = customerId;
+    busyRef.current = true;
     setBusy(true); setError(null); setNotice(null);
     try {
-      const plan = await api(`/customer-accounts/${customerId}/installments`, {
+      const plan = await api(`/customer-accounts/${forId}/installments`, {
         method: "POST",
         body: { total: total.trim(), count: Number(count), cadence, first_due: firstDue },
       });
+      if (!stillThisCustomer(forId)) return;
       setPlans((prev) => [plan, ...(prev || [])]);
       setTotal("");
       setNotice(isAr ? "تم إنشاء جدول الأقساط" : "Installment schedule created");
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر إنشاء الجدول" : "Could not create the schedule"));
-    } finally { setBusy(false); }
+      if (stillThisCustomer(forId)) setError(err?.message || (isAr ? "تعذر إنشاء الجدول" : "Could not create the schedule"));
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   // Cancelling asks for the reason in a real dialog (focus, Escape,
@@ -69,19 +76,22 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
   async function cancelPlan(e) {
     e.preventDefault();
     const plan = cancellingPlan;
-    if (!plan || !cancelReason.trim() || busy) return;
+    if (!plan || !cancelReason.trim() || busyRef.current) return;
+    const forId = customerId;
+    busyRef.current = true;
     setBusy(true); setError(null);
     try {
       const updated = await api(`/customer-accounts/installment-plans/${plan.id}/cancel`, {
         method: "POST", body: { reason: cancelReason.trim() },
       });
+      if (!stillThisCustomer(forId)) return;
       setPlans((prev) => (prev || []).map((p) => (p.id === plan.id ? updated : p)));
       setCancellingPlan(null);
       setCancelReason("");
       setNotice(isAr ? "تم إلغاء جدول الأقساط" : "Installment schedule cancelled");
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر الإلغاء" : "Could not cancel"));
-    } finally { setBusy(false); }
+      if (stillThisCustomer(forId)) setError(err?.message || (isAr ? "تعذر الإلغاء" : "Could not cancel"));
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   useEffect(() => {
@@ -94,12 +104,17 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
   }, [cancellingPlan, busy]);
 
   async function remind(row) {
-    if (busy || !canRemind) return;
+    if (busyRef.current || !canRemind) return;
+    const forId = customerId;
+    busyRef.current = true;
     setBusy(true); setError(null); setNotice(null); setReminderUrl(null);
     try {
       const answer = await api(`/customer-accounts/installments/${row.id}/remind?lang=${lang}`, {
         method: "POST",
       });
+      // Switched customer mid-request: never open the previous customer's
+      // WhatsApp link over the new profile.
+      if (!stillThisCustomer(forId)) return;
       // Success is claimed only after WhatsApp actually opened. The
       // reminder is logged server-side either way, so a blocked popup
       // gets an honest error plus the link to open by hand — never a
@@ -123,8 +138,8 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
         )),
       })));
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر التذكير" : "Could not prepare the reminder"));
-    } finally { setBusy(false); }
+      if (stillThisCustomer(forId)) setError(err?.message || (isAr ? "تعذر التذكير" : "Could not prepare the reminder"));
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   const active = (plans || []).filter((p) => !p.cancelled);
