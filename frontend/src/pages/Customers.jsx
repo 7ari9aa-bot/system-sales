@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   Search,
   Loader2,
@@ -12,7 +12,9 @@ import { Badge } from "@/components/dashboard/ui";
 import { formatCurrency } from "@/lib/dashboardData";
 import { api, apiCached, apiUrl, peekCache } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
-import CustomerDrawer from "@/components/customers/CustomerDrawer";
+// Profile drawer is lazy: the list paints without its 88KB chunk; it
+// downloads on the first profile open (bundle majors 2026-12-25).
+const CustomerDrawer = lazy(() => import("@/components/customers/CustomerDrawer"));
 import { whatsappHref } from "@/lib/phoneLinks";
 import { isTopCustomer } from "@/lib/customerIdentity";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
@@ -66,7 +68,22 @@ export default function Customers() {
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all");
   const [sortBy, setSortBy] = useState("ltv_desc");
-  const seed = () => peekCache("/customers?limit=150&segment=all&sort=ltv_desc");
+  // ONE list DOM, not two: the page used to render every row twice
+  // (mobile cards + desktop table, one CSS-hidden) — at 360px the hidden
+  // 1180px table still cost layout/DOM for every loaded row, and the
+  // reverse on desktop. Render the surface the viewport actually shows.
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 639px)")?.matches),
+  );
+  useEffect(() => {
+    const mql = window.matchMedia?.("(max-width: 639px)");
+    if (!mql) return undefined;
+    const onChange = (event) => setIsNarrow(event.matches);
+    setIsNarrow(mql.matches);
+    mql.addEventListener?.("change", onChange);
+    return () => mql.removeEventListener?.("change", onChange);
+  }, []);
+  const seed = () => peekCache("/customers?limit=50&segment=all&sort=ltv_desc");
   const [customers, setCustomers] = useState(() => seed()?.items ?? null);
   const [summary, setSummary] = useState(() => seed()?.summary ?? null);
   const [selected, setSelected] = useState(null);
@@ -268,7 +285,7 @@ export default function Customers() {
     listTokenRef.current += 1;
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ limit: "150", segment: filterSegment, sort: sortBy });
+    const params = new URLSearchParams({ limit: "50", segment: filterSegment, sort: sortBy });
     if (debouncedQuery) params.set("search", debouncedQuery);
     apiCached(`/customers?${params.toString()}`, { ttlMs: 0 })
       .then((response) => {
@@ -337,7 +354,7 @@ export default function Customers() {
     setLoadingMore(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ limit: "100", cursor: nextCursor, segment: filterSegment, sort: sortBy });
+      const params = new URLSearchParams({ limit: "50", cursor: nextCursor, segment: filterSegment, sort: sortBy });
       if (debouncedQuery) params.set("search", debouncedQuery);
       const response = await api(`/customers?${params.toString()}`);
       // The filter/search changed while this page was in flight:
@@ -796,9 +813,10 @@ export default function Customers() {
             </div>
           ) : (
             <>
-              {/* Mobile cards */}
+              {/* Mobile cards (only DOM at narrow widths) */}
+              {isNarrow ? (
               <div
-                className="scrollbar-thin min-h-0 flex-1 divide-y divide-border overflow-y-auto sm:hidden"
+                className="scrollbar-thin min-h-0 flex-1 divide-y divide-border overflow-y-auto"
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
@@ -830,12 +848,12 @@ export default function Customers() {
                   </div>
                 ))}
               </div>
-
+              ) : (
               <div
                 // The table owns all remaining height (no filler panel
                 // below it): every loaded row stays visible and the
                 // container scrolls internally only on real overflow.
-                className="scrollbar-thin hidden min-h-0 flex-1 overflow-auto sm:block"
+                className="scrollbar-thin min-h-0 flex-1 overflow-auto"
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadMore();
@@ -889,7 +907,7 @@ export default function Customers() {
                           if (e.target.closest("a,button")) return;
                           openProfile(customer, e);
                         }}
-                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [&_td]:py-1.5"
+                        className="cursor-pointer transition-colors hover:bg-surface/60 [content-visibility:auto] [contain-intrinsic-size:auto_57px] [&_td]:py-1.5"
                       >
                         <td className="px-3 py-2">
                           <span className="block min-w-0">
@@ -943,6 +961,7 @@ export default function Customers() {
                   </tbody>
                 </table>
               </div>
+              )}
 
               {customers === null && loading && !error && (
                 <span role="status" className="sr-only">
@@ -966,6 +985,7 @@ export default function Customers() {
 
       {/* Customer profile inside the page; account tab only on a real balance. */}
       {selected && (
+        <Suspense fallback={null}>
         <CustomerDrawer
           key={selected.id}
           variant="page"
@@ -974,6 +994,7 @@ export default function Customers() {
           onClose={closeProfile}
           onCustomerUpdated={handleCustomerUpdated}
         />
+        </Suspense>
       )}
 
       {/* Add Customer dialog */}

@@ -70,14 +70,33 @@ function errText(error, lang, ar, en) {
 // Merge a fresh first page over what is loaded: fresh rows first (server
 // order), older loaded pages kept after, loaded messages preserved so a
 // poll never blanks the open thread or drops local echoes (B-06/B-24).
+function sameRow(a, b) {
+  // Shallow field equality (messages by reference): an unchanged row
+  // keeps its object identity across ticks, so memoized rows/list items
+  // skip re-rendering instead of the whole list repainting per frame.
+  const keys = Object.keys(b);
+  if (Object.keys(a).length !== keys.length) return false;
+  return keys.every((key) => a[key] === b[key]);
+}
+
 function mergeConversations(existing, fresh) {
   const byId = new Map((existing || []).map((row) => [row.id, row]));
   const merged = fresh.map((row) => {
     const old = byId.get(row.id);
-    return old?.messages?.length ? { ...row, messages: old.messages } : row;
+    if (!old) return row;
+    const candidate = old.messages?.length ? { ...row, messages: old.messages } : row;
+    return sameRow(old, candidate) ? old : candidate;
   });
   const freshIds = new Set(fresh.map((row) => row.id));
   return [...merged, ...(existing || []).filter((row) => !freshIds.has(row.id))];
+}
+
+// Same opaque shape the server's encode_cursor makes ({created_at,id}
+// base64url JSON): the delta read asks only for messages after the last
+// one already on screen.
+function encodeAfterCursor(createdAt, id) {
+  const payload = JSON.stringify({ created_at: createdAt, id });
+  return btoa(payload).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 function toMessage(message, lang = "ar") {
@@ -413,6 +432,14 @@ export function InboxProvider({ children }) {
   // leak that filter's rows into the channel (live20). Only the latest
   // request per channel may write convMap/cursor/counts.
   const channelRequestRef = useRef({});
+  // Channels whose first page (archived included) has loaded: only the
+  // VISIBLE channel loads at boot (was all six + six archived pages =
+  // 12 requests before first paint); switching loads the rest on
+  // demand through the view effect, and counts in every response keep
+  // the other channels' badges honest meanwhile.
+  const loadedChannelsRef = useRef(new Set());
+  const convMapRef = useRef({});
+  convMapRef.current = convMap;
   const loadChannelPage = useCallback(async (channelId, { cursor = null, replace = false, search = "", viewFilter = "all" } = {}) => {
     const requestSeq = (channelRequestRef.current[channelId] || 0) + 1;
     channelRequestRef.current[channelId] = requestSeq;
@@ -425,6 +452,7 @@ export function InboxProvider({ children }) {
     // Archived rows ride along on an unfiltered first page so the Archived
     // view is complete; a search/filter answer must not be polluted by them.
     const archivedRequest = !cursor && !search.trim() && viewFilter === "all"
+      && !loadedChannelsRef.current.has(channelId)
       ? api(`/inbox?${new URLSearchParams({ limit: String(INBOX_PAGE_SIZE), channel: channelId, archived: "true" }).toString()}`).catch(() => null)
       : null;
     const response = await activeRequest;
@@ -477,14 +505,23 @@ export function InboxProvider({ children }) {
         : next;
       return { ...previous, [channelId]: finalRows };
     });
+    if (!cursor && !search.trim() && viewFilter === "all") {
+      loadedChannelsRef.current.add(channelId);
+    }
     const nextCursor = response?.next_cursor ?? null;
     setCursorByChannel((previous) => ({ ...previous, [channelId]: nextCursor }));
     return nextCursor;
   }, [channelParams, demoAccount, lang, t]);
 
+  const activeChannelRef = useRef(activeChannel);
+  activeChannelRef.current = activeChannel;
   const loadInboxPage = useCallback(async ({ replace = false } = {}) => {
+    const visible = activeChannelRef.current;
+    const targets = visible === "all"
+      ? CHANNELS.map((channel) => channel.id)
+      : [...new Set([visible, ...loadedChannelsRef.current])];
     const results = await Promise.allSettled(
-      CHANNELS.map((channel) => loadChannelPage(channel.id, { replace })),
+      targets.map((channelId) => loadChannelPage(channelId, { replace })),
     );
     const failed = results.find((r) => r.status === "rejected");
     if (failed && results.every((r) => r.status === "rejected")) throw failed.reason;
@@ -666,7 +703,7 @@ export function InboxProvider({ children }) {
   const pollStateRef = useRef({});
   pollStateRef.current = { activeChannel, filter, query, demoAccount };
   useEffect(() => {
-    const tick = (channelHint = null) => {
+    const tick = (channelHint = null, { realtime = false } = {}) => {
       if (document.visibilityState !== "visible") return;
       const state = pollStateRef.current;
       if (state.demoAccount) return;
@@ -680,7 +717,10 @@ export function InboxProvider({ children }) {
           loadChannelPage(channelHint, { replace: true }).catch(() => {});
         }
       }
-      reloadApprovals().catch(() => {});
+      // Approvals ride the 15s poll/reconnect, not every realtime
+      // frame: a busy channel was refetching the approval queue per
+      // message (perf majors 2026-12-25).
+      if (!realtime) reloadApprovals().catch(() => {});
       const open = activeMessageRequestRef.current;
       if (open.conversationId && !isDemoConversation(open.conversationId)) {
         // The open row itself, read back by id: when the current filter
@@ -691,10 +731,13 @@ export function InboxProvider({ children }) {
         // its loaded messages stay. Sequenced like the list, and an
         // assignment confirmed here while the read was in flight keeps
         // its assignee over this answer's older snapshot.
-        const openRowSeq = (openRowRequestRef.current += 1);
+        const openRowSeq = realtime && !state.query.trim() && state.filter === "all"
+          ? null
+          : (openRowRequestRef.current += 1);
         const assignmentVersionsAtStart = new Map(assignmentVersionRef.current);
-        api(`/inbox?${new URLSearchParams({ conversation_id: open.conversationId, limit: "1" }).toString()}`)
+        (openRowSeq === null ? Promise.resolve(null) : api(`/inbox?${new URLSearchParams({ conversation_id: open.conversationId, limit: "1" }).toString()}`))
           .then((response) => {
+            if (!response) return;
             if (openRowRequestRef.current !== openRowSeq) return;
             const row = (response?.items || []).find((item) => item.id === open.conversationId);
             if (!row) return;
@@ -705,9 +748,35 @@ export function InboxProvider({ children }) {
             ));
           })
           .catch(() => {});
-        api(`/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`)
+        const openRow = (convMapRef.current[open.channelId] || [])
+          .find((row) => row.id === open.conversationId);
+        const lastServer = realtime
+          ? [...(openRow?.messages || [])].reverse()
+              .find((m) => m.createdAt && !m.unsaved && /^[0-9a-f-]{36}$/i.test(String(m.id)))
+          : null;
+        const messagesPath = lastServer
+          ? `/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}&after_cursor=${encodeAfterCursor(lastServer.createdAt, lastServer.id)}`
+          : `/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`;
+        api(messagesPath)
           .then((response) => {
             const fresh = (response?.items || []).map((m) => toMessage(m, lang));
+            if (lastServer) {
+              // Delta: append only what is new; the full poll still
+              // reconciles ticks/reactions/edits on older messages.
+              if (!fresh.length) return;
+              setConvMap((previous) => ({
+                ...previous,
+                [open.channelId]: (previous[open.channelId] || []).map((row) => {
+                  if (row.id !== open.conversationId) return row;
+                  const known = new Set((row.messages || []).map((m) => m.id));
+                  const added = fresh.filter((m) => !known.has(m.id));
+                  return added.length
+                    ? { ...row, messages: [...(row.messages || []), ...added] }
+                    : row;
+                }),
+              }));
+              return;
+            }
             setConvMap((previous) => ({
               ...previous,
               [open.channelId]: (previous[open.channelId] || []).map((row) => {
@@ -739,8 +808,8 @@ export function InboxProvider({ children }) {
     const id = window.setInterval(() => tick(), 15000);
     const unsubscribe = subscribeRealtime(
       ["message.events", "conversation.events"],
-      (frame) => tick(frame?.payload?.channel || null),
-      { onReconnect: () => tick() },
+      (frame) => tick(frame?.payload?.channel || null, { realtime: true }),
+      { onReconnect: () => tick(), minIntervalMs: 1000 },
     );
     // Messages that landed while the tab was hidden show the moment it
     // is looked at again, not at the next poll.

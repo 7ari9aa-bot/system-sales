@@ -676,6 +676,10 @@ class HomepageWorkOut(BaseModel):
     cod_awaiting_settlement: MoneyStr | None = Field(
         description="COD cash with couriers, not handed over. Null without finance:read."
     )
+    cod_awaiting_settlement_by_currency: dict[str, MoneyStr] = Field(
+        default_factory=dict,
+        description="The same COD cash per currency; empty without finance:read.",
+    )
     deposit_blocked: int = Field(
         description="Open orders whose deposit shortfall blocks confirm/ship."
     )

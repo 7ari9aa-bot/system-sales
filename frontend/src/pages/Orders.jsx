@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
+import { subscribeRealtime } from "@/lib/realtimeHub";
 import { createIntentKeys } from "@/lib/intentKeys";
 import { useAuth } from "@/lib/AuthContext";
 import { formatCurrency } from "@/lib/dashboardData";
@@ -233,6 +234,9 @@ export default function Orders() {
   const [notice, setNotice] = useState(null);
   const [access, setAccess] = useState(null);
   const listTokenRef = useRef(0);
+  const queueDirtyRef = useRef(false);
+  const selectedIdRef = useRef(null);
+  selectedIdRef.current = selectedId;
   // Which queue (stage+search) the loaded rows belong
   // to. Rows from a previous key never paint, print or export under a
   // new heading while the new queue loads.
@@ -349,30 +353,40 @@ export default function Orders() {
   useEffect(() => {
     if (knownNonApparel) return undefined;
     loadStages();
-    // A new order should not wait for a manual refresh to exist.
-    const id = window.setInterval(loadStages, 60000);
-    return () => window.clearInterval(id);
+    // A new order should not wait for a manual refresh to exist: the
+    // realtime frame refreshes counts+queue at a floored rate, and the
+    // 60s poll is only the fallback for a dropped stream — never while
+    // the tab is hidden (perf majors 2026-12-25).
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadStages();
+    }, 60000);
+    const unsubscribe = subscribeRealtime(
+      ["order.events"],
+      () => {
+        if (document.visibilityState !== "visible") return;
+        loadStages();
+        if (!selectedIdRef.current) setReloadTick((tick) => tick + 1);
+        else queueDirtyRef.current = true;
+      },
+      { minIntervalMs: 3000 },
+    );
+    return () => {
+      window.clearInterval(id);
+      unsubscribe();
+    };
   }, [knownNonApparel, loadStages, reloadTick]);
 
   const loadDetail = useCallback(async (orderId) => {
-    const [orderResult, paymentsResult, shipmentsResult, historyResult] =
-      await Promise.allSettled([
-        api(`/orders/${orderId}`),
-        api(`/orders/${orderId}/payments`),
-        api(`/orders/${orderId}/shipments`),
-        api(`/orders/${orderId}/status-history`),
-      ]);
-    if (orderResult.status === "rejected") throw orderResult.reason;
+    // One combined read (order+payments+shipments+history): the four
+    // parallel calls each re-authed and re-read the order, and every
+    // action paid them again (perf majors 2026-12-25).
+    const answer = await api(`/orders/${orderId}/detail`);
     return {
-      order: orderResult.value,
-      payments: paymentsResult.status === "fulfilled" ? paymentsResult.value || [] : [],
-      shipments: shipmentsResult.status === "fulfilled" ? shipmentsResult.value || [] : [],
-      history: historyResult.status === "fulfilled" ? historyResult.value || [] : [],
-      sectionErrors: {
-        payments: paymentsResult.status === "rejected",
-        shipments: shipmentsResult.status === "rejected",
-        history: historyResult.status === "rejected",
-      },
+      order: answer.order,
+      payments: answer.payments || [],
+      shipments: answer.shipments || [],
+      history: answer.history || [],
+      sectionErrors: { payments: false, shipments: false, history: false },
     };
   }, []);
 
@@ -429,16 +443,28 @@ export default function Orders() {
     setSearchParams(next, { replace });
   }
 
-  function openOrder(orderId) {
+  const openOrder = useCallback((orderId) => {
     setActionError(null);
     setNotice(null);
-    updateParams({ order: orderId }, { replace: false });
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("order", orderId);
+        next.delete("tab");
+        return next;
+      },
+      { replace: false },
+    );
     window.scrollTo({ top: 0 });
-  }
+  }, [setSearchParams]);
 
   function closeOrder() {
     setActionError(null);
     setNotice(null);
+    if (queueDirtyRef.current) {
+      queueDirtyRef.current = false;
+      setReloadTick((tick) => tick + 1);
+    }
     updateParams({ order: null }, { replace: false });
   }
 
@@ -508,7 +534,11 @@ export default function Orders() {
       setBusy(null);
       return false;
     }
-    setReloadTick((tick) => tick + 1);
+    // The queue is not on screen behind the detail: reloading list +
+    // stages now (2 requests) only to throw them away on the next
+    // action was waste. Mark dirty; closeOrder refreshes once.
+    if (selectedId) queueDirtyRef.current = true;
+    else setReloadTick((tick) => tick + 1);
     try {
       if (selectedId) setDetail(await loadDetail(selectedId));
       setNotice(isAr ? successAr : successEn);
@@ -886,7 +916,7 @@ export default function Orders() {
                       order={order}
                       isAr={isAr}
                       stageId={stageId}
-                      onOpen={() => openOrder(order.id)}
+                      onOpen={openOrder}
                     />
                   ))}
                 </ul>
@@ -981,7 +1011,7 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSel
   );
 }
 
-function QueueRow({ order, isAr, stageId, onOpen }) {
+const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onOpen }) {
   const badge = rowBadge(order, isAr, stageId);
   const age = ageInfo(order.created_at, isAr, new Date(), stageId);
   const pieces = order.pieces_count ?? order.items_count;
@@ -992,10 +1022,10 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
   // instead of forcing staff into every detail to start the call.
   const wa = stageId === "confirm" ? whatsappHref(order.customer_phone) : null;
   return (
-    <li className="flex items-stretch">
+    <li className="flex items-stretch [content-visibility:auto] [contain-intrinsic-size:auto_76px]">
       <button
         type="button"
-        onClick={onOpen}
+        onClick={() => onOpen(order.id)}
         data-testid={`order-row-${order.number}`}
         className={cn(
           "block min-w-0 flex-1 px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
@@ -1087,7 +1117,7 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
       )}
     </li>
   );
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* Order detail: a full page inside the page, never a drawer.          */

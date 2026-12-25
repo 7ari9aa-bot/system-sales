@@ -164,22 +164,28 @@ beforeEach(() => {
       }
       return Promise.resolve({ ...ordersById[id], ...moneyOf(id) });
     }
-    const subMatch = /^\/orders\/([\w-]+)\/(payments|shipments|status-history)$/.exec(p);
-    if (subMatch && !opts?.method) {
-      const [, id, kind] = subMatch;
-      if (kind === "payments") return Promise.resolve(paymentsById[id] || []);
-      if (kind === "shipments") return Promise.resolve(shipmentsById[id] || []);
-      return Promise.resolve([
-        {
-          id: "h1",
-          from_status: "confirmed",
-          to_status: ordersById[id].status,
-          changed_by_user_id: "99999999-9999-9999-9999-999999999999",
-          actor_name: "حامد",
-          note: null,
-          created_at: "2026-12-21T11:00:00Z",
-        },
-      ]);
+    const combinedMatch = /^\/orders\/([\w-]+)\/detail$/.exec(p);
+    if (combinedMatch && !opts?.method) {
+      const id = combinedMatch[1];
+      if (failDetailAfterMutation) {
+        return Promise.reject(new Error("detail read exploded"));
+      }
+      return Promise.resolve({
+        order: { ...ordersById[id], ...moneyOf(id) },
+        payments: paymentsById[id] || [],
+        shipments: shipmentsById[id] || [],
+        history: [
+          {
+            id: "h1",
+            from_status: "confirmed",
+            to_status: ordersById[id].status,
+            changed_by_user_id: "99999999-9999-9999-9999-999999999999",
+            actor_name: "حامد",
+            note: null,
+            created_at: "2026-12-21T11:00:00Z",
+          },
+        ],
+      });
     }
     const statusMatch = /^\/orders\/([\w-]+)\/status$/.exec(p);
     if (statusMatch && opts?.method === "POST") {
@@ -795,7 +801,7 @@ test("B4: a stale detail for another order never paints", async () => {
   }
   const original = apiMock.getMockImplementation();
   apiMock.mockImplementation((path, opts) =>
-    String(path) === `/orders/${C}` ? new Promise(() => {}) : original(path, opts),
+    String(path) === `/orders/${C}/detail` ? new Promise(() => {}) : original(path, opts),
   );
   render(
     <MemoryRouter initialEntries={[`/orders?stage=ship&order=${A}`]}>

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import React, { Suspense, lazy, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,12 +42,12 @@ import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 const MESSENGER_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "😡"];
 import { messengerBubbleBackground, messengerBubbleCorners, messengerClockTime, messengerGroup, messengerLinkHost, messengerLinkParts, messengerMessageShape, messengerQuoteText, messengerReactionSummary, messengerSeenMessageId, messengerStatusLine, messengerTimeDivider } from "./messengerChat";
 import ChannelContactDrawer from "@/components/inbox/ChannelContactDrawer";
-import ChannelEmojiStickerPicker from "@/components/inbox/ChannelEmojiStickerPicker";
+const ChannelEmojiStickerPicker = lazy(() => import("@/components/inbox/ChannelEmojiStickerPicker"));
 import ChannelAttachmentMenu from "@/components/inbox/ChannelAttachmentMenu";
 import ContextMenuPortal from "@/components/inbox/ContextMenuPortal";
 import IgQuickReplies, { quickReplyProblem } from "@/components/inbox/instagram/IgQuickReplies";
-import CustomerDrawer from "@/components/customers/CustomerDrawer";
-import ImageViewer from "./whatsapp/ImageViewer";
+const CustomerDrawer = lazy(() => import("@/components/customers/CustomerDrawer"));
+const ImageViewer = lazy(() => import("./whatsapp/ImageViewer"));
 import { galleryOf } from "./whatsapp/mediaGallery";
 import WhatsAppBubble, { WHATSAPP_FONT } from "./whatsapp/WhatsAppBubble";
 import MessageSource from "./whatsapp/MessageSource";
@@ -55,9 +55,10 @@ import CoexistenceBanner from "./whatsapp/CoexistenceBanner";
 import ContactInfoPanel from "./whatsapp/ContactInfoPanel";
 import ChatHeader from "./whatsapp/ChatHeader";
 import Composer from "./whatsapp/Composer";
-import TemplatePicker from "./whatsapp/TemplatePicker";
-import InteractiveComposer from "./whatsapp/InteractiveComposer";
-import { ShareContactDialog, ShareLocationDialog } from "./whatsapp/ShareDialogs";
+const TemplatePicker = lazy(() => import("./whatsapp/TemplatePicker"));
+const InteractiveComposer = lazy(() => import("./whatsapp/InteractiveComposer"));
+const ShareContactDialog = lazy(() => import("./whatsapp/ShareDialogs").then((m) => ({ default: m.ShareContactDialog })));
+const ShareLocationDialog = lazy(() => import("./whatsapp/ShareDialogs").then((m) => ({ default: m.ShareLocationDialog })));
 import { composerAvailability } from "./whatsapp/composerState";
 import AttachPreview from "./whatsapp/AttachPreview";
 import VoiceRecorder from "./whatsapp/VoiceRecorder";
@@ -1115,7 +1116,7 @@ export default function ChannelChat({
       )}
 
       {/* Attachment & Emoji Popovers above input */}
-      <ChannelEmojiStickerPicker
+      <Suspense fallback={null}><ChannelEmojiStickerPicker
         isOpen={emojiPickerOpen}
         onClose={() => setEmojiPickerOpen(false)}
         onSelectEmoji={(emoji) => setText((prev) => prev + emoji)}
@@ -1123,7 +1124,7 @@ export default function ChannelChat({
         lang={lang}
         isWhatsApp={isWhatsApp}
         closeOnSelect={isInstagram}
-      />
+      /></Suspense>
 
       <ChannelAttachmentMenu
         isOpen={attachmentMenuOpen && !isWhatsApp && !isInstagram}
@@ -1134,7 +1135,7 @@ export default function ChannelChat({
       />
 
       {isWhatsApp && (
-        <TemplatePicker
+        <Suspense fallback={null}><TemplatePicker
           open={templatesOpen}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
@@ -1142,11 +1143,11 @@ export default function ChannelChat({
           onClose={closeTemplates}
           loadTemplates={async () => (await api("/message-templates?status=approved&provider=whatsapp"))?.items || []}
           onSend={async (template) => (await onSend?.(conversation.id, "", { template })) !== false}
-        />
+        /></Suspense>
       )}
 
       {isWhatsApp && (
-        <InteractiveComposer
+        <Suspense fallback={null}><InteractiveComposer
           open={interactiveOpen}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
@@ -1154,11 +1155,11 @@ export default function ChannelChat({
           sendError={sendError}
           onClose={closeInteractive}
           onSend={async (interactive) => (await onSend?.(conversation.id, "", { interactive })) !== false}
-        />
+        /></Suspense>
       )}
 
       {isWhatsApp && (
-        <ShareLocationDialog
+        <Suspense fallback={null}><ShareLocationDialog
           open={shareLocationOpen}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
@@ -1166,11 +1167,11 @@ export default function ChannelChat({
           sendError={sendError}
           onClose={closeShareLocation}
           onSend={async (location) => (await onSend?.(conversation.id, "", { location })) !== false}
-        />
+        /></Suspense>
       )}
 
       {isWhatsApp && (
-        <ShareContactDialog
+        <Suspense fallback={null}><ShareContactDialog
           open={shareContactOpen}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
@@ -1178,7 +1179,7 @@ export default function ChannelChat({
           sendError={sendError}
           onClose={closeShareContact}
           onSend={async (contacts) => (await onSend?.(conversation.id, "", { contacts })) !== false}
-        />
+        /></Suspense>
       )}
 
       {isWhatsApp && attachment && (
@@ -1777,13 +1778,13 @@ export default function ChannelChat({
 
       {/* Customer 360 Drawer when requested from Contact Info */}
       {customer360Record && (
-        <CustomerDrawer
+        <Suspense fallback={null}><CustomerDrawer
           customer={customer360Record}
           onClose={() => setCustomer360Record(null)}
-        />
+        /></Suspense>
       )}
       {viewerId && (isWhatsApp || isInstagram || isMessenger) && (
-        <ImageViewer gallery={galleryOf(allMessages)} startId={viewerId} lang={lang} onClose={() => setViewerId(null)} />
+        <Suspense fallback={null}><ImageViewer gallery={galleryOf(allMessages)} startId={viewerId} lang={lang} onClose={() => setViewerId(null)} /></Suspense>
       )}
     </div>
   );

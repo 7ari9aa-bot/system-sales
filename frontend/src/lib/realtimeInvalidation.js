@@ -26,16 +26,43 @@ import { subscribeRealtime } from "@/lib/realtimeHub";
 export const MONEY_STREAMS = ["order.events", "pos_session.events"];
 export const CONVERSATION_STREAMS = ["message.events", "conversation.events"];
 
+// A sale/order moves these reads; it does not move AI threads, channel
+// settings, workspace lists or social insights. Clearing EVERYTHING on
+// every money frame (the old behaviour) made each till sale refetch
+// whatever any open screen held (PERF-03).
+export const MONEY_CACHE_PREFIXES = [
+  "/analytics",
+  "/orders",
+  "/customers",
+  "/pos",
+  "/products",
+  "/inventory",
+  "/warehouses",
+  "/purchases",
+  "/suppliers",
+  "/ai/usage",
+];
+const UNTOUCHED_QUERY_ROOTS = new Set(["sales-chat", "facebook", "instagram"]);
+
 export function startRealtimeInvalidation({ subscribe, queryClient, clearCache }) {
   const money = () => {
-    clearCache();
-    queryClient.invalidateQueries();
+    clearCache(MONEY_CACHE_PREFIXES);
+    queryClient.invalidateQueries({
+      predicate: (query) => !UNTOUCHED_QUERY_ROOTS.has(query?.queryKey?.[0]),
+    });
   };
   const conversation = () => {
     clearCache("/analytics");
   };
-  const unsubMoney = subscribe(MONEY_STREAMS, money, { onReconnect: money, priority: -1 });
-  const unsubConversation = subscribe(CONVERSATION_STREAMS, conversation, { priority: -1 });
+  const unsubMoney = subscribe(MONEY_STREAMS, money, {
+    onReconnect: money,
+    priority: -1,
+    minIntervalMs: 2000,
+  });
+  const unsubConversation = subscribe(CONVERSATION_STREAMS, conversation, {
+    priority: -1,
+    minIntervalMs: 5000,
+  });
   return () => {
     unsubMoney();
     unsubConversation();

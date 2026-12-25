@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 947,
-    "sha256": "e11ea1da8a72270c3695d8c2d550ddd8694526decc0ba17e4a8066aa66657561",
+    "operations": 948,
+    "sha256": "1342622f4948e44a81b45c98579b071c5fd37d74ce8ff72b0d86599766799f17",
     "typed_operations": 485
   },
   "spec": {
@@ -17976,6 +17976,16 @@
               ],
               "description": "COD cash with couriers, not handed over. Null without finance:read.",
               "title": "Cod Awaiting Settlement"
+            },
+            "cod_awaiting_settlement_by_currency": {
+              "additionalProperties": {
+                "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                "pattern": "^-?\\d+\\.\\d{2}$",
+                "type": "string"
+              },
+              "description": "The same COD cash per currency; empty without finance:read.",
+              "title": "Cod Awaiting Settlement By Currency",
+              "type": "object"
             },
             "deposit_blocked": {
               "description": "Open orders whose deposit shortfall blocks confirm/ship.",
@@ -61259,6 +61269,22 @@
             },
             {
               "in": "query",
+              "name": "after_cursor",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "After Cursor"
+              }
+            },
+            {
+              "in": "query",
               "name": "limit",
               "required": false,
               "schema": {
@@ -99420,6 +99446,112 @@
             }
           },
           "summary": "Get Order Deposit",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/detail": {
+        "get": {
+          "description": "The detail screen in ONE request: order + payments + shipments +\nstatus history (was four parallel HTTP calls, each re-authing and\nre-reading the order; perf majors 2026-12-25). Same shapes and the\nsame money/PII redaction as the four single reads it replaces.",
+          "operationId": "get_order_detail_api_v1_orders__order_id__detail_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Order Detail",
           "tags": [
             "orders"
           ]

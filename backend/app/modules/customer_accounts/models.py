@@ -130,6 +130,13 @@ class CustomerLedgerEntry(TenantMixin, AppendOnlyCreatedAtMixin, IdMixin, Base):
         ),
         Index("ix_customer_ledger_tenant_customer", "tenant_id", "customer_id", "seq"),
         Index("ix_customer_ledger_order", "tenant_id", "order_id"),
+        # Balance sums index-only (fe2026122504).
+        Index(
+            "ix_customer_ledger_tenant_customer_amount",
+            "tenant_id",
+            "customer_id",
+            postgresql_include=["amount"],
+        ),
         # one reversal per entry, and one posting per idempotency key
         Index(
             "uq_customer_ledger_one_reversal",

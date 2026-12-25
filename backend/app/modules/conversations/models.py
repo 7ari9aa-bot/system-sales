@@ -58,6 +58,13 @@ class Conversation(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
             "last_message_at",
         ),
         Index("ix_conversations_tenant_customer", "tenant_id", "customer_id"),
+        Index(
+            "ix_conversations_tenant_channel_last",
+            "tenant_id",
+            "channel",
+            text("last_message_at DESC NULLS LAST"),
+            text("id DESC"),
+        ),
         Index("ix_conversations_merged_into", "merged_into_conversation_id"),
         # At most one open conversation per (tenant, customer, channel) —
         # prevents the select-then-insert duplicate-conversation race.
@@ -133,6 +140,13 @@ class Message(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Base):
             "tenant_id",
             "conversation_id",
             "created_at",
+        ),
+        Index(
+            "ix_messages_tenant_conversation_created_id",
+            "tenant_id",
+            "conversation_id",
+            "created_at",
+            "id",
         ),
         Index(
             "ix_messages_tenant_reply_to",

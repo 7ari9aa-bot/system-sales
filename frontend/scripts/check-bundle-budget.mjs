@@ -133,6 +133,9 @@ const TRUE_LOAD_BUDGETS = {
   "/inbox": 482_000,
   "/sales-assistant": 430_000,
   "/customers": 387_000,
+  // Orders joined the budget 2026-12-25 (it had none): measured
+  // true load in the perf-majors round, budget ~3% above.
+  "/orders": 329_000, // measured 319,533
   "/settings": 400_000,
 };
 for (const [route, budget] of Object.entries(TRUE_LOAD_BUDGETS)) {

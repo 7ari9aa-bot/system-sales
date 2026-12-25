@@ -21,9 +21,12 @@ from ._deps import (
     OrdersReadCtx,
     OrdersWriteCtx,
     ReturnsService,
+    _history_out,
     _order_detail_out,
+    _payment_out,
     _require_not_counter_sale,
     _require_orders_money,
+    _shipment_out,
     apply_etag,
     decode_cursor,
     page_slice,
@@ -270,6 +273,51 @@ async def get_order(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response)
         customer=identities.get(order.customer_id),
         gates=gates,
     )
+
+
+@router.get("/orders/{order_id}/detail")
+async def get_order_detail(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response):
+    """The detail screen in ONE request: order + payments + shipments +
+    status history (was four parallel HTTP calls, each re-authing and
+    re-reading the order; perf majors 2026-12-25). Same shapes and the
+    same money/PII redaction as the four single reads it replaces."""
+    order = await OrderService.get(ctx.session, ctx.tenant_id, order_id)
+    position = await OrderService.refund_position(ctx.session, ctx.tenant_id, order_id)
+    identities = await OrderService.customer_identities(
+        ctx.session, ctx.tenant_id, [order.customer_id]
+    )
+    gates = await OrderService.fulfilment_gates(ctx.session, ctx.tenant_id, order_id)
+    apply_etag(response, order.version)
+    payments = await OrderService.list_payments(ctx.session, ctx.tenant_id, order_id)
+    refunded = await OrderService.refunded_by_payment(
+        ctx.session, ctx.tenant_id, [pay.id for pay in payments]
+    )
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
+    payment_rows = [_payment_out(pay, refunded=refunded[pay.id]) for pay in payments]
+    if not may_read_money:
+        for row in payment_rows:
+            row["amount"] = None
+            row["refunded"] = None
+            row["provider_ref"] = None
+    shipments = await OrderService.list_shipments(ctx.session, ctx.tenant_id, order_id)
+    history = await OrderService.list_status_history(ctx.session, ctx.tenant_id, order_id)
+    names = await OrderService.actor_names(
+        ctx.session, [entry.changed_by_user_id for entry in history]
+    )
+    return {
+        "order": _order_detail_out(
+            order,
+            position,
+            permission_codes=ctx.permission_codes,
+            customer=identities.get(order.customer_id),
+            gates=gates,
+        ),
+        "payments": payment_rows,
+        "shipments": [_shipment_out(shipment) for shipment in shipments],
+        "history": [
+            _history_out(entry, actor_name=names.get(entry.changed_by_user_id)) for entry in history
+        ],
+    }
 
 
 @router.post("/orders/{order_id}/status")

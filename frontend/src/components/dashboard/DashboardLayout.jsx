@@ -95,11 +95,12 @@ export default function DashboardLayout() {
     });
   };
 
-  // Shared stats only where a consumer exists (dashboard home, setup):
-  // mounted shell-wide it fired dashboard+overview+previous-window on
-  // every page for the sidebar badges alone (loading-root).
+  // Shared stats only where a consumer exists: setup here, and the
+  // non-apparel fallback dashboard mounts its own provider. The apparel
+  // homepage reads /analytics/homepage alone — enabling this on
+  // /dashboard fired dashboard+overview reads nobody painted.
   return (
-    <SalesStatsProvider enabled={isDashboardHome || pathname === "/setup"}>
+    <SalesStatsProvider enabled={pathname === "/setup"}>
     {/* Ctrl/Cmd+K: بحث شامل وتنقّل سريع من أي صفحة في لوحة التحكم. */}
     <Suspense fallback={null}>
       <CommandPalette />

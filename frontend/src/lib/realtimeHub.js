@@ -58,7 +58,7 @@ export function backoffMs(attempt) {
  * Returns { subscribe(streams, onEvent, {onReconnect}) => unsubscribe }.
  * onEvent(frame) receives the parsed {stream, id, payload} frame.
  */
-export function createRealtimeHub({ mint, Source, base, setTimer, clearTimer }) {
+export function createRealtimeHub({ mint, Source, base, setTimer, clearTimer, now = () => Date.now() }) {
   const subscribers = new Set();
   let source = null;
   let connecting = false;
@@ -85,14 +85,24 @@ export function createRealtimeHub({ mint, Source, base, setTimer, clearTimer }) 
       if (!sub.streams.has(frame.stream)) continue;
       sub.latest = frame;
       if (sub.pending) continue; // this arrival rides the queued refetch
+      // PERF-03: a settle window alone lets a busy shop refetch as fast
+      // as the API answers (120ms + response time, forever). Subscribers
+      // whose refresh is expensive declare a floor between deliveries;
+      // the first frame still lands after the settle window, later ones
+      // coalesce into ONE trailing delivery at the floor.
+      const wait = Math.max(
+        SETTLE_MS,
+        sub.minIntervalMs - (now() - (sub.lastDeliveredAt ?? -Infinity)),
+      );
       sub.pending = setTimer(() => {
         sub.pending = null;
         const latest = sub.latest;
         sub.latest = null;
+        sub.lastDeliveredAt = now();
         if (subscribers.has(sub)) {
           try { sub.onEvent(latest); } catch { /* one broken subscriber must not break the hub */ }
         }
-      }, SETTLE_MS);
+      }, wait);
     }
   }
 
@@ -152,12 +162,14 @@ export function createRealtimeHub({ mint, Source, base, setTimer, clearTimer }) 
     };
   }
 
-  function subscribe(streams, onEvent, { onReconnect, priority = 0 } = {}) {
+  function subscribe(streams, onEvent, { onReconnect, priority = 0, minIntervalMs = 0 } = {}) {
     const sub = {
       streams: new Set(streams),
       onEvent,
       onReconnect,
       priority,
+      minIntervalMs: Math.max(0, minIntervalMs || 0),
+      lastDeliveredAt: null,
       pending: null,
       latest: null,
     };
@@ -197,6 +209,7 @@ export function subscribeRealtime(streams, onEvent, options) {
       Source: EventSource,
       base: apiUrl("/").replace(/\/$/, ""),
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      now: () => Date.now(),
       clearTimer: (id) => window.clearTimeout(id),
     });
   }

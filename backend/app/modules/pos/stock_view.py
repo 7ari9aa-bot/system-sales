@@ -432,6 +432,7 @@ class StockViewService:
         status: str | None = None,
         warehouse_id: UUID | None = None,
         variant_id: UUID | None = None,
+        variant_ids: list[UUID] | None = None,
         default_reorder_level: int = DEFAULT_REORDER_LEVEL,
     ):
         """The filtered stock view, UNBOUNDED.
@@ -501,6 +502,10 @@ class StockViewService:
             )
             .order_by(Product.title, ProductVariant.sku, ProductVariant.id)
         )
+        if variant_ids is not None:
+            # Batch read for a known candidate set (homepage sizes): one
+            # IN query instead of paging the whole low/out catalogue.
+            query = query.where(ProductVariant.id.in_(variant_ids))
         if variant_id is not None:
             # The route took no variant_id and the screen's row link therefore answered the
             # whole catalogue (104 rows measured live for one variant): a filter the caller
@@ -560,9 +565,11 @@ class StockViewService:
         status: str | None = None,
         warehouse_id: UUID | None = None,
         variant_id: UUID | None = None,
+        variant_ids: list[UUID] | None = None,
         limit: int = 500,
         offset: int = 0,
         default_reorder_level: int | None = None,
+        include_barcodes: bool = True,
     ) -> list[dict]:
         limit = max(1, min(int(limit), 1000))
         offset = max(0, int(offset))
@@ -584,10 +591,15 @@ class StockViewService:
             status=status,
             warehouse_id=warehouse_id,
             variant_id=variant_id,
+            variant_ids=variant_ids,
             default_reorder_level=default_reorder_level,
         )
         rows = (await session.execute(query.limit(limit).offset(offset))).all()
-        barcodes = await StockViewService._barcodes(session, tenant_id, [r[0].id for r in rows])
+        barcodes = (
+            await StockViewService._barcodes(session, tenant_id, [r[0].id for r in rows])
+            if include_barcodes
+            else {}
+        )
         return [StockViewService._row(r, barcodes.get(r[0].id)) for r in rows]
 
     @staticmethod
