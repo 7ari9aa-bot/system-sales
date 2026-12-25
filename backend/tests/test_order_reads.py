@@ -635,6 +635,11 @@ async def test_the_shipping_write_does_not_echo_back_what_the_read_withholds(
 
     monkeypatch.setattr(OrderService, "update_shipping", staticmethod(_fake_write))
 
+    async def _fake_load(*_args, **_kwargs):
+        return row
+
+    monkeypatch.setattr(OrderService, "get", staticmethod(_fake_load))
+
     ctx = TenantContext(
         session=None,  # the stubbed service never touches it
         user=AuthedUser(id=uuid.uuid4(), tenant_id=TENANT_FOR_READ, role_code="staff"),
@@ -678,6 +683,11 @@ async def test_the_shipping_write_echoes_the_address_to_a_pii_reader(
         return row
 
     monkeypatch.setattr(OrderService, "update_shipping", staticmethod(_fake_write))
+
+    async def _fake_load(*_args, **_kwargs):
+        return row
+
+    monkeypatch.setattr(OrderService, "get", staticmethod(_fake_load))
 
     ctx = TenantContext(
         session=None,

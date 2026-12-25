@@ -10,15 +10,19 @@ from typing import Annotated
 from fastapi import Query, Response
 from pydantic import BaseModel, Field
 
+from app.modules.errors import ValidationError
 from app.modules.orders.money import net_collected, order_balance
 
 from ._deps import (
     IfMatch,
     OrderService,
+    OrdersMoneyCtx,
     OrdersReadCtx,
     OrdersWriteCtx,
     ReturnsService,
     _order_detail_out,
+    _require_not_counter_sale,
+    _require_orders_money,
     apply_etag,
     decode_cursor,
     page_slice,
@@ -176,6 +180,15 @@ async def list_orders(
             "pieces_count": summary["pieces_count"],
             "items_summary": summary["items_summary"],
             "net_collected": str(collected),
+            # In-shop vs courier-held, and the refund a cancelled/returned
+            # order owes: the queue row states all three, so money owed
+            # back is visible in the stage where the work sits.
+            "received_in_shop": str(collected - position["cod_awaiting_settlement"]),
+            "refund_due": str(
+                max(collected - position["cod_awaiting_settlement"], Decimal("0.00"))
+                if o.status in ("cancelled", "returned")
+                else Decimal("0.00")
+            ),
             "remaining": str(max(balance, Decimal("0.00"))),
             "overpaid": str(max(-balance, Decimal("0.00"))),
             "cod_awaiting_settlement": str(position["cod_awaiting_settlement"]),
@@ -240,6 +253,11 @@ async def change_status(
     ctx: OrdersWriteCtx,
     if_match: IfMatch = None,  # §17 optimistic-concurrency; absent = unconditional
 ):
+    await _require_not_counter_sale(ctx, order_id)
+    if body.status in ("cancelled", "refunded"):
+        # Cancelling/refunding through the generic status door is the
+        # same money act as the dedicated routes — same gate.
+        _require_orders_money(ctx)
     await OrderService.change_status(
         ctx.session,
         ctx.tenant_id,
@@ -255,10 +273,15 @@ async def change_status(
 @router.post("/orders/{order_id}/cancel")
 async def cancel_order(
     order_id: uuid.UUID,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
     """Cancel an open order and release its reserved stock (idempotent via
-    the row lock: two concurrent cancels cannot double-release)."""
+    the row lock: two concurrent cancels cannot double-release).
+
+    Money act (`orders:money`): cancelling decides what happens to any
+    deposit/payment against the order. A paid order is refused by the
+    service until refunded — refund first, then cancel."""
+    await _require_not_counter_sale(ctx, order_id)
     await OrderService.cancel_order(ctx.session, ctx.tenant_id, order_id, by_user_id=ctx.user.id)
     return {"ok": True}
 
@@ -267,7 +290,7 @@ async def cancel_order(
 async def return_order(
     order_id: uuid.UUID,
     body: ReturnRequest,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
     """Return a parcel: restock what left the warehouse, then close the order.
 
@@ -276,6 +299,7 @@ async def return_order(
     never goods back on the shelf under an order that still claims they sold.
     Money is NOT touched here: a refund stays an approved action on a payment.
     """
+    await _require_not_counter_sale(ctx, order_id)
     saga = await ReturnsService.process_return(
         ctx.session, ctx.tenant_id, order_id, reason=body.reason, by_user_id=ctx.user.id
     )
@@ -294,6 +318,28 @@ async def create_order(
     ctx: OrdersWriteCtx,
 ):
     """Transactional order creation: stock reservation + snapshot + outbox."""
+    channel = (body.channel or "").strip().lower()
+    if channel and channel not in {
+        "dashboard",
+        "whatsapp",
+        "instagram",
+        "messenger",
+        "facebook",
+        "telegram",
+        "webchat",
+        "website",
+        "draft_cart",
+        "pos",
+    }:
+        # The work queues claim orders by known origin; an invented
+        # channel word would enter them as if its origin were known.
+        raise ValidationError(f"unknown order channel: {body.channel!r}")
+    if channel == "pos":
+        # A counter sale is born at the till (shift, drawer, tender);
+        # minting one here would bypass all three and hide in "all".
+        raise ValidationError(
+            "channel 'pos' is created at the cashier till, not through the orders API"
+        )
     # The shop's discount ceiling binds this API too: without it, anyone
     # with orders:write could discount 100% here while the till refused
     # the same discount. A manager (pos:override) is exempt, as at the till.

@@ -814,6 +814,11 @@ EXTRA_PERMISSIONS = [
     # reading the screen is not automatically taking the file. fe2026122418.
     ("activity", "read", "activity:read"),
     ("activity", "export", "activity:export"),
+    # Order money is separate from order picking (`orders:write`):
+    # recording/returning money (manual payments, COD collection and
+    # settlement, refunds, cancel, return) needs this, so a picker
+    # cannot also settle courier cash or refund. Owner/admin/manager.
+    ("orders", "money", "orders:money"),
 ]
 
 ROLE_MATRIX: dict[str, list[str]] = {
@@ -830,6 +835,7 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "pii:read",
         "activity:read",
         "activity:export",
+        "orders:money",
     ],
     "manager": [
         f"{r}:{a}"
@@ -837,7 +843,7 @@ ROLE_MATRIX: dict[str, list[str]] = {
         for a in ACTIONS
         if not (r in ("settings", "billing") and a == "write")
     ]
-    + ["ai:approve", "pos:override", "settings:branch_write"],
+    + ["ai:approve", "pos:override", "settings:branch_write", "orders:money"],
     # A delegated administrator: the manager's grant plus the settings pen.
     # Deliberately NOT billing (no billing:read/write — the billing section
     # belongs to owner + billing_manager), NOT finance/purchasing/pii reads,
@@ -857,6 +863,7 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "settings:read_sensitive",
         "activity:read",
         "activity:export",
+        "orders:money",
     ],
     "staff": [
         "customers:read",

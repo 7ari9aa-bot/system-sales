@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 937,
-    "sha256": "a44c79a44e14c8b8a9f26cb6f252f17408d65f84b0e594dafcae4963efd7dc25",
+    "sha256": "f4717d26e34d2dbda62273f278c5f2bd27ca493eeee4a9c576c165b764fe0b0d",
     "typed_operations": 485
   },
   "spec": {
@@ -24041,6 +24041,11 @@
                 }
               ],
               "title": "Provider Ref"
+            },
+            "received_in_shop": {
+              "default": false,
+              "title": "Received In Shop",
+              "type": "boolean"
             }
           },
           "required": [
@@ -97984,7 +97989,7 @@
       },
       "/api/v1/orders/{order_id}/cancel": {
         "post": {
-          "description": "Cancel an open order and release its reserved stock (idempotent via\nthe row lock: two concurrent cancels cannot double-release).",
+          "description": "Cancel an open order and release its reserved stock (idempotent via\nthe row lock: two concurrent cancels cannot double-release).\n\nMoney act (`orders:money`): cancelling decides what happens to any\ndeposit/payment against the order. A paid order is refused by the\nservice until refunded — refund first, then cancel.",
           "operationId": "cancel_order_api_v1_orders__order_id__cancel_post",
           "parameters": [
             {
@@ -126104,7 +126109,7 @@
       },
       "/api/v1/shipments/{shipment_id}/status": {
         "post": {
-          "description": "A carrier scan. `delivered` also moves the order shipped -> delivered.",
+          "description": "A carrier scan. `delivered` also moves the order shipped -> delivered.\n\nThe problem exits (`failed` / `returned`) run the return saga —\nrestock and close, with money to give back — so they are money acts\n(`orders:money`), not picker scans. Ordinary scans stay\n`orders:write`.",
           "operationId": "set_shipment_status_api_v1_shipments__shipment_id__status_post",
           "parameters": [
             {

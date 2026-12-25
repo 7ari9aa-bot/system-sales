@@ -44,6 +44,8 @@ import {
   isRefundablePayment,
   itemsSummaryText,
   localizeHistoryNote,
+  mayHandleOrderMoney,
+  mayReadPii,
   mayWriteOrders,
   messagePreview,
   moneyCents,
@@ -174,6 +176,9 @@ function statusTone(status) {
  * rail already says. Fully-paid delivery orders earn no badge. */
 function rowBadge(order, isAr, stageId) {
   if (isCounterSale(order)) return { tone: "neutral", text: label(CHANNEL_LABELS.pos, isAr) };
+  if (moneyCents(order.refund_due) > 0) {
+    return { tone: "danger", text: isAr ? "استرداد مستحق" : "Refund due" };
+  }
   if (stageId === "problem" || ["returned", "refunded", "cancelled"].includes(order.status)) {
     return { tone: "danger", text: isAr ? "مشكلة" : "Problem" };
   }
@@ -227,6 +232,10 @@ export default function Orders() {
   const lastWrittenQueryRef = useRef(null);
 
   const canWrite = mayWriteOrders(access);
+  const canMoney = mayHandleOrderMoney(access);
+  const canPii = mayReadPii(access);
+  // Fail closed: until the permission read answers, no action buttons.
+  const accessKnown = Boolean(access) && !access.unknown;
   const knownNonApparel = activeApp?.vertical && activeApp.vertical !== "apparel";
 
   useEffect(() => {
@@ -596,6 +605,9 @@ export default function Orders() {
             error={detailMatches || !detail ? detailError : null}
             isAr={isAr}
             canWrite={canWrite}
+            canMoney={canMoney}
+            canPii={canPii}
+            accessKnown={accessKnown}
             busy={busy}
             actionError={actionError}
             notice={notice}
@@ -641,14 +653,22 @@ export default function Orders() {
                   onChange={(event) => setQuery(event.target.value)}
                   type="search"
                   aria-label={
-                    isAr
-                      ? "ابحث برقم الطلب أو العميل أو الموبايل"
-                      : "Search by order number, customer or phone"
+                    accessKnown && !canPii
+                      ? isAr
+                        ? "ابحث برقم الطلب أو اسم العميل"
+                        : "Search by order number or customer name"
+                      : isAr
+                        ? "ابحث برقم الطلب أو العميل أو الموبايل"
+                        : "Search by order number, customer or phone"
                   }
                   placeholder={
-                    isAr
-                      ? "ابحث برقم الطلب أو العميل أو الموبايل"
-                      : "Search by order, customer or phone"
+                    accessKnown && !canPii
+                      ? isAr
+                        ? "ابحث برقم الطلب أو اسم العميل"
+                        : "Search by order or customer name"
+                      : isAr
+                        ? "ابحث برقم الطلب أو العميل أو الموبايل"
+                        : "Search by order, customer or phone"
                   }
                   className={cn(inputClass, "ps-9 pe-9")}
                 />
@@ -793,11 +813,35 @@ export default function Orders() {
               aria-busy={loading || undefined}
               aria-label={isAr ? "طابور الطلبات" : "Orders queue"}
             >
-              <div className="border-b border-border px-4 py-2.5 sm:px-6">
+              <div className="flex flex-wrap items-baseline gap-x-3 border-b border-border px-4 py-2.5 sm:px-6">
                 <span data-testid="orders-queue-hint" className={secondary}>
-                  {STAGE_HINTS[stage.id]?.[isAr ? 0 : 1] ||
-                    (isAr ? stage.hintAr : stage.hintEn)}
+                  {stage.id === "confirm" && accessKnown && !canPii
+                    ? isAr
+                      ? "أكّد من محادثة العميل في الرسائل — الرقم والعنوان محجوبين عن حسابك"
+                      : "Confirm from the customer conversation in the inbox — phone and address are withheld from your account"
+                    : STAGE_HINTS[stage.id]?.[isAr ? 0 : 1] ||
+                      (isAr ? stage.hintAr : stage.hintEn)}
                 </span>
+                {/* The server's COD-awaiting total, displayed — it was
+                    fetched with the stage counts and never shown, so
+                    courier-held cash had no figure anywhere. */}
+                {stages &&
+                  Object.entries(stages.cod_awaiting_settlement_by_currency || {}).some(
+                    ([, amount]) => moneyCents(amount) > 0,
+                  ) && (
+                    <span
+                      data-testid="orders-cod-awaiting-total"
+                      className="ms-auto text-[12px] font-semibold leading-[18px] text-warning"
+                    >
+                      {isAr ? "مع المناديب لسه ما اتورّدش: " : "With couriers, not yet settled: "}
+                      {Object.entries(stages.cod_awaiting_settlement_by_currency || {})
+                        .filter(([, amount]) => moneyCents(amount) > 0)
+                        .map(([currency, amount]) =>
+                          formatCurrency(Number(amount), false, currency),
+                        )
+                        .join(" · ")}
+                    </span>
+                  )}
               </div>
               {visibleOrders === null ? (
                 <div className="space-y-3 overflow-hidden p-4 sm:p-6" aria-busy="true">
@@ -968,6 +1012,30 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
           {isCounterSale(order) && (
             <span>· {isAr ? "لا إجراء مطلوب" : "No action needed"}</span>
           )}
+          {/* The money this row still needs, in the row — a COD queue
+              that hides remaining/awaiting sends staff into every
+              order to learn whether it needs action. */}
+          {!isCounterSale(order) && moneyCents(order.refund_due) > 0 && (
+            <span className="font-semibold text-destructive">
+              · {isAr ? "استرداد مستحق" : "Refund due"}{" "}
+              <bdi className="tabular-nums">{money(order.refund_due)}</bdi>
+            </span>
+          )}
+          {!isCounterSale(order) &&
+            moneyCents(order.cod_awaiting_settlement) > 0 && (
+              <span className="font-semibold text-warning">
+                · {isAr ? "مع المندوب" : "With courier"}{" "}
+                <bdi className="tabular-nums">{money(order.cod_awaiting_settlement)}</bdi>
+              </span>
+            )}
+          {!isCounterSale(order) &&
+            moneyCents(order.remaining) > 0 &&
+            !["cancelled", "returned", "refunded"].includes(order.status) && (
+              <span>
+                · {isAr ? "متبقي" : "Remaining"}{" "}
+                <bdi className="tabular-nums">{money(order.remaining)}</bdi>
+              </span>
+            )}
         </span>
       </button>
     </li>
@@ -988,6 +1056,9 @@ function OrderDetailPage({
   error,
   isAr,
   canWrite,
+  canMoney,
+  canPii,
+  accessKnown,
   busy,
   actionError,
   notice,
@@ -1054,6 +1125,9 @@ function OrderDetailPage({
       detail={detail}
       isAr={isAr}
       canWrite={canWrite}
+      canMoney={canMoney}
+      canPii={canPii}
+      accessKnown={accessKnown}
       busy={busy}
       actionError={actionError}
       notice={notice}
@@ -1071,6 +1145,8 @@ function OrderDetailBody({
   detail,
   isAr,
   canWrite,
+  canMoney,
+  accessKnown,
   busy,
   actionError,
   notice,
@@ -1151,6 +1227,10 @@ function OrderDetailBody({
   const [messageOpen, setMessageOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [confirmingPickup, setConfirmingPickup] = useState(false);
+  // Manual "received" money beside a live COD door stays collapsed
+  // behind an explicit separation, with an in-shop attestation.
+  const [manualOpen, setManualOpen] = useState(false);
+  const [inShopAttested, setInShopAttested] = useState(false);
   // After a successful money action the form's amount is cleared, not
   // refilled with the new remaining by the defaulting effect below.
   const suppressAmountDefaultRef = useRef({ cod: false, pay: false });
@@ -1207,7 +1287,23 @@ function OrderDetailBody({
 
   const address = addressFields(order.shipping_address, isAr);
   const showCodStages = !counterSale && !pickup && (cod.collected > 0 || cod.settled > 0);
+  // Picking and money are separate grants: fulfilment follows
+  // orders:write, money forms follow orders:money. Both fail closed
+  // while the permission read is unknown.
   const editable = canWrite && !counterSale;
+  const moneyEditable = canMoney && !counterSale;
+  const refundDueCents = moneyCents(order.refund_due);
+  const awaitingCents = cod.awaiting;
+  const receivedCents =
+    order.received_in_shop !== undefined && order.received_in_shop !== null
+      ? moneyCents(order.received_in_shop)
+      : moneyCents(order.net_collected) - awaitingCents;
+  const paidCents = moneyCents(order.net_collected);
+  // Courier-cash context: parcel out, money still owed at the door.
+  const codContext =
+    !pickup &&
+    ["shipped", "delivered", "completed"].includes(order.status) &&
+    collectableCents > 0;
 
   return (
     <div className="w-full" data-testid="orders-detail-wide">
@@ -1339,11 +1435,46 @@ function OrderDetailBody({
           {actionError ? <ErrorText error={actionError} /> : formError}
         </p>
       )}
-      {!canWrite && !counterSale && (
+      {!accessKnown && !counterSale && (
+        <p className="mt-4 rounded-[12px] border border-border bg-muted/50 px-4 py-3 text-[14px] leading-[22px] text-muted-foreground">
+          {isAr
+            ? "تعذر التحقق من صلاحياتك، فالإجراءات مقفولة لحد ما تتأكد. حدّث الصفحة، ولو استمرت المشكلة كلّم مالك المتجر."
+            : "Your permissions could not be verified, so actions stay locked until they are. Reload the page; if it persists, ask the shop owner."}
+        </p>
+      )}
+      {accessKnown && !canWrite && !counterSale && (
         <p className="mt-4 rounded-[12px] border border-border bg-muted/50 px-4 py-3 text-[14px] leading-[22px] text-muted-foreground">
           {isAr
             ? "حسابك يستطيع قراءة الطلبات دون تنفيذ إجراءات عليها. اطلب صلاحية كتابة الطلبات من مالك المتجر."
             : "Your account can read orders but not act on them. Ask the shop owner for the orders write permission."}
+        </p>
+      )}
+      {accessKnown && canWrite && !canMoney && !counterSale && (
+        <p className="mt-4 rounded-[12px] border border-border bg-muted/50 px-4 py-3 text-[14px] leading-[22px] text-muted-foreground">
+          {isAr
+            ? "حسابك يجهّز ويشحن الطلبات، لكن تسجيل الفلوس واستردادها وإلغاء الطلبات يحتاج صلاحية فلوس الطلبات من مالك المتجر."
+            : "Your account prepares and ships orders, but recording money, refunds and cancellations need the orders money permission from the shop owner."}
+        </p>
+      )}
+      {refundDueCents > 0 && (
+        <p
+          role="alert"
+          className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-destructive/40 bg-destructive/5 px-4 py-3 text-[14px] font-medium leading-[22px] text-destructive"
+        >
+          <span>
+            {isAr
+              ? `استرداد مستحق للعميل: ${money(centsMoney(refundDueCents))} — الطلب ${order.status === "cancelled" ? "ملغي" : "مرتجع"} والفلوس لسه في المحل.`
+              : `Refund due to the customer: ${money(centsMoney(refundDueCents))} — the order is ${order.status} and the money is still in the shop.`}
+          </span>
+          {moneyEditable && (
+            <button
+              type="button"
+              onClick={() => scrollToForm("order-payment-ledger")}
+              className={cn(btnDanger, "ms-auto")}
+            >
+              {isAr ? "الاسترداد من سجل الدفع" : "Refund from the payment ledger"}
+            </button>
+          )}
         </p>
       )}
       {counterSale && (
@@ -1457,11 +1588,21 @@ function OrderDetailBody({
           <span><bdi className="font-bold tabular-nums">{money(order.grand_total)}</bdi>{" "}
             <span className="text-muted-foreground">{isAr ? "إجمالي" : "total"}</span></span>
           <span aria-hidden="true" className="text-muted-foreground">=</span>
-          <span><bdi className="font-semibold tabular-nums">{money(order.net_collected)}</bdi>{" "}
-            <span className="text-muted-foreground">{counterSale ? (isAr ? "مدفوع عند الكاشير" : "paid at till") : (isAr ? "مدفوع" : "paid")}</span></span>
+          {/* Received IN THE SHOP only: courier-held COD cash is its own
+              term, never folded into "paid" while it rides with the
+              courier and remaining already reads zero. */}
+          <span><bdi className="font-semibold tabular-nums">{money(centsMoney(receivedCents))}</bdi>{" "}
+            <span className="text-muted-foreground">{counterSale ? (payments.length === 0 ? (isAr ? "مسجل في سجل الدفع" : "recorded in payment ledger") : (isAr ? "مدفوع عند الكاشير" : "paid at till")) : refundDueCents > 0 ? (isAr ? "في المحل ومستحق ردّه" : "in shop, refund due") : awaitingCents > 0 ? (isAr ? "وصل المحل" : "received in shop") : (isAr ? "مدفوع" : "paid")}</span></span>
+          {awaitingCents > 0 && (
+            <>
+              <span aria-hidden="true" className="text-muted-foreground">+</span>
+              <span><bdi className="font-semibold tabular-nums">{money(centsMoney(awaitingCents))}</bdi>{" "}
+                <span className="text-muted-foreground">{isAr ? "مع المندوب لسه ما اتورّدش" : "with courier, not yet settled"}</span></span>
+            </>
+          )}
           <span aria-hidden="true" className="text-muted-foreground">+</span>
           <span><bdi className={cn("tabular-nums", collectableCents > 0 ? "font-bold" : "font-semibold")}>{money(centsMoney(collectableCents))}</bdi>{" "}
-            <span className="text-muted-foreground">{pickup && !counterSale ? (isAr ? "عند الاستلام" : "at pickup") : (isAr ? "متبقي" : "remaining")}</span></span>
+            <span className="text-muted-foreground">{counterSale && payments.length === 0 ? (isAr ? "غير محصّل في سجل الدفع" : "not collected in payment ledger") : pickup && !counterSale ? (isAr ? "عند الاستلام" : "at pickup") : (isAr ? "متبقي" : "remaining")}</span></span>
           {moneyCents(order.discount_total ?? order.discount) !== 0 && (
             <span className="text-muted-foreground">· {isAr ? "بعد خصم" : "after discount"} <bdi className="tabular-nums">{money(order.discount_total ?? order.discount)}</bdi></span>
           )}
@@ -1478,6 +1619,13 @@ function OrderDetailBody({
             <span className="text-muted-foreground">· {isAr ? "استُرد" : "refunded"} <bdi className="tabular-nums">{money(order.refunded_total)}</bdi></span>
           )}
         </p>
+        {counterSale && payments.length === 0 && (
+          <p className="mt-2 text-[14px] leading-[22px] text-muted-foreground">
+            {isAr
+              ? "لا دفعات مسجلة على البيعة دي — اتسجلت بدون تحصيل في سجل الدفع (كاشير بدون تحصيل، أو على حساب العميل). راجع تحصيلها من سجل مبيعات الكاشير، مش من هنا."
+              : "No payments recorded on this sale — it was recorded without collection in the payment ledger (record-only till, or on the customer account). Check its collection in the cashier sales log, not here."}
+          </p>
+        )}
         {showCodStages && (
           <div
             className="mt-3 grid grid-cols-3 gap-2"
@@ -1563,11 +1711,41 @@ function OrderDetailBody({
             )}
           </div>
         ) : order.shipping_address_redacted ? (
-          <p className="mt-2 text-[14px] leading-[22px] text-muted-foreground">
-            {isAr
-              ? "العنوان محجوب عن حسابك دون صلاحية قراءة البيانات الشخصية، فلا يظهر هنا ولا يمكن تصحيحه من هذا الحساب."
-              : "The address is hidden from your account without the personal-data read permission, so it is not shown here and cannot be corrected from this account."}
-          </p>
+          <div className="mt-2 text-[14px] leading-[22px] text-muted-foreground">
+            <p>
+              {isAr
+                ? "العنوان التفصيلي والهاتف محجوبين عن حسابك دون صلاحية قراءة البيانات الشخصية، فلا يظهروا هنا ولا يمكن تصحيح العنوان من هذا الحساب."
+                : "The detailed address and phone are hidden from your account without the personal-data read permission, and the address cannot be corrected from this account."}
+            </p>
+            {(order.shipping_city || order.shipping_governorate) && (
+              <p className="mt-1 font-semibold text-foreground">
+                {isAr ? "التوصيل إلى: " : "Delivering to: "}
+                <bdi>
+                  {[order.shipping_city, order.shipping_governorate]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </bdi>
+              </p>
+            )}
+            <p className="mt-1">
+              {order.conversation_id
+                ? isAr
+                  ? "كلّم العميل من محادثته في الرسائل لتأكيد المقاس واللون والعنوان — مش محتاج الرقم."
+                  : "Talk to the customer in their inbox conversation to confirm size, colour and address — you do not need the number."
+                : isAr
+                  ? "مفيش محادثة مربوطة بالطلب ده؛ اطلب من مالك المتجر أو المدير تأكيد العنوان مع العميل."
+                  : "No conversation is linked to this order; ask the shop owner or manager to confirm the address with the customer."}
+            </p>
+            {order.conversation_id && (
+              <Link
+                to={`/inbox?conversation=${order.conversation_id}`}
+                className={cn(btnGhost, "mt-2")}
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                {isAr ? "فتح محادثة العميل" : "Open customer conversation"}
+              </Link>
+            )}
+          </div>
         ) : address.length ? (
           <dl className="mt-2 grid gap-x-10 sm:grid-cols-2 xl:grid-cols-3">
             {address.map((row) => (
@@ -1700,9 +1878,9 @@ function OrderDetailBody({
 
       {/* Work forms. The sticky footer carries the one next action;
           these are where its details are entered. */}
-      {editable && (
+      {(editable || moneyEditable) && (
         <div className="mt-6 space-y-4">
-          {order.status === "processing" && !pickup && (
+          {editable && order.status === "processing" && !pickup && (
             <form
               id="order-shipment-form"
               className="space-y-3 rounded-[12px] border border-border p-4"
@@ -1773,7 +1951,7 @@ function OrderDetailBody({
             </form>
           )}
 
-          {order.status === "processing" && pickup && (
+          {editable && order.status === "processing" && pickup && (
             <div className="rounded-[12px] border border-border p-4">
               <h3 className={sectionTitle}>
                 {isAr ? "الطلب جاهز للاستلام من الفرع" : "Ready for branch pickup"}
@@ -1786,7 +1964,7 @@ function OrderDetailBody({
             </div>
           )}
 
-          {order.status === "shipped" && latestShipment && (
+          {editable && order.status === "shipped" && latestShipment && (
             <div className="rounded-[12px] border border-border p-4">
               <h3 className={cn(sectionTitle, "flex items-center gap-2")}>
                 <Truck className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -1803,7 +1981,12 @@ function OrderDetailBody({
                 )}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {(SHIPMENT_ACTIONS[latestShipment.status] || []).map((next) =>
+                {(SHIPMENT_ACTIONS[latestShipment.status] || [])
+                  .filter(
+                    (next) =>
+                      moneyEditable || !["failed", "returned"].includes(next),
+                  )
+                  .map((next) =>
                   next === "failed" || next === "returned" ? (
                     confirmingShipmentExit === next ? (
                       <span
@@ -1912,7 +2095,8 @@ function OrderDetailBody({
             </div>
           )}
 
-          {!pickup &&
+          {moneyEditable &&
+            !pickup &&
             ["shipped", "delivered", "completed"].includes(order.status) &&
             collectableCents > 0 && (
               <form
@@ -1986,7 +2170,7 @@ function OrderDetailBody({
               </form>
             )}
 
-          {awaitingPayments.map((payment) => (
+          {moneyEditable && awaitingPayments.map((payment) => (
             <form
               key={payment.id}
               id={`order-cod-settle-${payment.id}`}
@@ -2071,8 +2255,32 @@ function OrderDetailBody({
             </form>
           ))}
 
-          {!["cancelled", "returned", "refunded"].includes(order.status) &&
-            collectableCents > 0 && (
+          {/* Manual "received" money is SEPARATED from the COD door:
+              while the parcel is out, it stays collapsed behind an
+              explicit in-shop statement, so courier cash cannot be
+              typed in here and skip settlement. */}
+          {moneyEditable && codContext && !manualOpen && (
+            <div className="rounded-[12px] border border-border p-4">
+              <p className={secondary}>
+                {isAr
+                  ? "نقد المندوب يُسجَّل من تحصيل الدفع عند الاستلام أعلاه وبعدين تسويته، مش من هنا."
+                  : "Courier cash is recorded through COD collection above, then settlement — not here."}
+              </p>
+              <button
+                type="button"
+                onClick={() => setManualOpen(true)}
+                className={cn(btnGhost, "mt-2")}
+              >
+                {isAr
+                  ? "فلوس وصلت المحل فعلًا (مش مع المندوب)"
+                  : "Money that actually reached the shop (not with the courier)"}
+              </button>
+            </div>
+          )}
+          {moneyEditable &&
+            !["cancelled", "returned", "refunded"].includes(order.status) &&
+            collectableCents > 0 &&
+            (!codContext || manualOpen) && (
               <form
                 id="order-manual-payment-form"
                 className="space-y-3 rounded-[12px] border border-border p-4"
@@ -2081,6 +2289,18 @@ function OrderDetailBody({
                   const amount = cappedAmount(payAmount, collectableCents);
                   if (!amount) {
                     setFormError(amountError);
+                    return;
+                  }
+                  if (
+                    codContext &&
+                    ["cash", "manual"].includes(payMethod) &&
+                    !inShopAttested
+                  ) {
+                    setFormError(
+                      isAr
+                        ? "أكّد إن الفلوس وصلت المحل فعلًا ومش مع المندوب، أو سجّلها من تحصيل الدفع عند الاستلام."
+                        : "Confirm the cash actually reached the shop and is not with the courier, or record it through COD collection.",
+                    );
                     return;
                   }
                   setFormError(null);
@@ -2094,6 +2314,7 @@ function OrderDetailBody({
                           amount,
                           currency: order.currency,
                           provider_ref: payRef.trim() || null,
+                          received_in_shop: inShopAttested,
                         },
                       });
                       suppressAmountDefaultRef.current.pay = true;
@@ -2152,6 +2373,21 @@ function OrderDetailBody({
                     />
                   </label>
                 </div>
+                {codContext && (
+                  <label className="flex items-start gap-2 text-[14px] leading-[22px]">
+                    <input
+                      type="checkbox"
+                      checked={inShopAttested}
+                      onChange={(e) => setInShopAttested(e.target.checked)}
+                      className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]"
+                    />
+                    <span>
+                      {isAr
+                        ? "الفلوس دي وصلت المحل فعلًا ومش مع المندوب"
+                        : "This money actually reached the shop and is not with the courier"}
+                    </span>
+                  </label>
+                )}
                 <button type="submit" disabled={Boolean(busy)} className={btnGhost}>
                   {busy === "manual-payment" && (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -2164,7 +2400,11 @@ function OrderDetailBody({
       )}
 
       {/* Payment ledger, refund per captured payment. */}
-      <section className="mt-6" aria-label={isAr ? "سجل الدفع والتحصيل" : "Payment ledger"}>
+      <section
+        id="order-payment-ledger"
+        className="mt-6"
+        aria-label={isAr ? "سجل الدفع والتحصيل" : "Payment ledger"}
+      >
         <h2 className={sectionTitle}>
           {counterSale ? (isAr ? "سجل الدفع" : "Payment ledger") : isAr ? "سجل الدفع والتحصيل" : "Payment and collection ledger"}
         </h2>
@@ -2208,7 +2448,7 @@ function OrderDetailBody({
                       <bdi className="tabular-nums">{money(payment.refunded)}</bdi>
                     </span>
                   )}
-                  {editable &&
+                  {moneyEditable &&
                     isRefundablePayment(payment) &&
                     refundableCents(payment) > 0 &&
                     openRefundId !== payment.id && (
@@ -2231,7 +2471,7 @@ function OrderDetailBody({
                     </button>
                   )}
                 </div>
-                {editable && openRefundId === payment.id && (
+                {moneyEditable && openRefundId === payment.id && (
                   <form
                     className="mt-3 space-y-3 rounded-[8px] border border-destructive/30 bg-destructive/5 p-3"
                     onSubmit={(event) => {
@@ -2428,7 +2668,7 @@ function OrderDetailBody({
       )}
 
       {/* Cancel / return: two-step, at the end, never the primary. */}
-      {editable &&
+      {moneyEditable &&
         ((order.status === "pending" || order.status === "confirmed") ||
           canReturnOrder(order)) && (
           <section
@@ -2438,6 +2678,24 @@ function OrderDetailBody({
             <h2 className={sectionTitle}>{isAr ? "إلغاء / مرتجع" : "Cancel / return"}</h2>
             <div className="ms-auto flex flex-wrap gap-2">
               {(order.status === "pending" || order.status === "confirmed") &&
+                paidCents > 0 && (
+                  <span className="flex flex-wrap items-center gap-2 rounded-[8px] border border-warning/50 bg-warning-soft/40 p-2">
+                    <span className="text-[12px] font-medium leading-[18px]">
+                      {isAr
+                        ? `الطلب مدفوع (${money(centsMoney(paidCents))}) — الاسترداد الأول من سجل الدفع، وبعدها الإلغاء. الإلغاء قبل الاسترداد مرفوض عشان الفلوس ما تضيعش.`
+                        : `This order is paid (${money(centsMoney(paidCents))}) — refund first from the payment ledger, then cancel. Cancelling before the refund is refused so the money cannot vanish.`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => scrollToForm("order-payment-ledger")}
+                      className={btnGhost}
+                    >
+                      {isAr ? "الاسترداد من سجل الدفع" : "Refund from the payment ledger"}
+                    </button>
+                  </span>
+                )}
+              {(order.status === "pending" || order.status === "confirmed") &&
+                paidCents <= 0 &&
                 (confirmingCancel ? (
                   <span className="flex flex-wrap items-center gap-2 rounded-[8px] border border-destructive/40 bg-destructive/5 p-2">
                     <span className="text-[12px] font-medium leading-[18px]">
@@ -2672,7 +2930,7 @@ function OrderDetailBody({
                 {isAr ? "تسجيل شحنة يدوية" : "Record manual shipment"}
               </button>
             )}
-            {editable && action === "collect_cod" && !pickup && (
+            {moneyEditable && action === "collect_cod" && !pickup && (
               <button
                 type="button"
                 onClick={() => scrollToForm("order-cod-collection-form")}
@@ -2681,7 +2939,7 @@ function OrderDetailBody({
                 {isAr ? "تحصيل عند الاستلام" : "Collect COD"}
               </button>
             )}
-            {editable && action === "collect_cod" && pickup && (
+            {moneyEditable && action === "collect_cod" && pickup && (
               <button
                 type="button"
                 onClick={() => scrollToForm("order-manual-payment-form")}
@@ -2690,7 +2948,7 @@ function OrderDetailBody({
                 {isAr ? "تسجيل دفع الاستلام" : "Record pickup payment"}
               </button>
             )}
-            {editable && action === "settle_cod" && awaitingPayments[0] && (
+            {moneyEditable && action === "settle_cod" && awaitingPayments[0] && (
               <button
                 type="button"
                 onClick={() => scrollToForm(`order-cod-settle-${awaitingPayments[0].id}`)}

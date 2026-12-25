@@ -131,9 +131,11 @@ FULFILLMENT_TYPES = ("pickup", "delivery")
 #: order must not take new money through the COD door either.
 _COD_COLLECTABLE_STATUSES = frozenset({"shipped", "delivered", "completed"})
 #: Settlement is wider than collection: cash a courier collected for a
-#: parcel that later came back (`returned`) is still the shop's to receive;
-#: refunding the customer is the separate step after the cash lands.
-_COD_SETTLEABLE_STATUSES = _COD_COLLECTABLE_STATUSES | {"returned"}
+#: parcel that later came back (`returned`) — or for an order cancelled
+#: after collection — is still the shop's to receive; refunding the
+#: customer is the separate step after the cash lands. Refusing either
+#: stranded courier cash outside the books with no door back in.
+_COD_SETTLEABLE_STATUSES = _COD_COLLECTABLE_STATUSES | {"returned", "cancelled"}
 _CANCELLABLE_STATUSES = {"pending", "confirmed"}
 #: Milestones that ring the owner's bell (gap 9). There is no ``ready``
 #: status in this machine: ``processing`` is the milestone the brief calls
@@ -420,8 +422,21 @@ class OrderService:
 
     @staticmethod
     def _not_counter_sale():
-        """Rows that are not till sales; unrecorded origin is not a counter sale."""
-        return or_(Order.channel.is_(None), Order.channel != "pos")
+        """Rows the work queues may claim: a known, non-till origin.
+
+        A counter sale (``channel="pos"``) is handed over at the till and
+        never queue work. A channel-less row is NOT silently work either:
+        its origin was never recorded, so no stage can honestly say whose
+        job it is — it surfaces in ``problem`` instead (see
+        ``_stage_clause``) until a human looks at it, and stays in
+        ``all``. New orders always record a channel (``create_order``
+        defaults it), so channel-less rows are legacy only.
+        """
+        return and_(
+            Order.channel.is_not(None),
+            Order.channel != "",
+            Order.channel != "pos",
+        )
 
     @staticmethod
     def _settled_subquery():
@@ -478,12 +493,18 @@ class OrderService:
         ``completed`` with money still open (remaining > 0, or collected
         COD cash a courier has not handed over). The money-only predicate
         this replaced dropped delivered-and-paid orders from every queue.
-        ``problem``: a ``returned`` order only while money is still
-        held/unrefunded (net captured > 0, or courier-held COD cash) — a
-        fully-refunded or never-paid return is done and lives in ``all``
-        only — or a shipped order whose carrier reported the parcel
-        failed / sent back. Computed from the ledger in SQL, never from
-        the loaded page, and shared verbatim by ``stage_counts``.
+        ``problem``: a ``returned`` or ``cancelled`` order only while
+        money is still held/unrefunded (net captured > 0, or courier-held
+        COD cash) — a fully-refunded or never-paid one is done and lives
+        in ``all`` only. Cancelled belongs here beside returned: a paid
+        order cancelled before the refund-first guard (or collected by a
+        courier, then cancelled) still owes the customer money, and
+        excluding it made that refund vanish from every work stage. Also
+        a shipped order whose carrier reported the parcel failed / sent
+        back, and an open order with no recorded channel (origin unknown
+        — no work stage may claim it, but it must not vanish either).
+        Computed from the ledger in SQL, never from the loaded page, and
+        shared verbatim by ``stage_counts``.
         """
         if stage == "all":
             return None
@@ -514,10 +535,16 @@ class OrderService:
             net_captured = OrderService._settled_subquery() - OrderService._refunded_subquery()
             return or_(
                 and_(
-                    Order.status == "returned",
+                    Order.status.in_(("returned", "cancelled")),
                     or_(net_captured > 0, OrderService._cod_awaiting_subquery() > 0),
                 ),
                 and_(Order.status == "shipped", bad_shipment),
+                and_(
+                    or_(Order.channel.is_(None), Order.channel == ""),
+                    Order.status.in_(
+                        ("pending", "confirmed", "processing", "shipped", "delivered")
+                    ),
+                ),
             )
         raise ValidationError(f"unknown order stage: {stage!r}")
 
@@ -625,7 +652,12 @@ class OrderService:
             stmt = stmt.where(Order.status.in_(wanted))
         if stage is not None and stage != "all":
             stmt = stmt.where(OrderService._stage_clause(stage))
-            stmt = stmt.where(OrderService._not_counter_sale())
+            if stage == "problem":
+                # Problem also owns channel-less open orders, so only the
+                # till exclusion applies here, not the known-origin rule.
+                stmt = stmt.where(or_(Order.channel.is_(None), Order.channel != "pos"))
+            else:
+                stmt = stmt.where(OrderService._not_counter_sale())
         if fulfillment is not None:
             stmt = stmt.where(Order.fulfillment_type == fulfillment)
         if q is not None and q.strip():
@@ -637,7 +669,7 @@ class OrderService:
                 )
             )
         if exclude_channels:
-            stmt = stmt.where(or_(Order.channel.is_(None), Order.channel.notin_(exclude_channels)))
+            stmt = stmt.where(Order.channel.is_not(None), Order.channel.notin_(exclude_channels))
         if customer_id is not None:
             # Customer 360: without this filter the record page would have to
             # pull a tenant-wide page and filter client-side, which silently
@@ -694,7 +726,10 @@ class OrderService:
             stmt = select(func.count()).select_from(Order).where(Order.tenant_id == tenant_id)
             if stage != "all":
                 stmt = stmt.where(OrderService._stage_clause(stage))
-                stmt = stmt.where(OrderService._not_counter_sale())
+                if stage == "problem":
+                    stmt = stmt.where(or_(Order.channel.is_(None), Order.channel != "pos"))
+                else:
+                    stmt = stmt.where(OrderService._not_counter_sale())
             counts[stage] = int((await session.execute(stmt)).scalar_one())
         money_rows = (
             await session.execute(
@@ -709,7 +744,9 @@ class OrderService:
                     Order.tenant_id == tenant_id,
                     OrderPayment.method == "cod",
                     OrderPayment.status == "authorized",
-                    OrderService._not_counter_sale(),
+                    # Courier cash counts even on a channel-less legacy
+                    # order (problem owns the row); only till sales are out.
+                    or_(Order.channel.is_(None), Order.channel != "pos"),
                 )
                 .group_by(OrderPayment.currency)
             )
@@ -899,6 +936,18 @@ class OrderService:
         # overpayment is stated, never flattened to a zero remaining.
         position = (await OrderService.payment_positions(session, tenant_id, [order.id]))[order.id]
         balance = order_balance(Decimal(str(order.grand_total)), settled, refunded)
+        held = net_collected(settled, refunded)
+        # Money the shop actually holds: net collected minus courier-held
+        # COD cash still in transit. The equation the screen draws must
+        # never call the courier's bag "paid to the shop".
+        received_in_shop = held - position["cod_awaiting_settlement"]
+        # A cancelled/returned order holding captured money owes a refund;
+        # stated here so no screen re-derives (or forgets) it.
+        refund_due = (
+            max(received_in_shop, Decimal("0.00"))
+            if order.status in ("cancelled", "returned")
+            else Decimal("0.00")
+        )
         return {
             "order_id": str(order.id),
             "order_status": order.status,
@@ -906,7 +955,9 @@ class OrderService:
             "refund_state": refund_state(settled, refunded),
             "gross_settled": settled,
             "refunded": refunded,
-            "net_collected": net_collected(settled, refunded),
+            "net_collected": held,
+            "received_in_shop": received_in_shop,
+            "refund_due": refund_due,
             "remaining": max(balance, Decimal("0.00")),
             "overpaid": max(-balance, Decimal("0.00")),
             "cod_awaiting_settlement": position["cod_awaiting_settlement"],
@@ -1629,7 +1680,9 @@ class OrderService:
             currency=currency,
             **totals,
             tax_included=tax_plan.total,
-            channel=channel,
+            # Origin is always recorded: an unnamed channel is a dashboard
+            # order, never a channel-less row the queues cannot place.
+            channel=(channel or "").strip().lower() or "dashboard",
             shipping_address=shipping_address,
             fulfillment_type=fulfillment_type,
             pickup_warehouse_id=warehouse.id if fulfillment_type == "pickup" else None,
@@ -2590,7 +2643,7 @@ class OrderService:
             )
             session.add(settled_row)
         await session.flush()
-        if order.status != "returned":
+        if order.status not in ("returned", "cancelled"):
             await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
             if OrderService._saga_move(order, "paid"):
                 order.process_state = "paid"

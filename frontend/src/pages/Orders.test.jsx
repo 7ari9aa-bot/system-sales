@@ -14,14 +14,16 @@ import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
 import Orders from "./Orders";
 
-const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
+const { apiMock, accessMock } = vi.hoisted(() => ({
+  apiMock: vi.fn(),
+  accessMock: vi.fn(),
+}));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ activeApp: { vertical: "apparel" } }),
 }));
 vi.mock("@/lib/settingsAccess", () => ({
-  loadSettingsAccess: () =>
-    Promise.resolve({ roleCode: "owner", permissions: new Set(["orders:write"]) }),
+  loadSettingsAccess: () => accessMock(),
 }));
 
 const A = "11111111-1111-1111-1111-111111111111";
@@ -89,8 +91,14 @@ function moneyOf(id) {
   const settled = payments
     .filter((p) => p.method === "cod" && p.status === "captured")
     .reduce((sum, p) => sum + Number(p.amount), 0);
+  const order = ordersById[id];
   return {
     net_collected: recorded.toFixed(2),
+    received_in_shop: (recorded - awaiting).toFixed(2),
+    refund_due:
+      ["cancelled", "returned"].includes(order?.status)
+        ? Math.max(recorded - awaiting, 0).toFixed(2)
+        : "0.00",
     remaining: Math.max(40 - recorded, 0).toFixed(2),
     overpaid: Math.max(recorded - 40, 0).toFixed(2),
     cod_awaiting_settlement: awaiting.toFixed(2),
@@ -133,6 +141,11 @@ beforeEach(() => {
     cod_awaiting_settlement: "40.00",
     cod_awaiting_settlement_by_currency: { EGP: "40.00" },
   };
+  accessMock.mockReset();
+  accessMock.mockResolvedValue({
+    roleCode: "owner",
+    permissions: new Set(["orders:read", "orders:write", "orders:money", "pii:read"]),
+  });
   apiMock.mockReset();
   apiMock.mockImplementation((path, opts) => {
     const p = String(path);
@@ -693,7 +706,7 @@ test("B3: redacted address shows the note and no edit button", async () => {
   ordersById[A].shipping_address = null;
   ordersById[A].shipping_address_redacted = true;
   renderPage(`/orders?stage=ship&order=${A}`);
-  await screen.findByText(/العنوان محجوب عن حسابك/);
+  await screen.findByText(/محجوبين عن حسابك/);
   expect(screen.queryByRole("button", { name: /تصحيح العنوان|إضافة العنوان/ })).toBeNull();
 });
 
@@ -882,4 +895,144 @@ test("message dialog reports a copy failure instead of silence", async () => {
   );
   fireEvent.click(await screen.findByRole("button", { name: "نسخ الرسالة" }));
   await screen.findByText(/تعذر النسخ تلقائيًا/);
+});
+
+test("P1-13: equation splits in-shop from courier-held; queue shows COD total and remaining", async () => {
+  ordersById[A].status = "delivered";
+  paymentsById[A] = [
+    {
+      id: "p1", order_id: A, method: "cod", status: "authorized",
+      amount: "40.00", currency: "EGP", provider_ref: "courier-7",
+      refunded: "0.00", paid_at: null, created_at: "2026-12-21T12:00:00Z",
+    },
+  ];
+  listRows = [A];
+  renderPage("/orders?stage=cod");
+  // Server COD-awaiting total is displayed, not just fetched.
+  expect(await screen.findByTestId("orders-cod-awaiting-total")).toBeTruthy();
+  const row = await screen.findByTestId("order-row-ORD-100");
+  expect(row.textContent).toContain("مع المندوب");
+  fireEvent.click(row);
+  const eq = await screen.findByTestId("orders-money-equation");
+  // Nothing reached the shop yet: the equation must not call it paid.
+  expect(eq.textContent).toContain("وصل المحل");
+  expect(eq.textContent).toContain("مع المندوب");
+  expect(eq.textContent).not.toContain("40.00 ج.م مدفوع");
+});
+
+test("P1-12: manual payment is separated from COD and needs in-shop attestation", async () => {
+  ordersById[A].status = "shipped";
+  renderPage(`/orders?stage=cod&order=${A}`);
+  // COD collection is the visible door; manual "received" is behind an
+  // explicit separation, not a second form beside it.
+  expect(await screen.findByRole("button", { name: "تسجيل التحصيل" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تسجيل الدفع" })).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: /وصلت المحل فعلًا/ }),
+  );
+  const submit = await screen.findByRole("button", { name: "تسجيل الدفع" });
+  fireEvent.click(submit);
+  expect(await screen.findByText(/أكّد إن الفلوس وصلت المحل/)).toBeTruthy();
+  expect(
+    apiMock.mock.calls.some(
+      ([path, opts]) => String(path).endsWith("/payments") && opts?.method === "POST",
+    ),
+  ).toBe(false);
+  fireEvent.click(screen.getByLabelText(/الفلوس دي وصلت المحل فعلًا/));
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.some(
+        ([path, opts]) =>
+          String(path).endsWith("/payments") && opts?.body?.received_in_shop === true,
+      ),
+    ).toBe(true),
+  );
+});
+
+test("P1-11: cancelled paid order shows refund due and the refund path", async () => {
+  ordersById[A].status = "cancelled";
+  paymentsById[A] = [
+    {
+      id: "p1", order_id: A, method: "card", status: "captured",
+      amount: "40.00", currency: "EGP", provider_ref: null,
+      refunded: "0.00", paid_at: "2026-12-21T12:00:00Z",
+      created_at: "2026-12-21T12:00:00Z",
+    },
+  ];
+  listRows = [A];
+  renderPage("/orders?stage=problem");
+  const row = await screen.findByTestId("order-row-ORD-100");
+  expect(row.textContent).toContain("استرداد مستحق");
+  fireEvent.click(row);
+  expect(await screen.findByText(/استرداد مستحق للعميل/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "استرداد" })).toBeTruthy();
+});
+
+test("P1-11: a paid order offers refund-first instead of a cancel that will be refused", async () => {
+  ordersById[A].status = "confirmed";
+  paymentsById[A] = [
+    {
+      id: "p1", order_id: A, method: "cash", status: "captured",
+      amount: "40.00", currency: "EGP", provider_ref: null,
+      refunded: "0.00", paid_at: "2026-12-21T12:00:00Z",
+      created_at: "2026-12-21T12:00:00Z",
+    },
+  ];
+  renderPage(`/orders?stage=pick&order=${A}`);
+  expect(await screen.findByText(/الاسترداد الأول/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "إلغاء الطلب" })).toBeNull();
+});
+
+test("P1-18: picker without orders:money sees fulfilment, not money forms", async () => {
+  accessMock.mockResolvedValue({
+    roleCode: "staff",
+    permissions: new Set(["orders:read", "orders:write"]),
+  });
+  ordersById[A].status = "shipped";
+  renderPage(`/orders?stage=cod&order=${A}`);
+  expect(await screen.findByText(/صلاحية فلوس الطلبات/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تسجيل التحصيل" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "تسجيل الدفع" })).toBeNull();
+});
+
+test("P1-18: permission read failure fails closed — no action buttons", async () => {
+  accessMock.mockRejectedValue(new Error("roles/me down"));
+  ordersById[A].status = "pending";
+  renderPage(`/orders?stage=confirm&order=${A}`);
+  expect(await screen.findByText(/تعذر التحقق من صلاحياتك/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تأكيد الطلب" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "إلغاء الطلب" })).toBeNull();
+});
+
+test("P1-19: worker without pii:read gets city, conversation path, honest confirm hint", async () => {
+  accessMock.mockResolvedValue({
+    roleCode: "staff",
+    permissions: new Set(["orders:read", "orders:write"]),
+  });
+  ordersById[A].status = "pending";
+  ordersById[A].customer_phone = null;
+  ordersById[A].shipping_address = null;
+  ordersById[A].shipping_address_redacted = true;
+  ordersById[A].shipping_city = "مدينة نصر";
+  ordersById[A].shipping_governorate = "القاهرة";
+  listRows = [A];
+  renderPage("/orders?stage=confirm");
+  expect(await screen.findByText(/أكّد من محادثة العميل/)).toBeTruthy();
+  fireEvent.click(await screen.findByTestId("order-row-ORD-100"));
+  expect(await screen.findByText(/مدينة نصر/)).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: /المحادثة/ }).length).toBeGreaterThan(0);
+  // Confirming is still possible — the worker is not stuck.
+  expect(screen.getByRole("button", { name: "تأكيد الطلب" })).toBeTruthy();
+});
+
+test("P1-20: counter sale with no payments does not claim it was paid", async () => {
+  ordersById[A].channel = "pos";
+  ordersById[A].status = "completed";
+  paymentsById[A] = [];
+  renderPage(`/orders?stage=all&order=${A}`);
+  expect(await screen.findByText(/لا دفعات مسجلة على البيعة دي/)).toBeTruthy();
+  const eq = screen.getByTestId("orders-money-equation");
+  expect(eq.textContent).not.toContain("مدفوع عند الكاشير");
+  expect(eq.textContent).toContain("غير محصّل في سجل الدفع");
 });

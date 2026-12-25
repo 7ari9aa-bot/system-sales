@@ -7,12 +7,16 @@ import uuid
 from fastapi import Response
 from pydantic import BaseModel, Field
 
+from app.modules.errors import PermissionDeniedError
+
 from ._deps import (
     IfMatch,
     OrderService,
     OrdersReadCtx,
     OrdersWriteCtx,
     _redact_order_pii,
+    _require_not_counter_sale,
+    _require_orders_money,
     _shipment_out,
     apply_etag,
     router,
@@ -52,6 +56,18 @@ async def update_shipping(
 ):
     """Correct where an open order is going. Not a status move: the order has
     not left, and saying so is what the audit row and the version are for."""
+    existing = await _require_not_counter_sale(ctx, order_id)
+    if (
+        body.shipping_address is not None
+        and getattr(existing, "shipping_address", None)
+        and "pii:read" not in getattr(ctx, "permission_codes", set())
+    ):
+        # The address is withheld from this account; letting it replace
+        # the address blind destroys the real one. Adding where none
+        # exists stays open.
+        raise PermissionDeniedError(
+            "missing permission: pii:read (cannot replace an address you cannot see)"
+        )
     order = await OrderService.update_shipping(
         ctx.session,
         ctx.tenant_id,
@@ -82,6 +98,7 @@ async def create_shipment(
     ctx: OrdersWriteCtx,
 ):
     """Record the carrier + tracking number, and move the order to `shipped`."""
+    await _require_not_counter_sale(ctx, order_id)
     shipment = await OrderService.create_shipment(
         ctx.session,
         ctx.tenant_id,
@@ -101,7 +118,17 @@ async def set_shipment_status(
     body: ShipmentStatusRequest,
     ctx: OrdersWriteCtx,
 ):
-    """A carrier scan. `delivered` also moves the order shipped -> delivered."""
+    """A carrier scan. `delivered` also moves the order shipped -> delivered.
+
+    The problem exits (`failed` / `returned`) run the return saga —
+    restock and close, with money to give back — so they are money acts
+    (`orders:money`), not picker scans. Ordinary scans stay
+    `orders:write`.
+    """
+    if body.status in ("failed", "returned"):
+        _require_orders_money(ctx)
+    existing = await OrderService.get_shipment(ctx.session, ctx.tenant_id, shipment_id)
+    await _require_not_counter_sale(ctx, existing.order_id)
     shipment = await OrderService.set_shipment_status(
         ctx.session,
         ctx.tenant_id,

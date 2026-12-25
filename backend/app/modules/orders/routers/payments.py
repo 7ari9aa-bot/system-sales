@@ -11,10 +11,11 @@ from app.modules.errors import ValidationError
 
 from ._deps import (
     OrderService,
+    OrdersMoneyCtx,
     OrdersReadCtx,
-    OrdersWriteCtx,
     _history_out,
     _payment_out,
+    _require_not_counter_sale,
     router,
 )
 
@@ -35,6 +36,11 @@ class PaymentCreateRequest(BaseModel):
     # the order's is refused rather than converted, so passing it can only
     # catch a mistake — never settle one.
     currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")
+    # Attestation for cash/manual money on a shipped delivery order:
+    # "this cash is physically in the shop, not with the courier".
+    # Without it the API refuses and points at the COD doors, so courier
+    # cash cannot skip settlement by being typed into the manual form.
+    received_in_shop: bool = False
 
 
 class CodCollectionRequest(BaseModel):
@@ -68,8 +74,9 @@ async def reconcile_payment(
     order_id: uuid.UUID,
     payment_id: uuid.UUID,
     body: PaymentReconciliationRequest,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
+    await _require_not_counter_sale(ctx, order_id)
     payment = await OrderService.reconcile_payment(
         ctx.session,
         ctx.tenant_id,
@@ -111,7 +118,7 @@ async def list_order_status_history(ctx: OrdersReadCtx, order_id: uuid.UUID):
 async def create_payment(
     order_id: uuid.UUID,
     body: PaymentCreateRequest,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
     """Record a captured payment (cash/POS/manual). A paid pending order is
     confirmed and its stock reservations convert into a sale."""
@@ -122,6 +129,34 @@ async def create_payment(
         raise ValidationError(
             "method 'cod' is recorded through /orders/{id}/cod/collection "
             "and /cod/settlement, not as a captured payment"
+        )
+    order = await _require_not_counter_sale(ctx, order_id)
+    if (
+        body.method in ("cash", "manual")
+        and not body.received_in_shop
+        and getattr(order, "fulfillment_type", None) != "pickup"
+        and order.status in ("shipped", "delivered", "completed")
+    ):
+        # The parcel is out with a courier: cash typed here as "received"
+        # is exactly how courier COD skipped settlement. Courier cash
+        # goes through /cod/collection + /cod/settlement; cash that
+        # really reached the shop (customer came in) attests so.
+        raise ValidationError(
+            "cash on a shipped delivery order is courier COD until settled: "
+            "record it through /orders/{id}/cod/collection and /cod/settlement, "
+            "or attest received_in_shop if the cash is physically in the shop"
+        )
+    if (
+        body.method in ("card", "wallet", "bank_transfer")
+        and not (body.provider_ref or "").strip()
+        and getattr(order, "fulfillment_type", None) != "pickup"
+        and order.status in ("shipped", "delivered", "completed")
+    ):
+        # Non-cash money on an out parcel must name its reference, or
+        # "bank transfer" with no number is courier cash in a costume.
+        raise ValidationError(
+            "a card/wallet/bank payment on a shipped delivery order needs "
+            "its provider reference (approval/transfer number)"
         )
     payment = await OrderService.add_payment(
         ctx.session,
@@ -149,9 +184,10 @@ async def create_refund(
     order_id: uuid.UUID,
     payment_id: uuid.UUID,
     body: RefundCreateRequest,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
     """Refund a captured payment (validated against the captured amount)."""
+    await _require_not_counter_sale(ctx, order_id)
     refund = await OrderService.register_refund(
         ctx.session,
         ctx.tenant_id,
@@ -172,10 +208,11 @@ async def create_refund(
 async def record_cod_collection(
     order_id: uuid.UUID,
     body: CodCollectionRequest,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
     """Record manual COD collection: customer paid the courier, shop has
     not received it yet (`authorized`, capped at the remaining balance)."""
+    await _require_not_counter_sale(ctx, order_id)
     payment = await OrderService.record_cod_collection(
         ctx.session,
         ctx.tenant_id,
@@ -192,10 +229,11 @@ async def record_cod_collection(
 async def settle_cod_collection(
     order_id: uuid.UUID,
     body: CodSettlementRequest,
-    ctx: OrdersWriteCtx,
+    ctx: OrdersMoneyCtx,
 ):
     """Settle collected COD cash into the shop (`authorized` -> `captured`,
     partial handovers split the row; never more than the courier holds)."""
+    await _require_not_counter_sale(ctx, order_id)
     payment = await OrderService.settle_cod_collection(
         ctx.session,
         ctx.tenant_id,

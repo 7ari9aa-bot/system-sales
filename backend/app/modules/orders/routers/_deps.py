@@ -9,6 +9,7 @@ from app.core.field_auth import PII_FIELDS, redact_fields
 from app.core.idempotency import IfMatch, apply_etag  # §17
 from app.core.pagination import decode_cursor, page_slice
 from app.modules.applications.dependencies import workspace_gate
+from app.modules.errors import ConflictError, PermissionDeniedError
 from app.modules.identity.deps import (
     TenantContext,
     TenantCtxDep,
@@ -41,6 +42,41 @@ _ORDER_PII_FIELDS = PII_FIELDS | {"shipping_address", "customer_phone"}
 # B008-safe: the permission gate lives in one annotated alias (the same
 # shape pos/router.py uses) instead of a call in every default.
 OrdersWriteCtx = Annotated[TenantContext, Depends(require_permission("orders:write"))]
+
+# Money is a separate grant from picking. `orders:write` is the fulfilment
+# pen (confirm, prepare, ship, deliver, correct the address); recording or
+# returning money — manual payments, COD collection/settlement, refunds,
+# cancelling, recording a return — needs `orders:money`, seeded to
+# owner/admin/manager only (provision.py + migration). A picker who could
+# also refund and settle courier cash was the whole till in one login.
+OrdersMoneyCtx = Annotated[TenantContext, Depends(require_permission("orders:money"))]
+
+
+def _require_orders_money(ctx: TenantContext) -> None:
+    """Money gate for the generic doors (status cancel, shipment exit)
+    whose route is otherwise a fulfilment write."""
+    if "orders:money" not in getattr(ctx, "permission_codes", set()):
+        raise PermissionDeniedError("missing permission: orders:money")
+
+
+async def _require_not_counter_sale(ctx: TenantContext, order_id) -> object:
+    """Refuse orders-API mutations on a counter sale, server-side.
+
+    The screen hides its buttons for ``channel="pos"``, but hiding is
+    courtesy: the API itself must refuse, or any orders login could
+    cancel/refund/collect against a till sale outside the till's own
+    shift/drawer rules. The till reaches the same service methods
+    directly (never through this router), so its sale/return/void paths
+    are untouched. Returns the loaded order for callers that need it.
+    """
+    order = await OrderService.get(ctx.session, ctx.tenant_id, order_id, with_items=False)
+    if getattr(order, "channel", None) == "pos":
+        raise ConflictError(
+            f"order {order.number} is a counter sale — manage it from the "
+            "cashier sales log, not the orders API"
+        )
+    return order
+
 
 # B008-safe, same shape as above. A deposit rule decides how much money a shop
 # collects before it ships goods, so it is gated on `settings:write`, NOT
@@ -116,6 +152,16 @@ def _order_detail_out(
         "refund_state": position["refund_state"],
         "refunded_total": str(position["refunded"]),
         "net_collected": str(net_collected),
+        # In the shop vs still with the courier, and the refund a
+        # cancelled/returned order owes — stated, never re-derived.
+        "received_in_shop": str(
+            position.get(
+                "received_in_shop",
+                Decimal(str(net_collected))
+                - Decimal(str(position.get("cod_awaiting_settlement", "0.00"))),
+            )
+        ),
+        "refund_due": str(position.get("refund_due", "0.00")),
         "remaining": str(position.get("remaining", max(balance, Decimal("0.00")))),
         "overpaid": str(position.get("overpaid", max(-balance, Decimal("0.00")))),
         "cod_awaiting_settlement": str(position.get("cod_awaiting_settlement", "0.00")),
@@ -127,6 +173,18 @@ def _order_detail_out(
         # overwrite an address it cannot see with a blank one.
         "shipping_address_redacted": bool(order.shipping_address)
         and "pii:read" not in permission_codes,
+        # City/governorate only — the same coarse place the queue row
+        # already states. Without pii:read the street and phone stay
+        # withheld, but the worker can still see where the parcel is
+        # headed and act (confirm via the conversation, pick, ship).
+        "shipping_city": (
+            order.shipping_address.get("city") if isinstance(order.shipping_address, dict) else None
+        ),
+        "shipping_governorate": (
+            order.shipping_address.get("governorate")
+            if isinstance(order.shipping_address, dict)
+            else None
+        ),
         "shipping_method": (order.extra or {}).get("shipping_method"),
         "fulfillment_type": getattr(order, "fulfillment_type", None),
         "fulfillment": getattr(order, "fulfillment_type", None),
@@ -206,6 +264,9 @@ __all__ = [
     "DepositSettingsCtx",
     "IfMatch",
     "OrderPayment",
+    "OrdersMoneyCtx",
+    "OrdersReadCtx",
+    "OrdersWriteCtx",
     "OrderService",
     "OrderStatusHistory",
     "PII_FIELDS",
@@ -220,6 +281,8 @@ __all__ = [
     "_order_detail_out",
     "_payment_out",
     "_redact_order_pii",
+    "_require_not_counter_sale",
+    "_require_orders_money",
     "_shipment_out",
     "apply_etag",
     "decode_cursor",
