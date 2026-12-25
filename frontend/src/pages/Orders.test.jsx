@@ -306,6 +306,22 @@ test("page root carries RTL direction inside the LTR shell", async () => {
   expect(container.firstElementChild.getAttribute("dir")).toBe("rtl");
 });
 
+test("order detail owns a scroll region so its bottom is reachable", async () => {
+  renderPage(`/orders?stage=all&order=${A}`);
+  await screen.findByText("القطع");
+  // The shell is exactly viewport-height with overflow hidden and
+  // orders is a no-scroll command page for the queue; the long
+  // detail must therefore scroll inside its own region or the
+  // money/history sections below the fold are clipped away with
+  // no way to reach them (HAMED live, 2026-12-25).
+  const scroller = screen.getByTestId("orders-detail-scroll");
+  expect(scroller.className).toContain("min-h-0");
+  expect(scroller.className).toContain("flex-1");
+  expect(scroller.className).toContain("overflow-y-auto");
+  expect(scroller.className).toContain("scrollbar-thin");
+  expect(scroller.textContent).toContain("الفلوس");
+});
+
 test("search goes to the server and into the query", async () => {
   renderPage();
   await screen.findByTestId("order-row-ORD-100");
