@@ -814,6 +814,8 @@ export function InboxProvider({ children }) {
   const filterCounts = isAllChannels
     ? Object.values(countsByChannel).reduce((sum, counts) => ({
         unread: (sum.unread || 0) + (counts?.unread || 0),
+        unread_chats: (sum.unread_chats || 0) + (counts?.unread_chats ?? counts?.unread ?? 0),
+        total: (sum.total || 0) + (counts?.total || 0),
         waiting: (sum.waiting || 0) + (counts?.waiting || 0),
         approvals: (sum.approvals || 0) + (counts?.approvals || 0),
         mine: (sum.mine || 0) + (counts?.mine || 0),
@@ -821,8 +823,8 @@ export function InboxProvider({ children }) {
       }), {})
     : countsByChannel[activeChannel];
   const FILTERS = [
-    { id: "all", label: t("inbox.filter.all") },
-    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread", count: filterCounts?.unread },
+    { id: "all", label: t("inbox.filter.all"), count: filterCounts?.total },
+    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread", count: filterCounts?.unread_chats ?? filterCounts?.unread },
     { id: "waiting", label: t("inbox.filter.waiting"), count: filterCounts?.waiting },
     { id: "approvals", label: t("inbox.filter.approvals"), count: filterCounts?.approvals },
     { id: "mine", label: lang === "ar" ? "المسندة إليّ" : "Mine", count: filterCounts?.mine },

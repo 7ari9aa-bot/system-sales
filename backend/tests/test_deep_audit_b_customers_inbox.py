@@ -197,6 +197,9 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession,
 
     counts = await InboxQuery.counts(db, tenant_id)
     assert counts["telegram"]["unread"] >= 3
+    # Filter capsules count chats, not messages (WhatsApp "Unread 12").
+    assert counts["telegram"]["unread_chats"] >= 1
+    assert counts["webchat"]["unread_chats"] >= 1
     assert counts["telegram"]["approvals"] >= 1
     assert counts["webchat"]["unread"] >= 2
     # The allowlist narrows counts exactly like the page.
@@ -210,6 +213,7 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession,
         == {
             "total": 0,
             "unread": 0,
+            "unread_chats": 0,
             "waiting": 0,
             "approvals": 0,
             "mine": 0,
@@ -220,6 +224,7 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession,
     assert set(with_empty["webchat"]) == {
         "total",
         "unread",
+        "unread_chats",
         "waiting",
         "approvals",
         "mine",

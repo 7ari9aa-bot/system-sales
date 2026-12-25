@@ -122,6 +122,17 @@ describe("ChatList", () => {
     const ar = listOf(assigned, { lang: "ar", tab: "mine", currentUserId: "me", serverCounts: counts });
     expect(ar).toContain("المسندة إليّ");
   });
+  test("All and Unread capsules carry real server chat counts, zero included", () => {
+    const counts = { total: 8, unread: 12, unread_chats: 6, waiting: 6, approvals: 0, mine: 0, unassigned: 1 };
+    const out = listOf(rows, { serverCounts: counts });
+    expect(out).toContain('data-testid="filter-count-all"');
+    expect(out).toMatch(/filter-count-all"[^>]*>8</);
+    // Unread counts chats (6), not unread messages (12), like WhatsApp.
+    expect(out).toMatch(/filter-count-unread"[^>]*>6</);
+    const zero = listOf([], { serverCounts: { total: 0, unread_chats: 0, approvals: 0 } });
+    expect(zero).toMatch(/filter-count-all"[^>]*>0</);
+    expect(zero).toMatch(/filter-count-unread"[^>]*>0</);
+  });
   test("an empty list says so", () => {
     expect(listOf([])).toContain("No conversations");
   });
