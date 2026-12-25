@@ -163,3 +163,30 @@ describe("the like button once the Page has liked the comment", () => {
     expect(html({ likes: 0, pageLiked: false, isPage: true })).toContain(">Like<");
   });
 });
+
+describe("a comment's hover menu, as Facebook draws it", () => {
+  it("puts a ⋯ button beside every comment bubble", () => {
+    expect(html()).toContain('data-testid="fb-comment-menu"');
+    expect(html()).toContain('aria-label="Comment options"');
+    expect(html({}, { lang: "ar" })).toContain('aria-label="خيارات التعليق"');
+  });
+  it("keeps hide and delete off the inline row; they live in the menu", () => {
+    const out = html({ author: "Sara", isPage: false });
+    expect(out).not.toContain(">Hide<");
+    expect(out).not.toContain(">Delete<");
+    expect(out).toContain(">Like<");
+    expect(out).toContain(">Reply<");
+  });
+  it("offers Edit only on the Page's own comment", () => {
+    expect(commentActions({ isPage: true, hidden: false }, 0).edit).toBe(true);
+    expect(commentActions({ isPage: false, hidden: false }, 0).edit).toBe(false);
+    expect(commentActions({ isPage: true, hidden: true }, 0).edit).toBe(false);
+  });
+  it("draws the picture a comment carries (attachment_url)", async () => {
+    const { commentAttachment } = await import("@/components/facebook/FbComment");
+    expect(commentAttachment({ attachment_url: "https://x.test/a.jpg" })).toBe("https://x.test/a.jpg");
+    expect(commentAttachment({ attachmentUrl: "https://x.test/b.jpg" })).toBe("https://x.test/b.jpg");
+    expect(commentAttachment({})).toBe("");
+    expect(html({ attachment_url: "https://x.test/a.jpg" })).toContain('src="https://x.test/a.jpg"');
+  });
+});

@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+const ORIGIN = process.env.BASE_URL || "http://127.0.0.1:4173";
+const T0 = new Date(Date.now() - 3600e3).toISOString();
+test("facebook exact: header, reactions hover, composer, notifications, reels", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 852 });
+  await page.context().addCookies([{ name: "csrf_token", value: "x", url: new URL(ORIGIN).origin }]);
+  await page.route("**/api/v1/**", async (route) => {
+    const p = new URL(route.request().url()).pathname.replace("/api/v1", "");
+    const send = (d, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(d) });
+    if (p === "/realtime/stream-token") return send({ stream_token: "x" });
+    if (p === "/realtime/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
+    if (p === "/auth/me") return send({ id: "u", email: "o@shop.com", full_name: "O", tenants: [{ id: "t", name: "T", role: "owner" }] });
+    if (p === "/channels/status") return send([{ provider: "facebook", connected: true, enabled_for_me: true, locked: false, lifecycle: "connected" }]);
+    if (p === "/facebook/page") return send({ id: "111", name: "My Shop", category: "Clothing", followers_count: 1200, fan_count: 900, cover: { source: "" }, picture: { data: { url: "" } } });
+    if (p === "/facebook/posts") return send({ items: [{ id: "p1", message: "تشكيلة جديدة وصلت المحل", picture: "", permalink: "https://fb.com/p1", reactions: 9, comments: 2, shares: 1, posted_at: T0 }] });
+    if (p.includes("/reactions")) return send({ like: 5, love: 3, haha: 1, wow: 0, sad: 0, angry: 0 });
+    if (p === "/facebook/reels") return send({ items: [{ id: "r1", title: "ريل التشكيلة", picture: "", permalink: "https://fb.com/r1", created_time: T0 }] });
+    if (p === "/facebook/stories") return send({ items: [{ id: "s1", status: "PUBLISHED", url: "https://fb.com/s1", created_time: T0 }] });
+    return send({ items: [] });
+  });
+  await page.goto(`${ORIGIN}/facebook/posts`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("My Shop").first()).toBeVisible();
+  await page.screenshot({ path: "../facebook-exact-shots/posts-1920x852.png" });
+  const like = page.getByRole("button", { name: /أعجبني|Like/ }).first();
+  await like.hover();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "../facebook-exact-shots/reactions-1920x852.png" });
+  await page.goto(`${ORIGIN}/facebook/reels`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText(/ريل التشكيلة|Reels/).first()).toBeVisible({ timeout: 15000 }); await page.waitForTimeout(500);
+  await page.screenshot({ path: "../facebook-exact-shots/reels-1920x852.png" });
+});

@@ -57,10 +57,12 @@ describe("the Post button in the comment box", () => {
   });
 });
 
-// The action bar's Comment button, as drawn: Facebook puts the thread's count on that button itself.
+// The counts line above the action row, as Facebook draws it: reactions at the start,
+// "N comments" and "N shares" at the end; the action row under it is Like / Comment / Share.
 const commentActionOf = (out) => (out.match(/<button[^>]*data-testid="fb-comment-action"[^>]*>.*?<\/button>/) || [""])[0];
+const commentCountOf = (out) => (out.match(/<button[^>]*data-testid="fb-comment-count"[^>]*>.*?<\/button>/) || [""])[0];
 
-describe("the comment count on the action bar", () => {
+describe("the comment count on the counts line", () => {
   it("is named in the Comment button's label, so a screen reader hears it", () => {
     expect(commentActionLabel(3, "en")).toBe("Comment, 3 comments");
     expect(commentActionLabel(1, "en")).toBe("Comment, 1 comment");
@@ -69,39 +71,37 @@ describe("the comment count on the action bar", () => {
     expect(commentActionLabel(1, "ar")).toBe("تعليق، تعليق واحد");
     expect(commentActionLabel(0, "ar")).toBe("تعليق");
   });
-  it("is a number beside the Comment action, as Facebook shows it", () => {
+  it("reads '3 comments' at the end of the counts line, as Facebook shows it", () => {
     const out = html({ commentsCount: 3 });
-    const action = commentActionOf(out);
-    expect(action).toContain('data-testid="fb-comment-count"');
-    expect(action).toContain(">3<");
-    expect(action).toContain('aria-label="Comment, 3 comments"');
+    const count = commentCountOf(out);
+    expect(count).toContain("3 comments");
+    expect(count).toContain('aria-label="Comment, 3 comments"');
+    expect(commentActionOf(out)).toContain('aria-label="Comment, 3 comments"');
   });
-  it("is no longer a separate '3 comments' beside the reactions", () => {
+  it("sits in the counts line, not on the Comment action itself", () => {
     const out = html({ commentsCount: 3 });
     const countsRow = out.match(/<div[^>]*data-testid="fb-engagement-row"[\s\S]*?<\/div>/)?.[0] || "";
     expect(countsRow).toContain('data-testid="fb-comment-count"');
-    const visible = countsRow.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-    expect(visible).not.toMatch(/comments/i);
-    expect(visible).not.toContain("تعليق");
+    expect(commentActionOf(out)).not.toContain("fb-comment-count");
   });
   it("draws no reactions badge when there are none, but keeps the one row of actions", () => {
     const out = html({ reactions: 0, commentsCount: 3 });
     expect(out).not.toContain('data-kind="LIKE"');
     expect(out).toContain('data-testid="fb-engagement-row"');
   });
-  it("stays off the button when the post has no comments", () => {
-    const action = commentActionOf(html({ commentsCount: 0 }));
-    expect(action).not.toContain('data-testid="fb-comment-count"');
-    expect(action).toContain('aria-label="Comment"');
+  it("stays off the counts line when the post has no comments", () => {
+    const out = html({ commentsCount: 0 });
+    expect(out).not.toContain('data-testid="fb-comment-count"');
+    expect(commentActionOf(out)).toContain('aria-label="Comment"');
   });
   it("counts the replies already loaded, so the number matches the thread", () => {
     const comments = [{ id: "c1", author: "Mona", text: "hi", timeLabel: "5m", replies: [{ id: "c2", author: "Fihrist", text: "yo", timeLabel: "4m", isPage: true }] }];
-    expect(commentActionOf(html({ commentsCount: 0, comments }))).toContain(">2<");
+    expect(commentCountOf(html({ commentsCount: 0, comments }))).toContain("2 comments");
   });
   it("is named in Arabic beside the Arabic action", () => {
     const out = renderToStaticMarkup(<FbPostCard post={{ ...post, commentsCount: 2 }} pageName="Fihrist" lang="ar" actions={{}} />);
     expect(commentActionOf(out)).toContain('aria-label="تعليق، 2 تعليقات"');
-    expect(commentActionOf(out)).toContain(">2<");
+    expect(commentCountOf(out)).toContain("2 تعليقات");
   });
 });
 
@@ -132,14 +132,14 @@ describe("the share counter, as Facebook draws it beside the comment count", () 
   it("shows how many times the post was shared", () => {
     const out = html({ sharesCount: 4 });
     expect(out).toContain('data-testid="fb-share-count"');
-    expect(out).toMatch(/fb-share-count[^>]*>4<span class="sr-only">shares</);
+    expect(out).toMatch(/fb-share-count[^>]*>4 shares</);
   });
   it("says 1 share in the singular", () => {
-    expect(html({ sharesCount: 1 })).toMatch(/fb-share-count[^>]*>1<span class="sr-only">share</);
+    expect(html({ sharesCount: 1 })).toMatch(/fb-share-count[^>]*>1 share</);
   });
   it("still shows the share count on a post nobody has reacted to", () => {
     const out = html({ reactions: 0, sharesCount: 2 });
-    expect(out).toMatch(/fb-share-count[^>]*>2<span class="sr-only">shares</);
+    expect(out).toMatch(/fb-share-count[^>]*>2 shares</);
     expect(out).not.toContain('data-kind="LIKE"');
   });
   it("draws nothing when nobody shared, as Facebook does", () => {
@@ -148,7 +148,7 @@ describe("the share counter, as Facebook draws it beside the comment count", () 
   });
   it("speaks Arabic on the Arabic screen", () => {
     const out = renderToStaticMarkup(<FbPostCard post={{ ...post, sharesCount: 3 }} pageName="Fihrist" lang="ar" actions={{}} />);
-    expect(out).toMatch(/fb-share-count[^>]*>3<span class="sr-only">مشاركات</);
+    expect(out).toMatch(/fb-share-count[^>]*>3 مشاركات</);
   });
 });
 
@@ -162,10 +162,22 @@ describe("a Page post card, as Facebook draws it on the Page home", () => {
     expect(r).toContain('data-testid="fb-comment-count"');
     expect(r).toContain('data-testid="fb-share-count"');
   });
-  it("has a Like button that is an icon named like Facebook's, not a text row under a divider", () => {
+  it("has Facebook's action row under the counts: Like and Comment only (Share is not an API action)", () => {
     const out = html({ reactions: 1 });
-    expect(out).toContain('aria-label="Like"');
-    expect(out).not.toMatch(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Like<\/button>/);
+    const row = out.match(/<div[^>]*data-testid="fb-action-row"[\s\S]*?<\/div>/)?.[0] || "";
+    expect(row).toContain('data-testid="fb-like-action"');
+    expect(row).toContain('aria-label="Like"');
+    expect(row).toMatch(/<\/svg>Like<\/button>/);
+    expect(row).toContain('data-testid="fb-comment-action"');
+    expect(row).toMatch(/<\/svg>Comment<\/button>/);
+    expect(row).not.toContain('data-testid="fb-share-action"');
+  });
+  it("has no Share button at all: the API gives a Page no share action, count only", () => {
+    expect(html()).not.toContain('data-testid="fb-share-action"');
+  });
+  it("offers a picture link on the comment box, for Meta's attachment_url", () => {
+    expect(html()).toContain('aria-label="Attach a picture by link"');
+    expect(commentSubmitShown("", "https://x.test/a.jpg")).toBe(true);
   });
   it("still opens the comment box from the comment counter", () => {
     expect(html({ comments: withComments(3), commentsCount: 3 })).toMatch(/data-testid="fb-comment-action"[^>]*aria-pressed/);
@@ -195,9 +207,9 @@ describe("a Page post card, measured side by side with the real Page home", () =
     const out = renderToStaticMarkup(<FbPostCard post={{ ...post, comments: some(3), commentsCount: 3 }} pageName="Fihrist" lang="ar" actions={{}} />);
     expect(out).toContain("عرض المزيد من التعليقات");
   });
-  it("draws Facebook's share arrow in the row even before anyone shared, as a non-clickable mark", () => {
+  it("never draws a Share action; shares are a count only", () => {
     const out = html({ reactions: 1, sharesCount: 0 });
-    expect(out).toContain('data-testid="fb-share-mark"');
-    expect(out).not.toMatch(/<button[^>]*data-testid="fb-share-mark"/);
+    expect(out).not.toContain('data-testid="fb-share-action"');
+    expect(out).not.toContain('data-testid="fb-share-count"');
   });
 });

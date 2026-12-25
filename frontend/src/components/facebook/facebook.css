@@ -1,0 +1,109 @@
+/* Facebook surfaces: the motion Facebook itself uses — quick hover fades, a press that
+   sinks the control a touch, menus and dialogs that pop in, reaction faces that rise
+   one after another, and shimmering skeletons instead of "Loading..." text.
+   Imported by FacebookPostsPage; every class is fb--prefixed so nothing leaks. */
+
+/* Pressable controls sink slightly, like Facebook's buttons. */
+.fb-press {
+  transition: background-color 120ms ease, color 120ms ease, transform 80ms ease, opacity 120ms ease;
+}
+.fb-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Menus, tooltips and the composer dialog pop in from their anchor. */
+@keyframes fb-pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.fb-pop {
+  transform-origin: top center;
+  animation: fb-pop-in 140ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* The reactions strip: each face rises in turn (--fb-i is its place in the row). */
+@keyframes fb-reaction-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.6); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.fb-reaction-item {
+  animation: fb-reaction-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+  animation-delay: calc(var(--fb-i, 0) * 28ms);
+  transition: transform 120ms ease;
+}
+.fb-reaction-item:hover:not(:disabled),
+.fb-reaction-item:focus-visible:not(:disabled) {
+  transform: translateY(-4px) scale(1.18);
+}
+
+/* A comment's ⋯ button: Facebook keeps it invisible until the comment is hovered
+   or reached by keyboard. */
+.fb-comment-tools {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.fb-comment:hover .fb-comment-tools,
+.fb-comment:focus-within .fb-comment-tools {
+  opacity: 1;
+}
+
+/* Story rings: Facebook's gradient ring around the avatar. */
+.fb-story-ring {
+  background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5);
+  padding: 3px;
+  border-radius: 9999px;
+}
+.fb-story-ring > * {
+  border: 2px solid var(--fb-card, #fff);
+  border-radius: 9999px;
+  display: block;
+}
+
+/* Skeleton blocks with Facebook's shimmer sweep. */
+@keyframes fb-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.fb-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--fb-divider, #e4e6eb) 25%,
+    var(--fb-hover, #f2f2f2) 50%,
+    var(--fb-divider, #e4e6eb) 75%
+  );
+  background-size: 200% 100%;
+  animation: fb-shimmer 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+/* Post pictures fade in instead of snapping. */
+@keyframes fb-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fb-fade-in {
+  animation: fb-fade-in 240ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-press,
+  .fb-reaction-item,
+  .fb-comment-tools {
+    transition: none;
+  }
+  .fb-pop,
+  .fb-reaction-item,
+  .fb-skeleton,
+  .fb-fade-in {
+    animation: none;
+  }
+  .fb-press:active:not(:disabled),
+  .fb-reaction-item:hover:not(:disabled),
+  .fb-reaction-item:focus-visible:not(:disabled) {
+    transform: none;
+  }
+  /* Without motion the ⋯ must not depend on a hover fade to be findable. */
+  .fb-comment-tools {
+    opacity: 1;
+  }
+}

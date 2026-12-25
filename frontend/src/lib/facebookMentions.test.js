@@ -12,12 +12,14 @@ afterEach(() => vi.mocked(api).mockClear());
  */
 describe("a comment keeps who wrote it, so a reply can tag them", () => {
   const rows = [
-    { id: "c1", username: "Sara", author_ref: "123", body: "hi", status: "visible", commented_at: "2026-11-21T01:00:00Z" },
+    { id: "c1", username: "Sara", author_ref: "123", body: "hi", status: "visible", commented_at: "2026-11-21T01:00:00Z", attachment_url: "https://example.com/a.jpg" },
     { id: "c2", username: "page", author_ref: null, is_page_reply: true, parent_id: "c1", body: "hello", status: "visible" },
   ];
   it("carries the author id on people, and none on the Page's own reply", () => {
     const [c1] = toFacebookComments(rows, "en", "Shop");
     expect(c1.authorRef).toBe("123");
+    expect(c1.attachmentUrl).toBe("https://example.com/a.jpg");
+    expect(c1.replies[0].attachmentUrl).toBe("");
     expect(c1.replies[0].authorRef).toBeNull();
   });
 });
@@ -53,5 +55,26 @@ describe("replyMention: what a reply tags", () => {
     expect(replyMention(c, { tagged: false, privateReply: false })).toBeUndefined();
     expect(replyMention(c, { tagged: true, privateReply: true })).toBeUndefined();
     expect(replyMention({ author: "Sara", authorRef: null }, { tagged: true, privateReply: false })).toBeUndefined();
+  });
+});
+
+describe("commentOn with an attachment", () => {
+  it("sends attachment_url beside the text, and with a mention", async () => {
+    await commentOn("p1", "look", ["123"], " https://example.com/a.jpg ");
+    expect(vi.mocked(api).mock.calls[0][1].body).toEqual({
+      text: "look",
+      mention: ["123"],
+      attachment_url: "https://example.com/a.jpg",
+    });
+  });
+  it("an attachment alone is a comment; the field is omitted when there is none", async () => {
+    await commentOn("p1", "", undefined, { attachment_url: "https://example.com/a.jpg" });
+    expect(vi.mocked(api).mock.calls[0][1].body).toEqual({ text: "", attachment_url: "https://example.com/a.jpg" });
+  });
+  it("refuses a non-https attachment, an empty comment, and a mention with no text", () => {
+    expect(() => commentOn("p1", "x", undefined, "http://example.com/a.jpg")).toThrow(/https/);
+    expect(() => commentOn("p1", "  ")).toThrow(/text or an attachment/);
+    expect(() => commentOn("p1", "", ["123"], "https://example.com/a.jpg")).toThrow(/mention needs text/);
+    expect(api).not.toHaveBeenCalled();
   });
 });
