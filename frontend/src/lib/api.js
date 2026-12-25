@@ -338,8 +338,17 @@ function isAuthenticationFailure(status, code, message) {
 
 async function refreshTokens() {
   if (refreshInFlight) return refreshInFlight;
+  const csrfBefore = csrfToken();
   const task = (async () => {
+    // Cross-tab lock: every tab shares one cookie jar, so two tabs
+    // refreshing at once present the SAME refresh token; the server reads
+    // the second as reuse and revokes every session (151 production
+    // token_reuse_detected events). Serialize across tabs, and if the
+    // csrf cookie changed while we waited, another tab already refreshed
+    // — the access cookie is new, so retry without refreshing again.
+    const run = async () => {
     if (!hasSessionCookie()) return false;
+    if (csrfBefore && csrfToken() !== csrfBefore) return true;
     let res;
     try {
       const csrf = csrfToken();
@@ -362,7 +371,10 @@ async function refreshTokens() {
         retryable: true,
       });
     }
-    if (res.status >= 500) {
+    if (res.status >= 500 || res.status === 403 || res.status === 429) {
+      // 403 = csrf rotated by another tab's refresh; 429 = session bucket
+      // busy. Neither means the session is dead — returning false here
+      // cleared the session cookie and logged the user out.
       throw new ApiError(`تعذّر تجديد الجلسة (HTTP ${res.status})`, {
         status: res.status,
         code: "refresh_unavailable",
@@ -383,6 +395,11 @@ async function refreshTokens() {
         retryable: true,
       });
     }
+    };
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      return navigator.locks.request("fihrist-auth-refresh", run);
+    }
+    return run();
   })();
   refreshInFlight = task;
   try {

@@ -271,6 +271,10 @@ async def test_refresh_race_inside_the_grace_window_is_tolerated(
         "the tolerated path must NOT re-stamp revoked_at — the window is "
         "measured from the original rotation, or replay could extend it"
     )
+    assert row.expires_at > original_revoked_at, (
+        "grace must not expire the row: a third racing tab inside the "
+        "window is still a duplicate, not reuse that nukes the family"
+    )
     assert [c["event_type"] for c in recorded_events] == ["token_refresh_race_tolerated"]
     assert any(isinstance(obj, RefreshToken) for obj in request_session.added)
 

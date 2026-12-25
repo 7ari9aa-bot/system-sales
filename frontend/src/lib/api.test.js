@@ -219,6 +219,35 @@ describe("api() existing behaviour is preserved", () => {
   });
 });
 
+describe("refresh races across tabs", () => {
+  it("skips refresh when another tab already refreshed (csrf rotated)", async () => {
+    vi.stubGlobal("navigator", { locks: { request: async (_name, run) => {
+      cookie = "csrf_token=rotated-by-other-tab";
+      return run();
+    } } });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(401, { error: { code: "unauthorized", message: "expired" } }))
+      .mockResolvedValueOnce(json(200, { data: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    await expect(api("/inbox")).resolves.toEqual({ data: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/auth/refresh"))).toBe(false);
+  });
+
+  it("a 403/429 refresh refusal is retryable, never a logout", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(401, { error: { code: "unauthorized", message: "expired" } }))
+      .mockResolvedValueOnce(json(403, { error: { code: "permission_denied", message: "csrf" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const err = await api("/inbox").catch((e) => e);
+    expect(err.code).toBe("refresh_unavailable");
+    expect(err.retryable).toBe(true);
+    expect(cookie).toContain("abc123");
+  });
+});
+
 describe("refresh timeout", () => {
   it("a hung /auth/refresh surfaces as a retryable timeout, not a hang", async () => {
     const fetchMock = vi.fn()
