@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArchiveIcon, BlockedIcon, ChevronDownIcon, ClockIcon, UserIcon, CloseIcon, FileIcon, MuteIcon, PushPinIcon, UnreadIcon } from "./icons";
+import { ArchiveIcon, BlockedIcon, ChevronDownIcon, ClockIcon, SearchIcon, UserIcon, CloseIcon, FileIcon, MuteIcon, PushPinIcon, UnreadIcon } from "./icons";
 import { formatLeft, replyWindow } from "./replyWindow";
 import { countsOf, displayPhone, docsOf, mediaOf, sharedLinksOf } from "./contactInfo";
 import { isMuted } from "./chatListState";
@@ -17,7 +17,7 @@ const WORDS = {
     noBuy: "ممنوع من الشراء", noBuyHint: "لا يستطيع إتمام عمليات شراء. لا يؤثر على الرسائل.", allowBuy: "السماح بالشراء", blockBuy: "منع من الشراء",
     "8h": "8 ساعات", "1w": "أسبوع", always: "دائمًا", muteFor: "كتم لمدة",
     email: "البريد الإلكتروني", phone: "رقم الهاتف", open: "فتح",
-    block: "حظر", unblock: "إلغاء الحظر", report: "إبلاغ عن رسائل مزعجة",
+    search: "بحث", profile: "الملف", block: "حظر", unblock: "إلغاء الحظر", report: "إبلاغ عن رسائل مزعجة",
     blockTitle: "حظر {name}؟", unblockTitle: "إلغاء حظر {name}؟", reportTitle: "إبلاغ عن {name}؟",
     blockBody: "لن يستطيع هذا العميل مراسلة المحل أو الاتصال به، ولن تستطيع مراسلته. لن يصله إشعار بالحظر.",
     unblockBody: "سيستطيع هذا العميل مراسلة المحل من جديد. الرسائل التي أرسلها أثناء الحظر لن تصلك.",
@@ -39,7 +39,7 @@ const WORDS = {
     noBuy: "Blocked from buying", noBuyHint: "Cannot complete purchases. Messages are not affected.", allowBuy: "Allow purchases", blockBuy: "Block purchases",
     "8h": "8 hours", "1w": "1 week", always: "Always", muteFor: "Mute for",
     email: "Email", phone: "Phone", open: "Open",
-    block: "Block", unblock: "Unblock", report: "Report spam",
+    search: "Search", profile: "Profile", block: "Block", unblock: "Unblock", report: "Report spam",
     blockTitle: "Block {name}?", unblockTitle: "Unblock {name}?", reportTitle: "Report {name}?",
     blockBody: "This customer will no longer be able to message or call the shop, and you cannot message them. They will not be notified.",
     unblockBody: "This customer will be able to message the shop again. Messages sent while blocked will not arrive.",
@@ -81,7 +81,7 @@ function Row({ icon: Icon, label, hint, onClick, testId, danger, disabled }) {
  * about WhatsApp features this inbox does not have (encryption status,
  * disappearing messages, "About", starred messages).
  */
-export default function ContactInfoPanel({ conversation, lang = "ar", now, customer = null, onClose, onChange, onToggleBuyBlock, onOpenCustomerProfile, onOpenImage, formatMoney, blockState = null, onBlock }) {
+export default function ContactInfoPanel({ conversation, lang = "ar", now, customer = null, onClose, onChange, onToggleBuyBlock, onOpenCustomerProfile, onOpenImage, formatMoney, blockState = null, onBlock, onSearch }) {
   const w = WORDS[lang] || WORDS.en;
   const ref = useRef(null);
   const [tab, setTab] = useState("media");
@@ -134,13 +134,29 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
       </header>
 
       <div className="flex-1 overflow-y-auto scrollbar-thin pb-4">
-        <Section className="flex flex-col items-center gap-1 py-6">
-          <div className="grid h-[80px] w-[80px] max-w-full place-items-center rounded-full text-[color:#c2185b]" style={{ background: "#ffdae7" }} aria-hidden="true">
-            <UserIcon size={44} />
+        <Section className="flex flex-col items-center gap-1 py-7">
+          <div data-testid="contact-avatar" className="grid h-[200px] w-[200px] max-w-full place-items-center rounded-full text-[color:#c2185b]" style={{ background: "#ffdae7" }} aria-hidden="true">
+            <UserIcon size={110} />
           </div>
-          <h4 dir="auto" data-testid="contact-name" className="mt-3 text-[22px] text-[color:var(--wa-text)]">{conversation.customer}</h4>
+          <h4 dir="auto" data-testid="contact-name" className="mt-4 text-center text-[24px] leading-7 text-[color:var(--wa-text)]">{conversation.customer}</h4>
           {phone && <div dir="ltr" data-testid="contact-phone" className="text-[16px] text-[color:var(--wa-text-secondary)]">{phone}</div>}
           {email && <div dir="ltr" className="text-[14px] text-[color:var(--wa-text-secondary)]">{email}</div>}
+          {(onSearch || (customer && onOpenCustomerProfile)) && (
+            <div className="mt-5 flex items-start justify-center gap-8" data-testid="contact-quick-actions">
+              {onSearch && (
+                <button type="button" data-testid="info-search" onClick={onSearch} className="flex flex-col items-center gap-1.5 text-[13px] text-[color:var(--wa-text)] focus-visible:outline-none">
+                  <span className="grid h-14 w-14 place-items-center rounded-full border border-[color:var(--wa-divider)] text-[color:var(--wa-green)] hover:bg-[var(--wa-bg-hover)]"><SearchIcon size={22} /></span>
+                  {w.search}
+                </button>
+              )}
+              {customer && onOpenCustomerProfile && (
+                <button type="button" data-testid="info-quick-profile" onClick={() => onOpenCustomerProfile?.(conversation)} className="flex flex-col items-center gap-1.5 text-[13px] text-[color:var(--wa-text)] focus-visible:outline-none">
+                  <span className="grid h-14 w-14 place-items-center rounded-full border border-[color:var(--wa-divider)] text-[color:var(--wa-green)] hover:bg-[var(--wa-bg-hover)]"><UserIcon size={22} /></span>
+                  {w.profile}
+                </button>
+              )}
+            </div>
+          )}
         </Section>
 
         {(phone || windowLine) && (
@@ -157,7 +173,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
         )}
 
         <Section className="pb-2">
-          <div data-testid="info-media-row" className="flex w-full items-center gap-3 py-1 text-[16px] text-[color:var(--wa-text)]">
+          <div data-testid="info-media-row" className="flex w-full items-center gap-3 py-2 text-[16px] text-[color:var(--wa-text)]">
             <FileIcon size={22} className="text-[color:var(--wa-text-icon)]" aria-hidden="true" />
             <span className="flex-1">{w.mediaLinksDocs}</span>
             <span className="tabular-nums text-[14px] text-[color:var(--wa-text-secondary)]">{total}</span>

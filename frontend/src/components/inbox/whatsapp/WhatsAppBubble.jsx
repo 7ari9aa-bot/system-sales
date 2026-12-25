@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import MessageMenu from "./MessageMenu";
 import MessageStatus from "./MessageStatus";
 import MessageSource from "./MessageSource";
 import { BlockedIcon, CameraIcon, FileIcon, MicIcon, ChevronDownIcon, PinIcon, UserIcon } from "./icons";
 import { cn } from "@/lib/utils";
+import { contextMenuPosition } from "./contextMenuPosition";
 
 // WhatsApp's own text stack. These are the fonts the operating system already
 // ships; nothing is downloaded, so no font file is redistributed.
@@ -76,7 +77,15 @@ function Meta({ m, out, lang }) {
 // player, image) so existing players are reused rather than duplicated.
 export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, onRetry, onDownload, mine = "", media = false }) {
   const out = m.side === "out";
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPoint, setMenuPoint] = useState(null);
+  const menuOpen = menuPoint !== null;
+  const menuRef = useRef(null);
+  const [menuPos, setMenuPos] = useState(null);
+  useEffect(() => {
+    if (!menuOpen || !menuRef.current) { setMenuPos(null); return; }
+    const r = menuRef.current.getBoundingClientRect();
+    setMenuPos(contextMenuPosition({ x: menuPoint.x, y: menuPoint.y, width: r.width, height: r.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
+  }, [menuOpen, menuPoint]);
   const hasMenu = Boolean(onReply || onCopy || onReact || onRetry || onDownload) && !m.deleted;
   const w = WORDS[lang] || WORDS.en;
   const hasReactions = !m.deleted && m.reactions?.length > 0;
@@ -86,7 +95,7 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
       <div
         data-testid="whatsapp-bubble"
         data-direction={out ? "out" : "in"}
-        onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuOpen(true); } : undefined}
+        onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuPoint({ x: e.clientX, y: e.clientY }); } : undefined}
         className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[65%]", media ? "p-[3px]" : "px-[9px] py-[6px]")}
         style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
       >
@@ -121,7 +130,7 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
           <button
             type="button"
             data-testid="bubble-options"
-            onClick={() => setMenuOpen((v) => !v)}
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuPoint(menuOpen ? null : { x: r.left, y: r.bottom + 4 }); }}
             aria-label={w.options}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
@@ -134,8 +143,8 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
             <ChevronDownIcon size={16} />
           </button>
           {menuOpen && (
-            <div className={cn("absolute bottom-8 z-40", out ? "end-0" : "start-0")} data-testid="message-menu-anchor">
-              <MessageMenu m={m} lang={lang} mine={mine} canReact={Boolean(onReact)} onReply={onReply} onCopy={onCopy} onReact={onReact} onRetry={onRetry} onDownload={onDownload} onClose={() => setMenuOpen(false)} />
+            <div ref={menuRef} className="fixed z-40" style={menuPos ? { left: menuPos.left, top: menuPos.top } : { left: menuPoint.x, top: menuPoint.y, visibility: "hidden" }} data-testid="message-menu-anchor">
+              <MessageMenu m={m} lang={lang} mine={mine} canReact={Boolean(onReact)} onReply={onReply} onCopy={onCopy} onReact={onReact} onRetry={onRetry} onDownload={onDownload} onClose={() => setMenuPoint(null)} />
             </div>
           )}
         </div>
