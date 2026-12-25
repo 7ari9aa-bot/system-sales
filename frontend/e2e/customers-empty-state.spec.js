@@ -60,10 +60,13 @@ async function mock(page, state) {
       });
     if (p === "/roles/me")
       return send({ role_code: "owner", permissions: ["customers:read", "customers:write"] });
-    if (p === "/customers")
+    if (p === "/customers") {
+      const segment = new URL(route.request().url()).searchParams.get("segment");
+      const filteredOut = segment && segment !== "all";
       return send(state.empty
         ? { items: [], next_cursor: null, summary: EMPTY_SUMMARY }
-        : { items: customers, next_cursor: null, summary: FULL_SUMMARY });
+        : { items: filteredOut ? [] : customers, next_cursor: null, summary: FULL_SUMMARY });
+    }
     if (p === "/customer-accounts/receivables/summary")
       return send(state.empty
         ? { total_owed: "0", debtors: 0, overdue_amount: "0", overdue_count: 0, due_next_7_days: "0", deposits_held: "0" }
@@ -141,4 +144,27 @@ test("customers truly empty is compact; populated keeps strip, chips, rows", asy
   expect(full.panel).toBe(false);
   expect(full.overflowX).toBeLessThanOrEqual(1);
   await shot(page, "customers-populated");
+
+  // Filtered-empty (له عربون = 0): directly on the page, no boxed
+  // enclosure, no duplicated segment cards below (HAMED 2026-12-25).
+  await page.getByRole("button", { name: /له عربون/ }).click();
+  await expect(page.getByText(/لا يوجد عملاء في «له عربون»/)).toBeVisible();
+  const filtered = await page.evaluate(() => {
+    const title = [...document.querySelectorAll("main h2")].find((el) => el.textContent.includes("له عربون"));
+    let boxed = false;
+    for (let el = title; el && el.tagName !== "MAIN"; el = el.parentElement) {
+      if ((el.className || "").includes("border-border")) boxed = true;
+    }
+    const wrap = title.parentElement.parentElement;
+    return {
+      boxed,
+      height: Math.round(wrap.getBoundingClientRect().height),
+      segmentCards: Boolean(document.querySelector(".sm\\:grid-cols-4")),
+    };
+  });
+  console.log("customers-filtered-empty measurements", JSON.stringify(filtered));
+  expect(filtered.boxed).toBe(false);
+  expect(filtered.segmentCards).toBe(false);
+  expect(filtered.height).toBeLessThanOrEqual(260);
+  await shot(page, "customers-filtered-empty");
 });

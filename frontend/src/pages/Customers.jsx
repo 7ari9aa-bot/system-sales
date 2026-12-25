@@ -804,8 +804,13 @@ export default function Customers() {
         <div
           aria-busy={loading || undefined}
           className={cn(
-            "relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-opacity",
-            isFirstDay ? "shrink-0" : "min-h-[240px] flex-1",
+            "relative flex flex-col transition-opacity",
+            // Empty states sit directly on the page — no bordered box
+            // enclosing them (HAMED 2026-12-25). Only the populated
+            // table keeps its card frame.
+            isFirstDay || isSearchEmpty || isFilteredEmpty
+              ? "shrink-0"
+              : "min-h-[240px] flex-1 overflow-hidden rounded-xl border border-border bg-card",
             loading && customers !== null && "opacity-60",
           )}
         >
@@ -839,7 +844,7 @@ export default function Customers() {
               )}
             </div>
           ) : isSearchEmpty || isFilteredEmpty ? (
-            <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto p-6 text-center sm:p-8">
+            <div className="px-6 py-10 text-center">
               <div className="mx-auto w-full max-w-3xl">
                 <Users className="mx-auto h-8 w-8 text-muted-foreground/50" />
                 <h2 className="mt-3 text-[16px] font-semibold leading-6">
@@ -885,22 +890,6 @@ export default function Customers() {
                           : "Add a new customer"}
                     </button>
                   )}
-                </div>
-                {/* The rest of the book, one tap away — real segment
-                    counts, so the empty panel carries the workflow
-                    instead of a void. */}
-                <div className="mx-auto mt-8 grid w-full max-w-3xl grid-cols-2 gap-3 text-start sm:grid-cols-4">
-                  {segments.filter((seg) => seg.id !== filterSegment).slice(0, 8).map((seg) => (
-                    <button
-                      key={seg.id}
-                      type="button"
-                      onClick={() => { setQuery(""); setFilterSegment(seg.id); }}
-                      className="rounded-xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                    >
-                      <span className="block text-[20px] font-bold leading-7 tabular-nums">{seg.count != null ? fmtCount(seg.count) : "—"}</span>
-                      <span className="block text-[12px] leading-[18px] text-muted-foreground">{seg.label}</span>
-                    </button>
-                  ))}
                 </div>
               </div>
             </div>
