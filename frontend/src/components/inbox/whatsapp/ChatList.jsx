@@ -39,7 +39,12 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
 
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="wa-scope flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
-      <div className="space-y-4 border-b border-[color:var(--wa-divider)] px-3 pb-0 pt-3">
+      <div className="space-y-3 border-b border-[color:var(--wa-divider)] px-3 pb-0 pt-3">
+        {!archiveView && (
+          <div className="flex h-9 items-center" data-testid="chat-list-header">
+            <span dir="ltr" className="text-[22px] font-bold tracking-tight text-[color:var(--wa-text)]">WhatsApp</span>
+          </div>
+        )}
         {archiveView ? (
           <div className="flex items-center gap-3 pb-2">
             <button type="button" onClick={() => setArchiveView(false)} aria-label={w.back} className="grid h-8 w-8 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
@@ -57,11 +62,11 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
             dir={lang === "ar" ? "rtl" : "ltr"}
             aria-label={w.search}
             placeholder={w.search}
-            className={cn("h-10 w-full rounded-lg lg:h-[35px] border border-[color:var(--wa-bg-input)] bg-[var(--wa-bg-input)] text-[15px] placeholder:text-[color:var(--wa-text-secondary)] focus:border-[color:var(--wa-green)] focus:outline-none", lang === "ar" ? "pr-9 pl-3 text-right" : "pl-9 pr-3")}
+            className={cn("h-11 w-full rounded-full border border-transparent bg-[var(--wa-bg-chip)] text-[15px] placeholder:text-[color:var(--wa-text-secondary)] focus:border-[color:var(--wa-green)] focus:outline-none", lang === "ar" ? "pr-9 pl-3 text-right" : "pl-9 pr-3")}
           />
         </div>
         {!archiveView && (
-          <div role="tablist" aria-label={w.tabs} className="flex flex-nowrap items-center gap-x-2 overflow-x-auto pb-2.5 scrollbar-thin">
+          <div role="tablist" aria-label={w.tabs} className="wa-pill-row -mx-3 flex flex-nowrap items-center gap-x-2 overflow-x-auto px-3 pb-2.5">
             {tabs.map((id) => (
               <button
                 key={id}
@@ -74,7 +79,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
                 className={cn(
                   "whitespace-nowrap rounded-full border px-3 py-[11px] text-[13.5px] leading-[18px] sm:py-[5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
                   tab === id
-                    ? "border-[color:var(--wa-pill-active-rule)] font-medium text-[color:var(--wa-green-text)]"
+                    ? "border-[color:var(--wa-pill-active-rule)] font-medium text-[color:var(--wa-text)]"
                     : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]",
                 )}
               >
@@ -94,7 +99,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           </button>
         )}
         {shown.length === 0 ? (
-          <p className="px-4 py-10 text-center text-[13px] text-[color:var(--wa-text-secondary)]">{emptyText}</p>
+          <p data-testid="chat-list-empty" className="px-6 py-16 text-center text-[14px] leading-relaxed text-[color:var(--wa-text-secondary)]">{emptyText}</p>
         ) : (
           shown.map((row) => (
             <ChatListRow

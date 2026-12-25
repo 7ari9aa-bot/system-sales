@@ -376,7 +376,12 @@ export default function InboxWorkspace({ embedded = false }) {
           </div>
         )}
 
-        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !mobileChatOpen && "hidden lg:flex")}>
+        {/* WhatsApp's grid reserves a 1px divider track; without this item
+            the chat auto-placed into that 1px column and the 1fr track sat
+            empty as a dead void beside it. */}
+        {isWhatsApp && <div aria-hidden="true" data-testid="wa-list-divider" className="hidden bg-[var(--wa-divider)] lg:block" />}
+
+        <div className={cn("flex min-h-0 min-w-0 w-full flex-1 flex-col", !mobileChatOpen && "hidden lg:flex")}>
           <ChannelChat
           headerAction={current ? (
             <CreateOrderFromConversation
