@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
+from app.modules.taxation.calc import allocate_discount, split_line  # noqa: F401  (re-export)
 from app.modules.taxation.models import VAT_STATUSES, BusinessProfile, TaxClass
 
 # Arabic-Indic and Eastern Arabic-Indic digits -> ASCII, so a number typed on an Arabic keyboard

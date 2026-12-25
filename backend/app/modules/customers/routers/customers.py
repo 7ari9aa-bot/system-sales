@@ -32,7 +32,7 @@ from app.modules.customers.schemas import (
 )
 from app.modules.customers.service import CustomerService, redacted_customer_extra
 from app.modules.customers.timeline import Customer360Service
-from app.modules.errors import NotFoundError
+from app.modules.errors import NotFoundError, PermissionDeniedError
 from app.modules.identity.deps import TenantContext, get_tenant_ctx
 
 from ._deps import (
@@ -41,6 +41,13 @@ from ._deps import (
     _canonicalize_contact_fields,
     _customer_summary,
 )
+
+
+def _require_pii_write(ctx, what: str) -> None:
+    if "pii:read" not in ctx.permission_codes:
+        raise PermissionDeniedError(
+            f"missing permission: pii:read (cannot change {what} you cannot see)"
+        )
 
 
 async def _attach_extras(ctx, customer) -> None:
@@ -442,6 +449,17 @@ async def update_customer(
     if_match: IfMatch = None,
 ):
     fields = body.model_dump(exclude_unset=True)
+    if "pii:read" not in ctx.permission_codes and fields.keys() & {
+        "phone",
+        "email",
+        "extra",
+    }:
+        # Write-blind: replacing contact data (or the whole extra bag,
+        # birthday included) the caller cannot see destroys the real
+        # values. Name/locale stay writable.
+        raise PermissionDeniedError(
+            "missing permission: pii:read (cannot replace contact data you cannot see)"
+        )
     if parse_if_match(if_match) is None:
         # No If-Match (or `*`): unconditional, exactly as before. A malformed
         # value still fails here with a 400 rather than being ignored.
@@ -572,6 +590,7 @@ async def unarchive_customer(customer_id: UUID, ctx: WriteCtx):
     "/customers/{customer_id}/addresses", status_code=201, response_model=schemas.AddressOut
 )
 async def add_customer_address(customer_id: UUID, body: AddressBody, ctx: WriteCtx):
+    _require_pii_write(ctx, "addresses")
     address = await CustomerService.add_address(
         ctx.session, ctx.tenant_id, customer_id, **body.model_dump()
     )
@@ -592,6 +611,7 @@ async def add_customer_address(customer_id: UUID, body: AddressBody, ctx: WriteC
 async def update_customer_address(
     customer_id: UUID, address_id: UUID, body: AddressBody, ctx: WriteCtx
 ):
+    _require_pii_write(ctx, "addresses")
     address = await CustomerService.update_address(
         ctx.session, ctx.tenant_id, customer_id, address_id, **body.model_dump()
     )
@@ -610,12 +630,17 @@ async def update_customer_address(
 
 @router.delete("/customers/{customer_id}/addresses/{address_id}", status_code=204)
 async def delete_customer_address(customer_id: UUID, address_id: UUID, ctx: WriteCtx):
+    _require_pii_write(ctx, "addresses")
     await CustomerService.delete_address(ctx.session, ctx.tenant_id, customer_id, address_id)
     return Response(status_code=204)
 
 
 @router.put("/customers/{customer_id}/profile", response_model=schemas.CustomerSummary)
 async def update_customer_profile(customer_id: UUID, body: CustomerProfileBody, ctx: WriteCtx):
+    if "birthday" in body.model_dump(exclude_unset=True):
+        # Setting or clearing a birthday the caller cannot read is
+        # write-blind PII destruction; sizes/preferences stay open.
+        _require_pii_write(ctx, "the birthday")
     customer = await CustomerService.update_profile(
         ctx.session, ctx.tenant_id, customer_id, body.model_dump(exclude_unset=True)
     )

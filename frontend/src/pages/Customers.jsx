@@ -283,8 +283,13 @@ export default function Customers() {
           ? { ...c, account_balance: updated.account_balance }
           : c))
       );
-      if (selected?.id === updated.id && updated.account_balance != null) {
-        setSelected((prev) => ({ ...prev, account_balance: updated.account_balance }));
+      if (updated.account_balance != null) {
+        // Guard on prev, not the stale closure: an async update for
+        // the previous customer landing after a switch must not merge
+        // into (or resurrect) the newly selected profile.
+        setSelected((prev) => (prev?.id === updated.id
+          ? { ...prev, account_balance: updated.account_balance }
+          : prev));
       }
       setReloadAttempt((a) => a + 1);
       return;
@@ -297,9 +302,7 @@ export default function Customers() {
     setCustomers((prev) =>
       (prev || []).map((c) => (c.id === updated.id ? { ...c, ...updated } : c))
     );
-    if (selected?.id === updated.id) {
-      setSelected((prev) => ({ ...prev, ...updated }));
-    }
+    setSelected((prev) => (prev?.id === updated.id ? { ...prev, ...updated } : prev));
   }
 
   const metrics = summary
@@ -314,14 +317,20 @@ export default function Customers() {
     : null;
   const filtered = customers || [];
 
+  const listViewRef = useRef("");
+  listViewRef.current = `${filterSegment}|${debouncedQuery}|${sortBy}`;
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
+    const view = listViewRef.current;
     setLoadingMore(true);
     setError(null);
     try {
       const params = new URLSearchParams({ limit: "100", cursor: nextCursor, segment: filterSegment, sort: sortBy });
       if (debouncedQuery) params.set("search", debouncedQuery);
       const response = await api(`/customers?${params.toString()}`);
+      // The filter/search changed while this page was in flight:
+      // appending it would mix two different lists.
+      if (listViewRef.current !== view) return;
       setCustomers((previous) => [...(previous || []), ...(response?.items || [])]);
       setNextCursor(response?.next_cursor || null);
     } catch (e) {

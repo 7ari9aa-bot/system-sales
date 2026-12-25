@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.errors import ValidationError
 from app.modules.orders.money import net_collected, order_balance
+from app.modules.orders.service import ORDER_CHANNELS
 
 from ._deps import (
     IfMatch,
@@ -327,18 +328,7 @@ async def create_order(
 ):
     """Transactional order creation: stock reservation + snapshot + outbox."""
     channel = (body.channel or "").strip().lower()
-    if channel and channel not in {
-        "dashboard",
-        "whatsapp",
-        "instagram",
-        "messenger",
-        "facebook",
-        "telegram",
-        "webchat",
-        "website",
-        "draft_cart",
-        "pos",
-    }:
+    if channel and channel not in ORDER_CHANNELS:
         # The work queues claim orders by known origin; an invented
         # channel word would enter them as if its origin were known.
         raise ValidationError(f"unknown order channel: {body.channel!r}")
@@ -354,11 +344,9 @@ async def create_order(
     # authority, orders:money — NOT pos:override, which is the till's
     # override grant: holding it for voids/shift overrides must not
     # silently lift the discount cap on manual orders.
-    from app.modules.settings.service import SettingsService
-
     ceiling = None
     if "orders:money" not in ctx.permission_codes:
-        ceiling = await SettingsService(ctx.session, ctx.tenant_id).value("pos.max_discount_pct")
+        ceiling = await OrderService.max_discount_pct(ctx.session, ctx.tenant_id)
     order = await OrderService.create_order(
         ctx.session,
         ctx.tenant_id,
@@ -419,6 +407,9 @@ async def create_order(
 class PartialReturnLineRequest(BaseModel):
     order_item_id: uuid.UUID
     quantity: int = Field(gt=0)
+    # sellable | damaged | quarantine — a damaged piece restocks
+    # quarantined, never back on the sellable shelf.
+    condition: str = Field(default="sellable", pattern=r"^(sellable|damaged|quarantine)$")
 
 
 class PartialReturnRequest(BaseModel):
@@ -431,6 +422,7 @@ class OrderExchangeLineRequest(BaseModel):
     order_item_id: uuid.UUID
     quantity: int = Field(gt=0)
     replacement_variant_id: uuid.UUID
+    condition: str = Field(default="sellable", pattern=r"^(sellable|damaged|quarantine)$")
 
 
 class OrderExchangeRequest(BaseModel):
@@ -455,7 +447,12 @@ async def partial_return_order(
         ctx.tenant_id,
         order_id,
         lines=[
-            {"order_item_id": line.order_item_id, "quantity": line.quantity} for line in body.lines
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "condition": line.condition,
+            }
+            for line in body.lines
         ],
         reason=body.reason,
         idempotency_key=body.idempotency_key,
@@ -481,6 +478,7 @@ async def exchange_order(order_id: uuid.UUID, body: OrderExchangeRequest, ctx: O
                 "order_item_id": line.order_item_id,
                 "quantity": line.quantity,
                 "replacement_variant_id": line.replacement_variant_id,
+                "condition": line.condition,
             }
             for line in body.lines
         ],

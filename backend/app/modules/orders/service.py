@@ -154,6 +154,10 @@ SHIPMENT_FAILURE_REASONS = frozenset({"refused", "address_wrong", "no_answer", "
 #: payment with this provider so it can ride COD settlement — and excluded
 #: from every goods-money equation, or it would read as a refund due.
 REFUSAL_FEE_PROVIDER = "refusal_fee"
+#: Value moved between invoices by an exchange, not a tender collected
+#: that day. Named once here so every reader that must exclude it from
+#: collected/revenue money spells the same word.
+EXCHANGE_CREDIT_PROVIDER = "exchange_credit"
 #: Provider names the ledger itself mints. Each changes how a payment
 #: row is counted (refusal fees leave the goods equation, exchange
 #: credit is moved value, manual COD is courier cash), so a caller
@@ -161,7 +165,28 @@ REFUSAL_FEE_PROVIDER = "refusal_fee"
 #: "refusal_fee" payment never counted toward the balance and could be
 #: recorded without limit. Only the internal legs that own these
 #: names may write them.
-RESERVED_PAYMENT_PROVIDERS = frozenset({REFUSAL_FEE_PROVIDER, "exchange_credit", "manual_cod"})
+RESERVED_PAYMENT_PROVIDERS = frozenset(
+    {REFUSAL_FEE_PROVIDER, EXCHANGE_CREDIT_PROVIDER, "manual_cod"}
+)
+#: The closed order-origin vocabulary. ``create_order`` is the one door
+#: every surface (dashboard, inbox, till, website, draft cart, exchange
+#: replacement) books through, so the vocabulary lives here — a router
+#: copy let direct service callers mint invented channels (or a till
+#: sale) that the work queues then claimed as known origin.
+ORDER_CHANNELS = frozenset(
+    {
+        "dashboard",
+        "whatsapp",
+        "instagram",
+        "messenger",
+        "facebook",
+        "telegram",
+        "webchat",
+        "website",
+        "draft_cart",
+        "pos",
+    }
+)
 #: The catalog vocabulary is draft | active | archived (`catalog/models.py`),
 #: and only one of those is an offer to the customer (§M4): `draft` is a
 #: merchant's note pad and `archived` is a withdrawal.
@@ -590,6 +615,20 @@ class OrderService:
                         ("pending", "confirmed", "processing", "shipped", "delivered")
                     ),
                 ),
+                # A channel-less COMPLETED order still holding courier
+                # cash (or an open balance) belongs to no work stage:
+                # `cod` excludes channel-less rows by the known-origin
+                # rule and the clause above stops at delivered, so the
+                # courier's cash vanished from every queue while
+                # stage_counts still totalled it. Problem owns it.
+                and_(
+                    or_(Order.channel.is_(None), Order.channel == ""),
+                    Order.status == "completed",
+                    or_(
+                        Order.grand_total - net_captured > 0,
+                        OrderService._cod_awaiting_subquery() > 0,
+                    ),
+                ),
             )
         raise ValidationError(f"unknown order stage: {stage!r}")
 
@@ -921,7 +960,8 @@ class OrderService:
                     OrderPayment.tenant_id == tenant_id,
                     OrderPayment.order_id.in_(order_ids),
                     OrderPayment.status.in_(COLLECTED_PAYMENT_STATUSES),
-                    OrderPayment.provider.is_distinct_from("exchange_credit"),
+                    OrderPayment.provider.is_distinct_from(EXCHANGE_CREDIT_PROVIDER),
+                    OrderPayment.provider.is_distinct_from(REFUSAL_FEE_PROVIDER),
                 )
                 .group_by(OrderPayment.method)
             )
@@ -1175,7 +1215,11 @@ class OrderService:
 
         Lazy imports on purpose: orders reads taxation, never the other way round.
         """
-        from app.modules.taxation.service import TaxationService
+        from app.modules.taxation.service import (
+            TaxationService,
+            allocate_discount,
+            split_line,
+        )
 
         zero = Decimal("0.00")
         count = len(prepared)
@@ -1183,8 +1227,6 @@ class OrderService:
         profile = await TaxationService.get_profile(session, tenant_id)
         if profile is None or profile.vat_status != "registered":
             return plan
-
-        from app.modules.taxation.calc import allocate_discount, split_line
 
         classes = {
             row.id: row for row in await TaxationService.ensure_default_classes(session, tenant_id)
@@ -1312,6 +1354,12 @@ class OrderService:
                     raise ValidationError("lot_id is not a lot of this variant in this shop")
 
     @staticmethod
+    async def max_discount_pct(session: AsyncSession, tenant_id: UUID):
+        """The shop's discount ceiling setting, read through orders so
+        routers need no second settings edge."""
+        return await SettingsService(session, tenant_id).value("pos.max_discount_pct")
+
+    @staticmethod
     async def create_order(
         session: AsyncSession,
         tenant_id: UUID,
@@ -1369,6 +1417,9 @@ class OrderService:
         """
         if not items:
             raise ValidationError("order must contain at least one item")
+        channel = (channel or "").strip().lower() or "dashboard"
+        if channel not in ORDER_CHANNELS:
+            raise ValidationError(f"unknown order channel: {channel!r}")
 
         # §47: the order is priced in the tenant's currency and in no other. An
         # HTTP caller already holds it on its context; the AI tool runtime and
@@ -1752,7 +1803,7 @@ class OrderService:
             tax_included=tax_plan.total,
             # Origin is always recorded: an unnamed channel is a dashboard
             # order, never a channel-less row the queues cannot place.
-            channel=(channel or "").strip().lower() or "dashboard",
+            channel=channel,
             shipping_address=shipping_address,
             fulfillment_type=fulfillment_type,
             pickup_warehouse_id=warehouse.id if fulfillment_type == "pickup" else None,
@@ -2083,43 +2134,66 @@ class OrderService:
     async def _reservation_state(
         session: AsyncSession, tenant_id: UUID, order: Order, items: list
     ) -> dict[str, Any]:
+        """Hold coverage per variant, expiry-aware.
+
+        An ACTIVE row past its TTL is a lapsed hold, not coverage: the
+        sweep may free it at any moment, so counting it (the old read)
+        let confirm/ship pass on stock another order could then take.
+        CONVERTED counts per variant and quantity — one converted line
+        used to mark the whole order converted and hide every other
+        line's shortfall. Returned pieces leave demand: they are back
+        on the shelf, not owed to this order.
+        """
+        returned = OrderService._returned_map(order)
         demand: dict[UUID, int] = {}
         for item in items:
-            demand[item.variant_id] = demand.get(item.variant_id, 0) + int(item.quantity)
+            owed = int(item.quantity) - returned.get(str(item.id), 0)
+            if owed > 0:
+                demand[item.variant_id] = demand.get(item.variant_id, 0) + owed
         rows = (
             await session.execute(
                 text(
-                    "SELECT variant_id, status, COALESCE(SUM(quantity),0) "
+                    "SELECT variant_id, status, quantity, expires_at "
                     "FROM inventory_reservations "
-                    "WHERE tenant_id = :tid AND order_id = :oid "
-                    "GROUP BY variant_id, status"
+                    "WHERE tenant_id = :tid AND order_id = :oid"
                 ),
                 {"tid": tenant_id, "oid": order.id},
             )
         ).all()
+        # Pickup / draft-cart holds are promises, exempt from TTL expiry
+        # (the sweep skips them too) — their ACTIVE rows are coverage
+        # whatever timestamp an old row carries.
+        ttl_exempt = order.fulfillment_type == "pickup" or order.channel == "draft_cart"
+        now = _now()
         active: dict[UUID, int] = {}
-        converted = False
-        for variant_id, status, quantity in rows:
+        converted_qty: dict[UUID, int] = {}
+        lapsed = 0
+        for variant_id, status, quantity, expires_at in rows:
             if status == "ACTIVE":
+                if not ttl_exempt and expires_at is not None and expires_at <= now:
+                    lapsed += int(quantity)
+                    continue
                 active[variant_id] = active.get(variant_id, 0) + int(quantity)
             elif status == "CONVERTED":
-                converted = True
+                converted_qty[variant_id] = converted_qty.get(variant_id, 0) + int(quantity)
         auto_reserve = await SettingsService(session, tenant_id).value("inventory.auto_reserve")
         shortfall = {
-            variant_id: qty - active.get(variant_id, 0)
+            variant_id: qty - active.get(variant_id, 0) - converted_qty.get(variant_id, 0)
             for variant_id, qty in demand.items()
-            if qty > active.get(variant_id, 0)
+            if qty > active.get(variant_id, 0) + converted_qty.get(variant_id, 0)
         }
         return {
             "demand": demand,
             "active": active,
-            "converted": converted,
+            "converted": bool(converted_qty) and not shortfall,
+            "converted_qty": converted_qty,
+            "lapsed": lapsed,
             "auto_reserve": bool(auto_reserve),
             "shortfall": shortfall,
             # No hold is promised when the shop does not auto-reserve: the
             # deduction happens at conversion, and the gate must not invent
             # a reservation the shop turned off.
-            "ok": converted or not auto_reserve or not shortfall,
+            "ok": not auto_reserve or not shortfall,
         }
 
     @staticmethod
@@ -2129,17 +2203,50 @@ class OrderService:
         Confirming/shipping goods the shelf no longer holds for this order
         is how the last piece gets promised twice. Short stock refuses
         whole, in the caller's transaction.
+
+        The reservation rows are locked FOR UPDATE first: the expiry
+        sweep locks the same rows before freeing a hold, so without
+        this lock the gate could read ACTIVE, the sweep could free the
+        units to another order, and the ship would still proceed. A
+        lapsed-but-unswept ACTIVE row still physically reserves its
+        units, so it is renewed under the lock (never re-reserved on
+        top, which would double-count `reserved`); a swept EXPIRED row
+        is cancelled so it cannot convert later beside the fresh hold.
+        Fresh holds carry the shop TTL — writing expires_at=None here
+        made every re-taken hold immortal, leaking stock forever on an
+        abandoned confirmed order. Pickup/draft-cart promises stay
+        TTL-free, as at creation.
         """
         if getattr(order, "channel", None) == "pos":
             return
         items = await OrderService._order_items(session, tenant_id, order.id)
         if not items:
             return
+        await session.execute(
+            text(
+                "SELECT id FROM inventory_reservations "
+                "WHERE tenant_id = :tid AND order_id = :oid FOR UPDATE"
+            ),
+            {"tid": tenant_id, "oid": order.id},
+        )
         state = await OrderService._reservation_state(session, tenant_id, order, items)
-        if state["converted"] or not state["auto_reserve"] or not state["shortfall"]:
+        if not state["auto_reserve"]:
             return
-        # Superseded EXPIRED rows must not convert later on top of the
-        # fresh hold (the ensure_active_hold lesson, for every order).
+        ttl_exempt = order.fulfillment_type == "pickup" or order.channel == "draft_cart"
+        expires_at = None if ttl_exempt else _now() + await reservation_ttl(session, tenant_id)
+        if state["lapsed"]:
+            await session.execute(
+                text(
+                    "UPDATE inventory_reservations SET expires_at = :exp "
+                    "WHERE tenant_id = :tid AND order_id = :oid "
+                    "AND status = 'ACTIVE' AND expires_at IS NOT NULL "
+                    "AND expires_at <= now()"
+                ),
+                {"tid": tenant_id, "oid": order.id, "exp": expires_at},
+            )
+            state = await OrderService._reservation_state(session, tenant_id, order, items)
+        if not state["shortfall"]:
+            return
         await session.execute(
             text(
                 "UPDATE inventory_reservations SET status='CANCELLED', "
@@ -2165,7 +2272,7 @@ class OrderService:
                 warehouse_id=warehouse_id,
                 order_id=order.id,
                 quantity=quantity,
-                expires_at=None,
+                expires_at=expires_at,
             )
 
     @staticmethod
@@ -2208,7 +2315,12 @@ class OrderService:
             }
             for item in items
         ]
-        picking_complete = all(row["picked_quantity"] >= row["quantity"] for row in item_rows)
+        # Returned pieces are not owed to the parcel: picking them
+        # again is impossible (they came back), so they leave the gate.
+        picking_complete = all(
+            row["picked_quantity"] >= row["quantity"] - row["returned_quantity"]
+            for row in item_rows
+        )
         deposit = await DepositService.deposit_gate(session, tenant_id, order)
         reservation = await OrderService._reservation_state(session, tenant_id, order, items)
         address_ok = OrderService.address_ok(order)
@@ -2794,8 +2906,19 @@ class OrderService:
         actor_user_id: UUID | None = None,
         force_stock_deduction: bool = False,
         internal_provider: bool = False,
+        received_in_shop: bool | None = None,
     ) -> OrderPayment:
         """Capture a payment; a paid pending order becomes confirmed.
+
+        ``received_in_shop`` is the staff attestation that cash/manual
+        money on an out parcel is physically in the shop, not courier
+        COD. It is checked HERE, under the order row lock — the router
+        used to check it on an unlocked read, so a concurrent ship
+        between the check and the capture let courier cash skip
+        settlement, and the attestation itself was never audited.
+        ``None`` is the internal-caller shape (the till, whose money
+        is in the drawer by construction); the HTTP door always
+        passes an explicit bool.
 
         "captured" is written only when the result is definitive; provider-
         timeout paths (result lost mid-flight) map to status "unknown" in the
@@ -2835,6 +2958,33 @@ class OrderService:
             # status list never named "returned". Courier cash already
             # collected still settles through the COD door.
             raise ConflictError(f"cannot pay a {order.status} order")
+        # Reserved provider words were refused above (case-insensitively,
+        # before the row lock): letting a caller stamp them minted fake
+        # captured exchange credit (or a refusal fee that bypassed the
+        # fee door) out of thin air. The till's exchange leg is the one
+        # legitimate credit writer through here and passes
+        # internal_provider (with force_stock_deduction at the counter).
+        if received_in_shop is not None and not received_in_shop:
+            out_parcel = (
+                order.fulfillment_type != "pickup"
+                and order.channel != "pos"
+                and order.status in ("shipped", "delivered", "completed")
+            )
+            if out_parcel and method in ("cash", "manual"):
+                raise ValidationError(
+                    "cash on a shipped delivery order is courier COD until settled: "
+                    "record it through the COD collection/settlement doors, or attest "
+                    "received_in_shop if the cash is physically in the shop"
+                )
+            if (
+                out_parcel
+                and method in ("card", "wallet", "bank_transfer")
+                and not (provider_ref or "").strip()
+            ):
+                raise ValidationError(
+                    "a card/wallet/bank payment on a shipped delivery order needs "
+                    "its provider reference (approval/transfer number)"
+                )
         try:
             captured = positive_money(amount)
         except ValueError as exc:
@@ -2903,6 +3053,12 @@ class OrderService:
                 gate = await DepositService.deposit_gate(session, tenant_id, order)
                 may_confirm = OrderService.address_ok(order) and gate["satisfied"]
             if may_confirm:
+                if order.channel != "pos" and not force_stock_deduction:
+                    # The same reservation gate a human confirmation
+                    # passes: address and deposit were checked, but
+                    # the hold was not, so a paid order could confirm
+                    # over stock already promised elsewhere.
+                    await OrderService._ensure_reservation(session, tenant_id, order)
                 await OrderService._transition(
                     session,
                     tenant_id,
@@ -2930,6 +3086,7 @@ class OrderService:
                 "amount": str(captured),
                 "currency": order.currency,
                 "provider_ref": payment.provider_ref,
+                "received_in_shop": received_in_shop,
                 "remaining": str(remaining - captured),
             },
         )
@@ -3109,7 +3266,10 @@ class OrderService:
                 status="captured",
                 amount=settling,
                 currency=order.currency,
-                provider="manual_cod",
+                # Preserve the leg's identity: a partially settled
+                # refusal fee used to lose its provider tag here and
+                # land in the goods equation as captured COD money.
+                provider=payment.provider or "manual_cod",
                 provider_ref=reference,
                 paid_at=_now(),
             )
@@ -3414,6 +3574,7 @@ class OrderService:
         reason: str | None = None,
         by_user_id: UUID | None = None,
         close_if_fully_refunded: bool = True,
+        external_reference: str | None = None,
     ) -> Refund:
         """Register a refund against a captured payment and track its state.
 
@@ -3482,6 +3643,7 @@ class OrderService:
             reason=reason,
             status="processed",
             processed_at=_now(),
+            external_reference=external_reference,
             created_by_user_id=by_user_id,
         )
         session.add(refund)
@@ -3830,6 +3992,15 @@ class OrderService:
         if failed is None:
             raise NotFoundError(f"shipment {shipment_id} not found for order {order_id}")
         latest = await OrderService._latest_shipment(session, tenant_id, order.id)
+        if latest is not None and latest.parent_shipment_id == failed.id:
+            # Replay of a reship that already landed (the response was
+            # lost, the staff member clicked again): the same waybill
+            # answers the shipment it created instead of a conflict
+            # that reads as failure; a different waybill is a real
+            # second reship attempt and still conflicts below.
+            if latest.carrier == carrier and latest.tracking_number == tracking_number:
+                return latest
+            raise ConflictError("this shipment was already retried with a different waybill")
         if (
             latest is None
             or latest.id != failed.id
@@ -3851,7 +4022,13 @@ class OrderService:
             ):
                 raise ValidationError("the corrected address needs a street address")
             before = {"shipping_address": order.shipping_address}
-            order.shipping_address = shipping_address
+            # A street correction must not silently drop the city /
+            # governorate the address gate needs: merge over the old
+            # address, explicit keys win.
+            order.shipping_address = {
+                **(order.shipping_address or {}),
+                **shipping_address,
+            }
             await session.flush()
             await _audit_shipping(
                 session,
@@ -3859,13 +4036,24 @@ class OrderService:
                 order.id,
                 actor_user_id=by_user_id,
                 before=before,
-                after={"shipping_address": shipping_address},
+                after={"shipping_address": order.shipping_address},
             )
         if not OrderService.address_ok(order):
             raise ConflictError(
                 "cannot reship: no delivery address is recorded — correct the address first"
             )
         await OrderService._require_deposit(session, tenant_id, order, step="reship")
+        # A reship is a shipment: the same picking and reservation
+        # gates as the first dispatch. Picking may have been un-ticked
+        # while the parcel was out, and the hold may have lapsed and
+        # been promised elsewhere — reshipping past either sends a
+        # parcel the shelf cannot fill.
+        gates = await OrderService.fulfilment_gates(session, tenant_id, order.id)
+        if not gates["picking_complete"]:
+            raise ConflictError(
+                "cannot reship: picking is not complete — tick every piece as picked first"
+            )
+        await OrderService._ensure_reservation(session, tenant_id, order)
         shipment = Shipment(
             tenant_id=tenant_id,
             order_id=order.id,

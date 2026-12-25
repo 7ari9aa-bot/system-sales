@@ -40,9 +40,25 @@ def redacted_customer_extra(extra: dict | None) -> dict:
     (``whatsapp_number``, ``contact: {mobile: ...}``, ``dob``...).
     Only the facts the profile screen actually shows a non-PII caller
     survive: the acquisition ``source`` and the clienteling sizes /
-    preferences. The birthday is PII and stays out. The stored row is
-    untouched — this copies, never mutates.
+    preferences. The birthday is PII and stays out. Inside the kept
+    values, PII-shaped keys still go at EVERY depth (lists walked
+    too), so a phone smuggled into ``profile.preferences`` cannot
+    ride the allowlist out. The stored row is untouched — this
+    copies, never mutates.
     """
+    from app.core.field_auth import INTERNAL_FIELDS, PII_FIELDS, SECRET_FIELDS
+
+    blocked = PII_FIELDS | INTERNAL_FIELDS | SECRET_FIELDS | {"birthday", "dob"}
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {
+                key: clean(item) for key, item in value.items() if str(key).lower() not in blocked
+            }
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        return value
+
     raw = dict(extra or {})
     out: dict = {}
     source = raw.get("source")
@@ -50,7 +66,7 @@ def redacted_customer_extra(extra: dict | None) -> dict:
         out["source"] = source
     profile = raw.get("profile")
     if isinstance(profile, dict):
-        kept = {key: profile[key] for key in ("sizes", "preferences") if key in profile}
+        kept = {key: clean(profile[key]) for key in ("sizes", "preferences") if key in profile}
         if kept:
             out["profile"] = kept
     return out

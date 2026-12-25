@@ -119,6 +119,9 @@ class Customer360Service:
             session, tenant_id, customer_id, limit, orders_offset
         )
         orders_total = await Customer360Service._orders_count(session, tenant_id, customer_id)
+        orders_history_total = await Customer360Service._orders_history_count(
+            session, tenant_id, customer_id
+        )
         returns = await Customer360Service._returns(
             session, tenant_id, customer_id, limit, returns_offset
         )
@@ -207,6 +210,7 @@ class Customer360Service:
             "stats": Customer360Service._stats(
                 orders=orders,
                 orders_total=orders_total,
+                orders_history_total=orders_history_total,
                 returns=returns,
                 returns_total=returns_total,
                 conversations=conversations,
@@ -333,6 +337,30 @@ class Customer360Service:
         )
 
     @staticmethod
+    async def _orders_history_count(
+        session: AsyncSession, tenant_id: UUID, customer_id: UUID
+    ) -> int:
+        """Rows the orders LIST pages over — its own definition.
+
+        The list shows history (cancelled and soft-deleted included);
+        ``_orders_count`` counts committed orders for the AOV divisor.
+        Load-older compared the list length against the committed
+        count, so a customer with cancelled orders on page one lost
+        the button before older committed orders ever loaded.
+        """
+        return int(
+            (
+                await session.execute(
+                    text(
+"SELECT COUNT(*) FROM orders "
+                        "WHERE tenant_id = :tenant_id AND customer_id = :customer_id"
+                    ),
+                    {"tenant_id": tenant_id, "customer_id": customer_id},
+                )
+            ).scalar_one()
+        )
+
+    @staticmethod
     async def _orders(
         session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int, offset: int = 0
     ) -> list[dict]:
@@ -353,7 +381,7 @@ class Customer360Service:
                     "AND r.kind = 'sale' "
                     "ORDER BY r.issued_at ASC, r.id ASC LIMIT 1) AS receipt_number "
                     "FROM orders AS o "
-                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
+"WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
                     "ORDER BY o.created_at DESC, o.id DESC "
                     "LIMIT :limit OFFSET :offset"
                 ),
@@ -379,19 +407,53 @@ class Customer360Service:
             for o in rows
         ]
 
+    # One returns definition for list and count: POS return receipts
+    # AND order partial-return/exchange records (orders.extra.returns).
+    # Reading only POS receipts made every delivery-order return and
+    # exchange invisible in the customer record while its money moved.
+    _RETURNS_SQL = """
+        SELECT r.id AS id, r.number AS number, r.order_id AS order_id,
+               COALESCE(
+                   (SELECT s.number FROM pos_receipts AS s
+                    WHERE s.tenant_id = :tenant_id AND s.order_id = r.order_id
+                    AND s.kind = 'sale'
+                    ORDER BY s.issued_at ASC, s.id ASC LIMIT 1),
+                   o.number) AS order_number,
+               COALESCE(SUM(l.refund_total), 0) AS amount,
+               'return' AS kind,
+               COALESCE(r.issued_at, r.created_at) AS created_at
+          FROM pos_receipts AS r
+          JOIN orders AS o ON o.id = r.order_id
+          LEFT JOIN pos_return_lines AS l
+            ON l.receipt_id = r.id AND l.tenant_id = :tenant_id
+         WHERE r.tenant_id = :tenant_id AND r.kind = 'return'
+           AND o.tenant_id = :tenant_id AND o.customer_id = :customer_id
+         GROUP BY r.id, r.number, r.order_id, r.issued_at, r.created_at, o.number
+        UNION ALL
+        SELECT (rec->>'id')::uuid AS id,
+               o.number AS number,
+               o.id AS order_id,
+               o.number AS order_number,
+               COALESCE((rec->>'returned_amount')::numeric, 0) AS amount,
+               COALESCE(rec->>'kind', 'partial_return') AS kind,
+               COALESCE((rec->>'recorded_at')::timestamptz, o.created_at) AS created_at
+          FROM orders AS o
+          CROSS JOIN LATERAL jsonb_array_elements(
+              CASE WHEN jsonb_typeof(o.extra->'returns') = 'array'
+                   THEN o.extra->'returns' ELSE '[]'::jsonb END
+          ) AS rec
+         WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id
+           AND o.deleted_at IS NULL
+    """
+
     @staticmethod
     async def _returns_count(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> int:
-        """Every return receipt on this customer's orders — the page cap
+        """Every return on this customer's orders — the page cap
         must never read as the total (returns were silently truncated)."""
         return int(
             (
                 await session.execute(
-                    text(
-                        "SELECT COUNT(*) FROM pos_receipts AS r "
-                        "JOIN orders AS o ON o.id = r.order_id "
-                        "WHERE r.tenant_id = :tenant_id AND r.kind = 'return' "
-                        "AND o.tenant_id = :tenant_id AND o.customer_id = :customer_id"
-                    ),
+                    text(f"SELECT COUNT(*) FROM ({Customer360Service._RETURNS_SQL}) returns"),
                     {"tenant_id": tenant_id, "customer_id": customer_id},
                 )
             ).scalar_one()
@@ -401,36 +463,11 @@ class Customer360Service:
     async def _returns(
         session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int, offset: int = 0
     ) -> list[dict]:
-        """POS return receipts (``POS-RET-…``) on this customer's orders.
-
-        A return used to be invisible in the customer record: the money side
-        (``_payments``) already netted it out of the lifetime value, but the
-        history tab listed the order only — so a sale that was fully returned
-        read as "spent EGP 0" with no purchase and no return anywhere. The
-        amount is the return lines' refunded total (the receipt itself carries
-        no amount); a receipt with no lines yet refunds nothing.
-        """
         rows = (
             await session.execute(
                 text(
-                    "SELECT r.id, r.number, r.order_id, r.issued_at, r.created_at, "
-                    "COALESCE(SUM(l.refund_total), 0) AS amount, "
-                    "COALESCE("
-                    "(SELECT s.number FROM pos_receipts AS s "
-                    "WHERE s.tenant_id = :tenant_id AND s.order_id = r.order_id "
-                    "AND s.kind = 'sale' "
-                    "ORDER BY s.issued_at ASC, s.id ASC LIMIT 1), "
-                    "o.number) AS order_number "
-                    "FROM pos_receipts AS r "
-                    "JOIN orders AS o ON o.id = r.order_id "
-                    "LEFT JOIN pos_return_lines AS l "
-                    "ON l.receipt_id = r.id AND l.tenant_id = :tenant_id "
-                    "WHERE r.tenant_id = :tenant_id AND r.kind = 'return' "
-                    "AND o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
-                    "GROUP BY r.id, r.number, r.order_id, r.issued_at, r.created_at, "
-                    "o.number "
-                    "ORDER BY r.issued_at DESC, r.id DESC "
-                    "LIMIT :limit OFFSET :offset"
+                    f"SELECT * FROM ({Customer360Service._RETURNS_SQL}) returns "
+                    "ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset"
                 ),
                 {
                     "tenant_id": tenant_id,
@@ -447,7 +484,8 @@ class Customer360Service:
                 "order_id": str(r.order_id),
                 "order_number": r.order_number,
                 "amount": str(_dec(r.amount)),
-                "created_at": _iso(r.issued_at or r.created_at),
+                "kind": r.kind,
+                "created_at": _iso(r.created_at),
             }
             for r in rows
         ]
@@ -552,7 +590,12 @@ class Customer360Service:
                     "JOIN orders AS o ON o.id = p.order_id "
                     "WHERE p.tenant_id = :tenant_id "
                     "AND o.tenant_id = :tenant_id "
-                    "AND o.customer_id = :customer_id"
+                    "AND o.customer_id = :customer_id "
+                    # Exchange credit moved value between invoices and
+                    # a refusal fee is not goods money: neither is
+                    # money this customer paid for goods.
+                    "AND p.provider IS DISTINCT FROM 'exchange_credit' "
+                    "AND p.provider IS DISTINCT FROM 'refusal_fee'"
                 ),
                 binds,
             )
@@ -569,7 +612,13 @@ class Customer360Service:
                     "WHERE r.tenant_id = :tenant_id "
                     "AND p.tenant_id = :tenant_id "
                     "AND o.tenant_id = :tenant_id "
-                    "AND o.customer_id = :customer_id"
+                    "AND o.customer_id = :customer_id "
+                    # The exchange transfer leg and refunds of credit /
+                    # fee payments are internal moves, not money back.
+                    "AND COALESCE(r.external_reference, '') "
+                    "NOT LIKE 'exchange_credit:%' "
+                    "AND p.provider IS DISTINCT FROM 'exchange_credit' "
+                    "AND p.provider IS DISTINCT FROM 'refusal_fee'"
                 ),
                 binds,
             )
@@ -701,6 +750,7 @@ class Customer360Service:
         *,
         orders: list[dict],
         orders_total: int,
+        orders_history_total: int = 0,
         returns: list[dict] | None = None,
         returns_total: int = 0,
         conversations: list[dict],
@@ -721,6 +771,7 @@ class Customer360Service:
         return {
             "orders_shown": len(orders),
             "orders_total": orders_total,
+            "orders_history_total": orders_history_total or orders_total,
             "returns_shown": len(returns or []),
             "returns_total": returns_total,
             "conversations_shown": len(conversations),

@@ -204,8 +204,11 @@ export default function CustomerDrawer({
   // Older orders/returns: fetch the NEXT page by offset and append.
   // Tab, record and scroll stay exactly where the merchant left them;
   // a failure is an inline error in the tab, not a lost record.
+  const customerIdRef = useRef(customer?.id);
+  customerIdRef.current = customer?.id;
   async function loadOlder() {
     if (loadingOlder || !customer?.id || !record) return;
+    const forCustomer = customer.id;
     setLoadingOlder(true);
     setOlderError("");
     try {
@@ -213,8 +216,11 @@ export default function CustomerDrawer({
         `/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100` +
         `&orders_offset=${record.orders?.length || 0}&returns_offset=${record.returns?.length || 0}`,
       );
+      // Switched customer while paging: never merge the previous
+      // customer's older rows into the new record.
+      if (customerIdRef.current !== forCustomer) return;
       setRecord((prev) => {
-        if (!prev) return prev;
+        if (!prev || prev.customer?.id !== forCustomer) return prev;
         const merge = (have, next) => {
           const seen = new Set((have || []).map((row) => row.id));
           return [...(have || []), ...(next || []).filter((row) => !seen.has(row.id))];
@@ -247,9 +253,14 @@ export default function CustomerDrawer({
   // its summary counters and row stop showing pre-collection numbers.
   async function handleMoneyChanged() {
     if (!customer?.id) return;
+    const forCustomer = customer.id;
     try {
       const data = await api(`/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100`);
-      setRecord((prev) => (prev ? {
+      if (customerIdRef.current !== forCustomer) {
+        onCustomerUpdated?.({ id: forCustomer, moneyChanged: true });
+        return;
+      }
+      setRecord((prev) => (prev && prev.customer?.id === forCustomer ? {
         ...prev,
         customer: { ...prev.customer, ...data.customer },
         payments: data.payments || prev.payments,
@@ -306,6 +317,10 @@ export default function CustomerDrawer({
   // (and an average order value divided by 50). Older responses without the count fall
   // back to the page length.
   const ordersCount = record?.stats?.orders_total ?? orders.length;
+  // Load-older pages the history list (cancelled included), so it
+  // compares against the history total — the committed count hid
+  // older orders behind cancelled rows on page one.
+  const ordersHistoryCount = record?.stats?.orders_history_total ?? ordersCount;
   const returnsTotal = record?.stats?.returns_total ?? returns.length;
   // Average order value is over the GROSS committed purchases, not the net:
   // a 450 sale fully returned is still a 450 order — dividing the net (0)
@@ -1055,7 +1070,7 @@ export default function CustomerDrawer({
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <h4 className="text-[14px] font-semibold text-muted-foreground">
-                      {isAr ? `الطلبات (${ordersCount})${orders.length < ordersCount ? ` — معروض ${orders.length}` : ""}` : `Orders (${ordersCount})${orders.length < ordersCount ? ` — showing ${orders.length}` : ""}`}
+                      {isAr ? `الطلبات (${ordersHistoryCount})${orders.length < ordersHistoryCount ? ` — معروض ${orders.length}` : ""}` : `Orders (${ordersHistoryCount})${orders.length < ordersHistoryCount ? ` — showing ${orders.length}` : ""}`}
                     </h4>
                     {/* B12: the old header printed the NET as a bare "الإجمالي: EGP 0" next to
                         a 450 order with no explanation. The total is the same gross /
@@ -1133,7 +1148,7 @@ export default function CustomerDrawer({
                       </button>
                     </div>
                   )}
-                  {orders.length < ordersCount && (
+                  {orders.length < ordersHistoryCount && (
                     <div className="text-center">
                       <button type="button" disabled={loadingOlder} onClick={loadOlder} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-50">
                         {loadingOlder && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}

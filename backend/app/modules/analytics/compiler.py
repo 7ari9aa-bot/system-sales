@@ -109,6 +109,8 @@ _STATEMENTS: dict[str, tuple[str, str | None, str]] = {
         "SELECT COUNT(*) AS value, COALESCE(SUM(p.amount), 0) AS money_value "
         "FROM order_payments p "
         "WHERE p.tenant_id = :tenant_id AND p.paid_at IS NOT NULL "
+        "AND p.provider IS DISTINCT FROM 'exchange_credit' "
+        "AND p.provider IS DISTINCT FROM 'refusal_fee' "
         "AND p.paid_at >= :start AND p.paid_at < :end",
         None,
         "p",
@@ -128,6 +130,7 @@ _STATEMENTS: dict[str, tuple[str, str | None, str]] = {
         "SELECT COUNT(*) AS value, COALESCE(SUM(r.amount), 0) AS money_value "
         "FROM refunds r "
         "WHERE r.tenant_id = :tenant_id AND r.processed_at IS NOT NULL "
+        "AND COALESCE(r.external_reference, '') NOT LIKE 'exchange_credit:%' "
         "AND r.processed_at >= :start AND r.processed_at < :end",
         None,
         "r",

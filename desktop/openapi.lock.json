@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 944,
-    "sha256": "f8a39fd43e1652f414a0b51e8c72f70d9b9b32ae0a0a56cedc1ecb79a8a45e9e",
+    "sha256": "a160981f9c741365a60c0dcc1ba554f93b6151e36993ee590ca40404fc078cb7",
     "typed_operations": 485
   },
   "spec": {
@@ -10066,7 +10066,7 @@
           "type": "object"
         },
         "Customer360Return": {
-          "description": "One POS return receipt (``POS-RET-…``) on this customer's order.",
+          "description": "One return on this customer's orders: a POS return receipt\n(``POS-RET-…``) or an order partial-return / exchange record.",
           "properties": {
             "amount": {
               "description": "str(Decimal) (§47) — what the return refunded.",
@@ -10087,6 +10087,11 @@
             "id": {
               "format": "uuid",
               "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "default": "return",
+              "title": "Kind",
               "type": "string"
             },
             "number": {
@@ -10153,6 +10158,11 @@
             },
             "open_tasks": {
               "title": "Open Tasks",
+              "type": "integer"
+            },
+            "orders_history_total": {
+              "default": 0,
+              "title": "Orders History Total",
               "type": "integer"
             },
             "orders_shown": {
@@ -23089,6 +23099,12 @@
         },
         "OrderExchangeLineRequest": {
           "properties": {
+            "condition": {
+              "default": "sellable",
+              "pattern": "^(sellable|damaged|quarantine)$",
+              "title": "Condition",
+              "type": "string"
+            },
             "order_item_id": {
               "format": "uuid",
               "title": "Order Item Id",
@@ -24098,6 +24114,12 @@
         },
         "PartialReturnLineRequest": {
           "properties": {
+            "condition": {
+              "default": "sellable",
+              "pattern": "^(sellable|damaged|quarantine)$",
+              "title": "Condition",
+              "type": "string"
+            },
             "order_item_id": {
               "format": "uuid",
               "title": "Order Item Id",
@@ -24281,7 +24303,7 @@
             "provider": {
               "anyOf": [
                 {
-                  "maxLength": 63,
+                  "maxLength": 31,
                   "type": "string"
                 },
                 {
