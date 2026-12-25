@@ -53,11 +53,11 @@ export function commentWindow(comments, steps) {
   return { shown, hidden, next: Math.min(COMMENTS_PER_STEP, hidden) };
 }
 
-/** The orders Facebook's comment menu offers. "Most relevant" is Facebook's own ranking and the Graph API
- *  does not give it for a Page's comments, so it keeps the API's order (oldest first); "Newest" and
- *  "All comments" (oldest first) are real orders on our own copy of the thread. */
+/** The orders the comment menu offers. "Most relevant" was a label without
+ *  substance: the local copy is oldest-first and Graph ranking (order=ranked)
+ *  is not what this list shows, so the honest name is the API's own order. */
 export const COMMENT_SORTS = [
-  { id: "relevant", ar: "الأكثر ملاءمة", en: "Most relevant" },
+  { id: "relevant", ar: "ترتيب فيسبوك", en: "Facebook order" },
   { id: "newest", ar: "الأحدث", en: "Newest" },
   { id: "all", ar: "كل التعليقات", en: "All comments" },
 ];
@@ -246,8 +246,12 @@ export const privateReplyFacebook = (commentId, text) =>
 export async function fetchFacebookPostInsights(postId) {
   return (await api(`/facebook/posts/${enc(postId)}/insights`))?.metrics || [];
 }
-export async function fetchFacebookInsights() {
-  return (await api("/facebook/insights"))?.metrics || [];
+export async function fetchFacebookInsights({ since, until } = {}) {
+  const qs = new URLSearchParams();
+  if (since) qs.set("since", String(since));
+  if (until) qs.set("until", String(until));
+  const body = await api(`/facebook/insights${qs.toString() ? `?${qs}` : ""}`);
+  return { metrics: body?.metrics || [], unavailable: body?.unavailable || [] };
 }
 
 /** Why this post cannot be sent, or "" when it can. Checked before anything leaves the browser. */
@@ -453,3 +457,41 @@ export async function fetchPageActivity({ onlyUnread = false, limit = 50 } = {})
 export async function markPageActivityRead() {
   return await api("/facebook/activity/read", { method: "POST" });
 }
+
+/** Pin/unpin and hide/unhide a post (backend existed without any UI). */
+export const setFacebookPostPinned = (postId, on) =>
+  api(`/facebook/posts/${enc(postId)}/pin`, { method: "POST", body: { on } });
+export const setFacebookPostHidden = (postId, on) =>
+  api(`/facebook/posts/${enc(postId)}/hide`, { method: "POST", body: { on } });
+export const fetchEditablePageFields = () => api("/facebook/page/editable-fields");
+export const updatePageFields = (values) =>
+  api("/facebook/page", { method: "PATCH", body: { values } });
+export const editFacebookComment = (commentId, text) =>
+  api(`/facebook/comments/${enc(commentId)}`, { method: "PATCH", body: { text } });
+export const fetchBlocked = async () => (await api("/facebook/blocked"))?.items || [];
+export const setBlocked = (userId, blocked) =>
+  api("/facebook/blocked", { method: "POST", body: { user_id: userId, blocked } });
+export const fetchAlbums = async () => (await api("/facebook/albums"))?.items || [];
+export const createAlbum = (name, description) =>
+  api("/facebook/albums", { method: "POST", body: { name, description: description || null } });
+export const addAlbumPhoto = (albumId, photoUrl, caption) =>
+  api(`/facebook/albums/${enc(albumId)}/photos`, {
+    method: "POST",
+    body: { photo_url: photoUrl, caption: caption || null },
+  });
+export const fetchLiveVideos = async () => (await api("/facebook/live"))?.items || [];
+export const createLiveVideo = (title, description) =>
+  api("/facebook/live", { method: "POST", body: { title: title || null, description: description || null } });
+export const endLiveVideo = (id) => api(`/facebook/live/${enc(id)}/end`, { method: "POST", body: {} });
+export const setProfilePicture = (photoUrl) =>
+  api("/facebook/page/picture", { method: "POST", body: { photo_url: photoUrl } });
+export const setCoverPhoto = (photoUrl) =>
+  api("/facebook/page/cover", { method: "POST", body: { photo_url: photoUrl } });
+export const fetchCallToActions = async () =>
+  (await api("/facebook/page/call-to-actions"))?.items || [];
+export const fetchPageRoles = async () => (await api("/facebook/page/roles"))?.items || [];
+export const fetchPageSettings = async () => (await api("/facebook/page/settings"))?.items || [];
+export const fetchTaggedPosts = async () => (await api("/facebook/tagged"))?.items || [];
+export const fetchVisitorPosts = async () => (await api("/facebook/visitor-posts"))?.items || [];
+export const fetchInsightsCatalog = async () =>
+  (await api("/facebook/insights/catalog"))?.metrics || [];

@@ -287,7 +287,11 @@ class IngestService:
             if isinstance(raw_extra.get("sticker_id"), str):
                 kept["sticker_id"] = raw_extra["sticker_id"][:64]
             loc = raw_extra.get("location")
-            if isinstance(loc, dict) and loc.get("latitude") is not None and loc.get("longitude") is not None:
+            if (
+                isinstance(loc, dict)
+                and loc.get("latitude") is not None
+                and loc.get("longitude") is not None
+            ):
                 try:
                     kept["location"] = {
                         "latitude": float(loc["latitude"]),

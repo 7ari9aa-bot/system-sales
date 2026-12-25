@@ -119,8 +119,8 @@ describe("the comment sort menu, as Facebook shows it above a busy thread", () =
     expect(commentSortShown([two[0]], 0)).toBe(false);
     expect(commentSortShown(undefined, 0)).toBe(false);
   });
-  it("is named 'Most relevant' to begin with, in Arabic too", () => {
-    expect(COMMENT_SORTS[0]).toMatchObject({ ar: "الأكثر ملاءمة", en: "Most relevant" });
+  it("is named honestly 'Facebook order' (no fake Most-relevant ranking)", () => {
+    expect(COMMENT_SORTS[0]).toMatchObject({ ar: "ترتيب فيسبوك", en: "Facebook order" });
   });
   it("draws the thread oldest first by default", () => {
     const out = html({ comments: two });

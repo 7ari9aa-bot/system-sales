@@ -4,7 +4,7 @@ import FbComment from "@/components/facebook/FbComment";
 import { FB } from "@/components/facebook/fbTheme";
 import FbReactionSummary from "@/components/facebook/FbReactionSummary";
 import { FbComment as CommentIcon, FbGlobe, FbLike, FbShare } from "@/components/facebook/fbIcons";
-import { COMMENT_SORTS, commentWindow, sortComments } from "@/lib/facebookApi";
+import { COMMENT_SORTS, commentWindow, setFacebookPostHidden, setFacebookPostPinned, sortComments } from "@/lib/facebookApi";
 import { cn } from "@/lib/utils";
 
 /** Facebook draws the order menu once the thread is fully open, never above a folded one. */
@@ -82,6 +82,9 @@ export default function FbPostCard({ post, pageName, pageAvatar, lang, actions, 
           {menu && (
             <div role="menu" className="absolute end-0 top-10 z-20 w-56 rounded-lg bg-white p-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.2),0_2px_4px_rgba(0,0,0,0.1)]">
               <button role="menuitem" type="button" className={item} onClick={() => { setMenu(false); setEditing(true); setText(post.text); }}>{ar ? "تعديل المنشور" : "Edit post"}</button>
+              <button role="menuitem" type="button" data-testid="fb-post-pin" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostPinned(post.id, true)); }}>{ar ? "تثبيت المنشور" : "Pin post"}</button>
+              <button role="menuitem" type="button" data-testid="fb-post-unpin" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostPinned(post.id, false)); }}>{ar ? "إلغاء التثبيت" : "Unpin post"}</button>
+              <button role="menuitem" type="button" data-testid="fb-post-hide" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostHidden(post.id, true), onDeleted); }}>{ar ? "إخفاء المنشور" : "Hide post"}</button>
               <button role="menuitem" type="button" className={item} onClick={() => { setMenu(false); onOpenInsights?.(post); }}>{ar ? "عرض الإحصاءات" : "View insights"}</button>
               <button role="menuitem" type="button" className={cn(item, "text-[var(--ms-danger)]")} onClick={remove}>{ar ? "حذف المنشور" : "Delete post"}</button>
             </div>

@@ -127,7 +127,9 @@ _MESSENGER_SUBSCRIBED_FIELDS = (
     # All three were parsed-or-promised but never subscribed, so they could never arrive.
     + ",messaging_policy_enforcement,standby,messaging_optins,messaging_feedback,inbox_labels"
 )
-_FACEBOOK_SUBSCRIBED_FIELDS = "feed,mention"
+# ratings / live_videos / videos: the router and activity feed already knew
+# these fields, but the subscription never asked, so they could never arrive.
+_FACEBOOK_SUBSCRIBED_FIELDS = "feed,mention,ratings,live_videos,videos"
 _SUBSCRIBED_FIELDS = {
     "messenger": _MESSENGER_SUBSCRIBED_FIELDS,
     "instagram": _BASE_SUBSCRIBED_FIELDS,

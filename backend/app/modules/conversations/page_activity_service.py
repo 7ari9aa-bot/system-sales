@@ -40,6 +40,8 @@ KINDS = (
     "comment",
     "live_comment",
     "policy",
+    "rating",
+    "live_video",
 )
 
 #: Meta's `item` values, mapped to what the notification says happened.
@@ -57,6 +59,8 @@ _SUMMARY = {
     "comment": "تعليق جديد",
     "live_comment": "تعليق مباشر جديد",
     "policy": "ميتا حذّرت أو أوقفت مراسلة الصفحة",
+    "rating": "تقييم جديد للصفحة",
+    "live_video": "بث مباشر على الصفحة",
 }
 
 
@@ -158,7 +162,18 @@ class PageActivityService:
             post_id = str(value.get("post_id") or "").strip()
             verb = str(value.get("verb") or "add").lower()
 
-            if field in {"mention", "mentions"}:
+            if field == "ratings":
+                kind = "rating"
+                object_id = str(value.get("rating_id") or value.get("id") or post_id or "").strip()
+            elif field == "live_videos":
+                kind = "live_video"
+                object_id = str(
+                    value.get("live_video_id") or value.get("id") or post_id or ""
+                ).strip()
+            elif field == "videos":
+                kind = "video"
+                object_id = str(value.get("video_id") or value.get("id") or post_id or "").strip()
+            elif field in {"mention", "mentions"}:
                 kind = "mention"
                 object_id = str(value.get("post_id") or value.get("comment_id") or "").strip()
             elif item in _REACTION_ITEMS:

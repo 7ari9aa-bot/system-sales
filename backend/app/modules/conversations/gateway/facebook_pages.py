@@ -337,6 +337,8 @@ class FacebookPagesClient:
         photo_url: str | None = None,
         photo_urls: list[str] | None = None,
         schedule_at: datetime | int | None = None,
+        backdated_at: datetime | int | None = None,
+        targeting: dict[str, Any] | None = None,
         _client=None,
     ) -> str:
         """Publish now, or schedule. One photo goes to /photos, several to /feed as attached media,
@@ -369,9 +371,24 @@ class FacebookPagesClient:
             data["link"] = link
         if photo_url:
             data["url"] = photo_url
+        if schedule_at is not None and backdated_at is not None:
+            raise ValueError("a post is scheduled or backdated, not both")
         if schedule_at is not None:
             data["published"] = "false"
             data["scheduled_publish_time"] = str(check_schedule(schedule_at))
+        if backdated_at is not None:
+            stamp = (
+                int(backdated_at.timestamp())
+                if isinstance(backdated_at, datetime)
+                else int(backdated_at)
+            )
+            if stamp >= int(time.time()):
+                raise ValueError("a backdated post must be dated in the past")
+            data["backdated_time"] = str(stamp)
+            data["backdated_time_granularity"] = "day"
+        if targeting:
+            # Audience targeting Meta accepts on a Page post (geo/age/gender…).
+            data["targeting"] = _json(targeting) if not isinstance(targeting, str) else targeting
         edge = "photos" if photo_url else "feed"
         body = await self._graph(
             "POST", f"{page_id}/{edge}", credentials, data=data, _client=_client
@@ -471,6 +488,7 @@ class FacebookPagesClient:
         text: str,
         *,
         mention: list[str] | None = None,
+        attachment_url: str | None = None,
         _client=None,
     ) -> str:
         """A comment on a post, or a reply when `object_id` is a comment.
@@ -479,14 +497,30 @@ class FacebookPagesClient:
         notifies them. The tag leads the text, as Facebook's own reply box puts it.
         """
         text = text.strip()
-        if not text:
+        if not text and not attachment_url:
             raise ValueError("a comment cannot be empty")
-        if mention:
+        if mention and text:
             text = f"{mention_tag(mention)} {text}"
+        data: dict[str, Any] = {}
+        if text:
+            data["message"] = text
+        if attachment_url:
+            if not attachment_url.startswith("https://"):
+                raise ValueError("a comment attachment must be an https link")
+            data["attachment_url"] = attachment_url
         body = await self._graph(
-            "POST", f"{object_id}/comments", credentials, data={"message": text}, _client=_client
+            "POST", f"{object_id}/comments", credentials, data=data, _client=_client
         )
         return str(body.get("id"))
+
+    async def edit_comment(
+        self, credentials: ProviderCredentials, comment_id: str, text: str, _client=None
+    ) -> None:
+        """Edit the Page's OWN comment (Meta refuses anyone else's)."""
+        text = text.strip()
+        if not text:
+            raise ValueError("a comment cannot be empty")
+        await self._graph("POST", comment_id, credentials, data={"message": text}, _client=_client)
 
     async def set_comment_hidden(
         self, credentials: ProviderCredentials, comment_id: str, hidden: bool, _client=None
@@ -856,6 +890,226 @@ class FacebookPagesClient:
             credentials,
             data={"is_hidden": "true" if hidden else "false"},
             _client=_client,
+        )
+
+    # ---- blocked people ----
+    async def list_blocked(
+        self, credentials: ProviderCredentials, *, limit: int = 50, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph(
+            "GET",
+            f"{page_id}/blocked",
+            credentials,
+            params={"limit": max(1, min(limit, 100))},
+            _client=_client,
+        )
+        return body.get("data") or []
+
+    async def set_blocked(
+        self, credentials: ProviderCredentials, user_id: str, blocked: bool, _client=None
+    ) -> None:
+        """Block/unblock a person from the Page (they can no longer comment/message)."""
+        if not str(user_id).strip().isdigit():
+            raise ValueError("blocking needs the numeric id of the person")
+        _, page_id = self._creds(credentials)
+        if blocked:
+            await self._graph(
+                "POST", f"{page_id}/blocked", credentials, data={"user": user_id}, _client=_client
+            )
+        else:
+            await self._graph(
+                "DELETE",
+                f"{page_id}/blocked",
+                credentials,
+                params={"user": user_id},
+                _client=_client,
+            )
+
+    # ---- albums ----
+    async def list_albums(
+        self, credentials: ProviderCredentials, *, limit: int = 25, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph(
+            "GET",
+            f"{page_id}/albums",
+            credentials,
+            params={
+                "fields": "id,name,description,count,created_time,link",
+                "limit": max(1, min(limit, 100)),
+            },
+            _client=_client,
+        )
+        return body.get("data") or []
+
+    async def create_album(
+        self,
+        credentials: ProviderCredentials,
+        *,
+        name: str,
+        description: str | None = None,
+        _client=None,
+    ) -> str:
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("an album needs a name")
+        _, page_id = self._creds(credentials)
+        data: dict[str, Any] = {"name": name}
+        if description:
+            data["message"] = description
+        body = await self._graph(
+            "POST", f"{page_id}/albums", credentials, data=data, _client=_client
+        )
+        return str(body.get("id") or "")
+
+    async def add_album_photo(
+        self,
+        credentials: ProviderCredentials,
+        album_id: str,
+        *,
+        photo_url: str,
+        caption: str | None = None,
+        _client=None,
+    ) -> str:
+        if not photo_url.startswith("https://"):
+            raise ValueError("an album photo must be an https link")
+        data: dict[str, Any] = {"url": photo_url}
+        if caption:
+            data["caption"] = caption
+        body = await self._graph(
+            "POST", f"{album_id}/photos", credentials, data=data, _client=_client
+        )
+        return str(body.get("id") or "")
+
+    # ---- live video ----
+    async def create_live_video(
+        self,
+        credentials: ProviderCredentials,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        _client=None,
+    ) -> dict[str, Any]:
+        """Create a live broadcast; returns id + stream_url/stream_key for the encoder."""
+        _, page_id = self._creds(credentials)
+        data: dict[str, Any] = {"status": "LIVE_NOW"}
+        if title:
+            data["title"] = title
+        if description:
+            data["description"] = description
+        return await self._graph(
+            "POST", f"{page_id}/live_videos", credentials, data=data, _client=_client
+        )
+
+    async def list_live_videos(
+        self, credentials: ProviderCredentials, *, limit: int = 25, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph(
+            "GET",
+            f"{page_id}/live_videos",
+            credentials,
+            params={
+                "fields": "id,title,description,status,creation_time,permalink_url",
+                "limit": max(1, min(limit, 100)),
+            },
+            _client=_client,
+        )
+        return body.get("data") or []
+
+    async def end_live_video(
+        self, credentials: ProviderCredentials, live_video_id: str, _client=None
+    ) -> None:
+        await self._graph(
+            "POST",
+            live_video_id,
+            credentials,
+            data={"end_live_video": "true"},
+            _client=_client,
+        )
+
+    # ---- profile / cover / CTA / roles / settings / tagged ----
+    async def set_profile_picture(
+        self, credentials: ProviderCredentials, *, photo_url: str, _client=None
+    ) -> dict[str, Any]:
+        if not photo_url.startswith("https://"):
+            raise ValueError("a profile picture must be an https link")
+        _, page_id = self._creds(credentials)
+        return await self._graph(
+            "POST",
+            f"{page_id}/picture",
+            credentials,
+            data={"picture": photo_url},
+            _client=_client,
+        )
+
+    async def set_cover_photo(
+        self, credentials: ProviderCredentials, *, photo_url: str, _client=None
+    ) -> dict[str, Any]:
+        if not photo_url.startswith("https://"):
+            raise ValueError("a cover photo must be an https link")
+        _, page_id = self._creds(credentials)
+        return await self._graph(
+            "POST", page_id, credentials, data={"cover": photo_url}, _client=_client
+        )
+
+    async def get_call_to_actions(
+        self, credentials: ProviderCredentials, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph("GET", f"{page_id}/call_to_actions", credentials, _client=_client)
+        return body.get("data") or []
+
+    async def list_roles(
+        self, credentials: ProviderCredentials, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph("GET", f"{page_id}/roles", credentials, _client=_client)
+        return body.get("data") or []
+
+    async def get_page_settings(
+        self, credentials: ProviderCredentials, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph("GET", f"{page_id}/settings", credentials, _client=_client)
+        return body.get("data") or []
+
+    async def list_tagged_posts(
+        self, credentials: ProviderCredentials, *, limit: int = 25, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph(
+            "GET",
+            f"{page_id}/tagged",
+            credentials,
+            params={"fields": POST_FIELDS, "limit": max(1, min(limit, 50))},
+            _client=_client,
+        )
+        return body.get("data") or []
+
+    async def list_visitor_posts(
+        self, credentials: ProviderCredentials, *, limit: int = 25, _client=None
+    ) -> list[dict[str, Any]]:
+        _, page_id = self._creds(credentials)
+        body = await self._graph(
+            "GET",
+            f"{page_id}/visitor_posts",
+            credentials,
+            params={"fields": POST_FIELDS, "limit": max(1, min(limit, 50))},
+            _client=_client,
+        )
+        return body.get("data") or []
+
+    async def get_editable_page_fields(
+        self, credentials: ProviderCredentials, _client=None
+    ) -> dict[str, Any]:
+        """Current values of the editable fields, so an edit form is not blind
+        (description/hours were write-only before)."""
+        _, page_id = self._creds(credentials)
+        fields = ",".join(EDITABLE_PAGE_FIELDS)
+        return await self._graph(
+            "GET", page_id, credentials, params={"fields": fields}, _client=_client
         )
 
     # ---- insights ----
