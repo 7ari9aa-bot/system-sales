@@ -359,6 +359,9 @@ class InboxQuery:
                    COALESCE(sum(c.unread_count), 0)
                      + count(*) FILTER (WHERE c.marked_unread AND c.unread_count = 0) AS unread,
                    count(*) FILTER (
+                       WHERE c.unread_count > 0 OR c.marked_unread
+                   ) AS unread_chats,
+                   count(*) FILTER (
                        WHERE c.status NOT IN ('closed', 'waiting_approval', 'approval')
                    ) AS waiting,
                    count(*) FILTER (
@@ -378,6 +381,7 @@ class InboxQuery:
         zero = {
             "total": 0,
             "unread": 0,
+            "unread_chats": 0,
             "waiting": 0,
             "approvals": 0,
             "mine": 0,
@@ -403,6 +407,7 @@ class InboxQuery:
             result[row.channel] = {
                 "total": int(row.total or 0),
                 "unread": int(row.unread or 0),
+                "unread_chats": int(row.unread_chats or 0),
                 "waiting": int(row.waiting or 0),
                 "approvals": int(row.approvals or 0),
                 "mine": int(row.mine or 0),

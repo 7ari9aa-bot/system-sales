@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import ChatListRow from "./ChatListRow";
 import { ArchiveIcon, BackIcon, DotsVerticalIcon, PlusIcon, SearchIcon } from "./icons";
 import { tabCounts, visibleRows } from "./chatListState";
@@ -32,15 +32,49 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
   const [newBusy, setNewBusy] = useState(false);
   const [newError, setNewError] = useState("");
   const searchRef = useRef(null);
+  // WhatsApp desktop behaviour: the filter row reveals as many pills as
+  // the (flexible) list width fits in one row; the rest overflow into
+  // the dropdown. Measured from real pill widths, never wrapped/clipped.
+  const filterRowRef = useRef(null);
+  const measureRef = useRef(null);
+  const [visibleFilters, setVisibleFilters] = useState(2);
+  const FILTER_ORDER = ["all", "unread", "waiting", "approvals", "mine", "unassigned"];
 
   const localCounts = useMemo(() => tabCounts(rows, currentUserId), [rows, currentUserId]);
   // Server counts over the whole channel win when provided (B-05); the
   // archived count stays local (archived rows are loaded for this view).
   const counts = serverCounts
-    ? { ...localCounts, all: serverCounts.total ?? localCounts.all, waiting: serverCounts.waiting ?? localCounts.waiting, approvals: serverCounts.approvals ?? localCounts.approvals, mine: serverCounts.mine ?? localCounts.mine, unassigned: serverCounts.unassigned ?? localCounts.unassigned }
+    ? { ...localCounts, all: serverCounts.total ?? localCounts.all, unread: serverCounts.unread_chats ?? localCounts.unread, waiting: serverCounts.waiting ?? localCounts.waiting, approvals: serverCounts.approvals ?? localCounts.approvals, mine: serverCounts.mine ?? localCounts.mine, unassigned: serverCounts.unassigned ?? localCounts.unassigned }
     : localCounts;
   const shown = useMemo(() => visibleRows(rows, { tab: archiveView ? "all" : tab, query, archived: archiveView, currentUserId }), [rows, tab, query, archiveView, currentUserId]);
   const pinnedCount = useMemo(() => rows.filter((r) => r.pinnedAt && !r.archivedAt).length, [rows]);
+
+  useEffect(() => {
+    const row = filterRowRef.current;
+    const measure = measureRef.current;
+    if (!row || !measure || typeof ResizeObserver === "undefined") return undefined;
+    const fit = () => {
+      const available = row.clientWidth;
+      const widths = [...measure.children].map((el) => el.getBoundingClientRect().width);
+      const moreWidth = widths[FILTER_ORDER.length] || 0;
+      const gap = 6;
+      let used = 0;
+      let count = 0;
+      for (let i = 0; i < FILTER_ORDER.length; i += 1) {
+        const need = widths[i] + (count ? gap : 0);
+        const reserve = i < FILTER_ORDER.length - 1 ? gap + moreWidth : 0;
+        if (count >= 2 && used + need + reserve > available) break;
+        used += need;
+        count += 1;
+      }
+      setVisibleFilters(Math.max(2, count));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => observer.disconnect();
+    // Counts change pill widths (digits), so refit when they change.
+  }, [counts.all, counts.unread, counts.waiting, counts.approvals, counts.mine, counts.unassigned, lang, tab]);
 
   const emptyText = query.trim() ? w.noMatch : archiveView ? w.emptyArchive : tab === "unread" ? w.emptyUnread : tab === "mine" ? w.emptyMine : tab === "unassigned" ? w.emptyUnassigned : w.empty;
 
@@ -62,7 +96,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
                 <DotsVerticalIcon size={20} />
               </button>
               {listMenuOpen && (
-                <div role="menu" className="absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
+                <div role="menu" className="inbox-menu-in absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
                   <button type="button" role="menuitem" data-testid="list-menu-archived" onClick={() => { setListMenuOpen(false); setArchiveView(true); }} className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
                     <ArchiveIcon size={18} className="text-[color:var(--wa-text-icon)]" />{w.archived}
                   </button>
@@ -90,33 +124,41 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="relative flex flex-nowrap items-center gap-1.5 pb-2" data-testid="chat-filters">
-            {["all", "unread"].map((id) => (
+          <div ref={filterRowRef} role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="relative flex flex-nowrap items-center gap-1.5 overflow-hidden pb-2" data-testid="chat-filters">
+            {FILTER_ORDER.slice(0, visibleFilters).map((id) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`tab-${id}`} data-pill={tab === id ? "active" : "idle"} onClick={() => setTab(id)}
-                className={cn("shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
+                className={cn("inbox-pill shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
                   tab === id ? "border-[color:var(--wa-pill-active-rule)] bg-[var(--wa-pill-active-bg,var(--wa-bg-hover))] font-medium text-[color:var(--wa-green-text)]" : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]")}>
                 {w[id]}
-                {id === "unread" && counts.unread > 0 && <bdi data-testid="filter-count" className="ms-1.5 tabular-nums">{counts.unread}</bdi>}
+                <bdi data-testid={`filter-count-${id}`} className="ms-1.5 tabular-nums">{counts[id] ?? 0}</bdi>
               </button>
             ))}
+            {visibleFilters < FILTER_ORDER.length && (
             <button type="button" data-testid="tab-more" aria-haspopup="menu" aria-expanded={moreOpen} aria-label={w.moreFilters} onClick={() => setMoreOpen((v) => !v)}
-              className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
-                ["waiting", "approvals", "mine", "unassigned"].includes(tab) ? "border-[color:var(--wa-pill-active-rule)] bg-[var(--wa-pill-active-bg,var(--wa-bg-hover))] font-medium text-[color:var(--wa-green-text)]" : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]")}>
-              {["waiting", "approvals", "mine", "unassigned"].includes(tab) ? w[tab] : w.moreFilters}
-              {["waiting", "approvals", "mine", "unassigned"].includes(tab) && counts[tab] > 0 && <bdi className="tabular-nums">{counts[tab]}</bdi>}
+              className={cn("inbox-pill flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
+                FILTER_ORDER.slice(visibleFilters).includes(tab) ? "border-[color:var(--wa-pill-active-rule)] bg-[var(--wa-pill-active-bg,var(--wa-bg-hover))] font-medium text-[color:var(--wa-green-text)]" : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]")}>
+              {FILTER_ORDER.slice(visibleFilters).includes(tab) ? w[tab] : w.moreFilters}
+              {FILTER_ORDER.slice(visibleFilters).includes(tab) && <bdi data-testid={`filter-count-${tab}`} className="tabular-nums">{counts[tab] ?? 0}</bdi>}
               <span aria-hidden="true" className="text-[10px]">▾</span>
             </button>
+            )}
             {moreOpen && (
-              <div role="menu" data-testid="tab-more-menu" className="absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
-                {["waiting", "approvals", "mine", "unassigned"].map((id) => (
+              <div role="menu" data-testid="tab-more-menu" className="inbox-menu-in absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
+                {FILTER_ORDER.slice(visibleFilters).map((id) => (
                   <button key={id} type="button" role="menuitemradio" aria-checked={tab === id} data-testid={`tab-${id}`} onClick={() => { setTab(id); setMoreOpen(false); }}
                     className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none", tab === id ? "font-semibold text-[color:var(--wa-green-text)]" : "text-[color:var(--wa-text)]")}>
                     <span className="flex-1">{w[id]}</span>
-                    {counts[id] > 0 && <bdi data-testid="filter-count" className="rounded-full bg-[var(--wa-bg-hover)] px-1.5 py-px text-[12px] tabular-nums">{counts[id]}</bdi>}
+                    <bdi data-testid={`filter-count-${id}`} className="rounded-full bg-[var(--wa-bg-hover)] px-1.5 py-px text-[12px] tabular-nums">{counts[id] ?? 0}</bdi>
                   </button>
                 ))}
               </div>
             )}
+            <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute flex flex-nowrap items-center gap-1.5">
+              {FILTER_ORDER.map((id) => (
+                <span key={id} className="shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px]">{w[id]}<bdi className="ms-1.5 tabular-nums">{counts[id] ?? 0}</bdi></span>
+              ))}
+              <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px]">{w.moreFilters}<span className="text-[10px]">▾</span></span>
+            </div>
           </div>
         )}
       </div>

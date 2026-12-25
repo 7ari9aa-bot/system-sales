@@ -31,7 +31,8 @@ describe("WhatsApp differences fixes (2026-12-25 comparison)", () => {
     expect(out).toContain('data-testid="chat-filters"');
     expect(out).toContain("flex-nowrap");
     expect(out).not.toContain("overflow-x-auto");
-    expect(out).toContain('data-testid="filter-count"');
+    expect(out).toContain('data-testid="filter-count-all"');
+    expect(out).toContain('data-testid="filter-count-unread"');
   });
 
   test("bubble max width is 65% from sm up", () => {
