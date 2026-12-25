@@ -3343,6 +3343,27 @@ class OrderService:
             and not internal_provider
         ):
             raise ValidationError(f"provider {provider!r} is reserved for the ledger's own legs")
+        # SEC03: the staff/manual door (``received_in_shop`` is the HTTP
+        # shape — internal callers pass None) records money received by
+        # hand. Its provider allowlist is {"manual", None}: naming a
+        # gateway spoofed a provider-verified payment. And every
+        # non-cash method needs its reference (approval/transfer
+        # number) — untraceable card/wallet/bank/manual money cannot
+        # be matched to anything staff could ever check. Cash is
+        # physical and exempt; the till's internal legs are untouched.
+        if received_in_shop is not None and not internal_provider:
+            if provider is not None and provider.casefold() != "manual":
+                raise ValidationError(
+                    f"provider {provider!r} cannot be recorded by hand — "
+                    "manual payments name no provider (or 'manual'); "
+                    "gateway money arrives through the provider itself"
+                )
+            provider = "manual" if provider is not None else None
+            if method != "cash" and not (provider_ref or "").strip():
+                raise ValidationError(
+                    f"a {method} payment needs its provider reference "
+                    "(approval / transfer / receipt number)"
+                )
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
@@ -3485,6 +3506,7 @@ class OrderService:
                 "method": method,
                 "amount": str(captured),
                 "currency": order.currency,
+                "provider": payment.provider,
                 "provider_ref": payment.provider_ref,
                 "received_in_shop": received_in_shop,
                 "remaining": str(remaining - captured),
@@ -3817,6 +3839,7 @@ class OrderService:
         *,
         provider_status: str,
         provider_ref: str | None = None,
+        actor_user_id: UUID | None = None,
     ) -> OrderPayment:
         """Resolve an external payment result without retrying the charge.
 
@@ -3824,6 +3847,13 @@ class OrderService:
         here. A captured result applies reservation/order effects exactly once,
         and a captured payment is never downgraded by a later report — see
         ``money.reconciliation_refusal``.
+
+        SEC02: there is deliberately NO HTTP door for this. A staff
+        assertion that "the provider said captured" is invented money —
+        only a verified provider adapter/webhook may report, it must
+        name the provider reference (on the row or in the report, and
+        they must agree), and every status change lands in the audit
+        log with its actor (``None`` = the provider system itself).
         """
         status = _PAYMENT_PROVIDER_STATUSES.get(provider_status.lower())
         if status is None:
@@ -3874,10 +3904,22 @@ class OrderService:
             raise ConflictError(refusal)
         if status == payment.status:
             # Already there: no effect may be applied a second time.
-            if provider_ref:
-                payment.provider_ref = provider_ref
+            # The ref may only be FILLED here, never replaced (the
+            # mismatch check above already refused a different one).
+            if provider_ref and not payment.provider_ref:
+                payment.provider_ref = provider_ref.strip()
                 await session.flush()
             return payment
+        # A status-changing report with no reference anywhere is
+        # unattributable: nothing ties the claim to a provider record
+        # staff could ever check (SEC02).
+        effective_ref = (provider_ref or "").strip() or (payment.provider_ref or "").strip()
+        if not effective_ref:
+            raise ConflictError(
+                "reconciling a payment needs its provider reference — "
+                "an unattributed provider report cannot move money"
+            )
+        previous_status = payment.status
 
         if status == "captured" and payment.status != "authorized":
             # The capture joins the settled side: it may not take the
@@ -3895,20 +3937,41 @@ class OrderService:
                 )
 
         payment.status = status
-        if provider_ref:
-            payment.provider_ref = provider_ref
+        payment.provider_ref = effective_ref
         if status == "captured":
             payment.paid_at = payment.paid_at or _now()
             _IRS3 = _inventory_service().InventoryReservationService
 
-            await _IRS3.convert(session, tenant_id, order.id)
+            await _IRS3.convert(session, tenant_id, order.id, actor_user_id)
             if OrderService._saga_move(order, "paid"):
                 order.process_state = "paid"
             if order.status == "pending":
                 await OrderService._transition(
-                    session, tenant_id, order, "confirmed", note="payment reconciled"
+                    session,
+                    tenant_id,
+                    order,
+                    "confirmed",
+                    by_user_id=actor_user_id,
+                    note="payment reconciled",
                 )
         await session.flush()
+        await write_audit_row(
+            session,
+            tenant_id,
+            actor_user_id,
+            action="order.payment_reconciled",
+            resource_type="order",
+            resource_id=str(order.id),
+            before={"payment_id": str(payment.id), "status": previous_status},
+            after={
+                "payment_id": str(payment.id),
+                "status": status,
+                "provider": payment.provider,
+                "provider_ref": effective_ref,
+                "amount": str(payment.amount),
+                "currency": payment.currency,
+            },
+        )
         # A resolved provider report moved real money (an unknown intent that
         # turned out captured is a capture), so the customer's worth is
         # recomputed — derived, so a no-op when the status change collected

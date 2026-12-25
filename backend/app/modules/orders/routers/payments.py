@@ -1,4 +1,11 @@
-"""Payment and refund endpoints for orders."""
+"""Payment and refund endpoints for orders.
+
+SEC02: there is no HTTP reconcile endpoint. Reconciliation is a
+provider report, not a staff assertion — ``OrderService.reconcile_payment``
+is reachable only from a verified provider adapter/webhook in-process,
+with its reference and an audit row. Staff money moves through the
+manual-payment and COD doors below, which record who typed it.
+"""
 
 from __future__ import annotations
 
@@ -20,17 +27,20 @@ from ._deps import (
 )
 
 
-class PaymentReconciliationRequest(BaseModel):
-    provider_status: str = Field(min_length=1, max_length=31)
-    provider_ref: str | None = Field(default=None, max_length=255)
-
-
 class PaymentCreateRequest(BaseModel):
     method: str = Field(min_length=1, max_length=31)
     amount: Decimal = Field(gt=0)
+    # SEC03 allowlist, enforced in add_payment: this door records money
+    # staff received by hand, so the only provider it may name is
+    # "manual" (or none). Naming a gateway ("stripe", "paymob", ...)
+    # spoofed a provider payment staff could then reconcile/refund as
+    # if a gateway had verified it.
     provider: str | None = Field(default=None, max_length=31)
-    # The reference for card/wallet/bank_transfer money (RRN / approval code
-    # / transfer number), kept on the ledger row staff reconcile against.
+    # The reference for card/wallet/bank_transfer/manual money (RRN /
+    # approval code / transfer number), kept on the ledger row staff
+    # reconcile against. Required for every non-cash method (SEC03):
+    # untraceable non-cash money is invented money. Cash is physical
+    # and exempt.
     provider_ref: str | None = Field(default=None, max_length=255)
     # §47: optional, and only ever to state the obvious. A currency other than
     # the order's is refused rather than converted, so passing it can only
@@ -67,29 +77,6 @@ class CodSettlementRequest(BaseModel):
 class RefundCreateRequest(BaseModel):
     amount: Decimal = Field(gt=0)
     reason: str | None = Field(default=None, max_length=512)
-
-
-@router.post("/orders/{order_id}/payments/{payment_id}/reconcile")
-async def reconcile_payment(
-    order_id: uuid.UUID,
-    payment_id: uuid.UUID,
-    body: PaymentReconciliationRequest,
-    ctx: OrdersMoneyCtx,
-):
-    await _require_not_counter_sale(ctx, order_id)
-    payment = await OrderService.reconcile_payment(
-        ctx.session,
-        ctx.tenant_id,
-        order_id,
-        payment_id,
-        provider_status=body.provider_status,
-        provider_ref=body.provider_ref,
-    )
-    return {
-        "id": str(payment.id),
-        "status": payment.status,
-        "provider_ref": payment.provider_ref,
-    }
 
 
 @router.get("/orders/{order_id}/payments")

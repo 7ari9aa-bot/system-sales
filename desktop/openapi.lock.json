@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 948,
-    "sha256": "1342622f4948e44a81b45c98579b071c5fd37d74ce8ff72b0d86599766799f17",
+    "operations": 947,
+    "sha256": "7f18e96067700c2e9f84a9b7afc0714549db3ae3931271184c4a32d619c03c7b",
     "typed_operations": 485
   },
   "spec": {
@@ -25080,33 +25080,6 @@
             "note"
           ],
           "title": "PaymentOut",
-          "type": "object"
-        },
-        "PaymentReconciliationRequest": {
-          "properties": {
-            "provider_ref": {
-              "anyOf": [
-                {
-                  "maxLength": 255,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Provider Ref"
-            },
-            "provider_status": {
-              "maxLength": 31,
-              "minLength": 1,
-              "title": "Provider Status",
-              "type": "string"
-            }
-          },
-          "required": [
-            "provider_status"
-          ],
-          "title": "PaymentReconciliationRequest",
           "type": "object"
         },
         "PaymentReverseIn": {
@@ -100241,131 +100214,6 @@
           ]
         }
       },
-      "/api/v1/orders/{order_id}/payments/{payment_id}/reconcile": {
-        "post": {
-          "operationId": "reconcile_payment_api_v1_orders__order_id__payments__payment_id__reconcile_post",
-          "parameters": [
-            {
-              "in": "path",
-              "name": "order_id",
-              "required": true,
-              "schema": {
-                "format": "uuid",
-                "title": "Order Id",
-                "type": "string"
-              }
-            },
-            {
-              "in": "path",
-              "name": "payment_id",
-              "required": true,
-              "schema": {
-                "format": "uuid",
-                "title": "Payment Id",
-                "type": "string"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-tenant-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Tenant-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-workspace-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Workspace-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-location-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Location-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "authorization",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Authorization"
-              }
-            }
-          ],
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaymentReconciliationRequest"
-                }
-              }
-            },
-            "required": true
-          },
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {}
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Reconcile Payment",
-          "tags": [
-            "orders"
-          ]
-        }
-      },
       "/api/v1/orders/{order_id}/payments/{payment_id}/refunds": {
         "post": {
           "description": "Refund a captured payment (validated against the captured amount).",
@@ -118230,7 +118078,7 @@
       },
       "/api/v1/privacy/data-requests/{request_id}/execute": {
         "post": {
-          "description": "Execute a data-subject request (access/export/rectify/delete).\n\nDelete is DESTRUCTIVE: the §172 chain tombstones and scrubs the\ncustomer and cannot be undone. Access/export return the customer's\ndata bundle; rectify applies the corrected fields. A request\nexecutes once, from pending/in_progress only.",
+          "description": "Execute a data-subject request (access/export/rectify/delete).\n\nDelete is DESTRUCTIVE: the §172 chain tombstones and scrubs the\ncustomer and cannot be undone. Access/export return the customer's\ndata bundle; rectify applies the corrected fields. A request\nexecutes once, from pending/in_progress only.\n\nPRV11: ``pii:read`` on top of ``customers:write`` — the bundle IS\nthe PII, so a write-only login executing an access/export request\nit opened itself bypassed every §146 redaction.",
           "operationId": "execute_data_request_api_v1_privacy_data_requests__request_id__execute_post",
           "parameters": [
             {

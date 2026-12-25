@@ -42,28 +42,52 @@ def redacted_customer_extra(extra: dict | None) -> dict:
     survive: the acquisition ``source`` and the clienteling sizes /
     preferences. The birthday is PII and stays out. Inside the kept
     values, PII-shaped keys still go at EVERY depth (lists walked
-    too), so a phone smuggled into ``profile.preferences`` cannot
-    ride the allowlist out. The stored row is untouched — this
-    copies, never mutates.
+    too) under ANY spelling (``whatsapp_number``, ``contactMobile``,
+    ``tel_no`` — SEC01), and free-text values are scrubbed, so a
+    phone typed into ``profile.preferences`` prose, used as a dict
+    key, or stored as a bare number cannot ride the allowlist out
+    either. The stored row is untouched — this copies, never mutates.
     """
-    from app.core.field_auth import INTERNAL_FIELDS, PII_FIELDS, SECRET_FIELDS
+    from app.core.field_auth import (
+        INTERNAL_FIELDS,
+        PII_FIELDS,
+        SECRET_FIELDS,
+        is_pii_key,
+        scrub_phone_text,
+    )
 
     blocked = PII_FIELDS | INTERNAL_FIELDS | SECRET_FIELDS | {"birthday", "dob"}
 
-    def clean(value):
+    def clean(value, depth=0):
+        if depth > 8:
+            return None
         if isinstance(value, dict):
             return {
-                key: clean(item) for key, item in value.items() if str(key).lower() not in blocked
+                key: clean(item, depth + 1)
+                for key, item in value.items()
+                if str(key).lower() not in blocked
+                and not is_pii_key(key)
+                # A phone/email used AS the key is the same leak.
+                and scrub_phone_text(key) == str(key)
             }
         if isinstance(value, list):
-            return [clean(item) for item in value]
+            return [clean(item, depth + 1) for item in value]
+        if isinstance(value, str):
+            return scrub_phone_text(value)
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)) and len(str(abs(int(value)))) >= 8:
+            # A bare number with a phone's digit count is a phone.
+            return "[phone hidden]"
         return value
 
     raw = dict(extra or {})
     out: dict = {}
     source = raw.get("source")
     if isinstance(source, str) and source:
-        out["source"] = source
+        scrubbed = scrub_phone_text(source)
+        if scrubbed and scrubbed != "[phone hidden]":
+            out["source"] = scrubbed
     profile = raw.get("profile")
     if isinstance(profile, dict):
         kept = {key: clean(profile[key]) for key in ("sizes", "preferences") if key in profile}

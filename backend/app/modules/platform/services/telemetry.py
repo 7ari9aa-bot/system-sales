@@ -17,6 +17,7 @@ from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.field_auth import scrub_phone_text
 from app.modules.platform.models import OpsAlert, VisitorEvent
 
 _EVENT_TYPES = frozenset({"page_view", "click", "error", "performance", "rage_click"})
@@ -42,6 +43,32 @@ def _ip_hash(ip: str) -> str:
     return hashlib.sha256(salt + ip.encode()).hexdigest()
 
 
+def _clean_url(value: str | None, cap: int) -> str | None:
+    """Origin+path only, contact-shaped runs scrubbed.
+
+    The tracker sends pathname-only, but the endpoint is public: a
+    query string can carry ``?email=`` / ``?token=`` and a dashboard
+    path can embed a phone. Neither belongs in platform telemetry
+    (disclosed retention: 90 days, see docs/PII_DATA_MAP.md).
+    """
+    if not value:
+        return None
+    cleaned = value.split("?", 1)[0].split("#", 1)[0]
+    return scrub_phone_text(cleaned)[:cap] or None
+
+
+def _clean_text(value: object, cap: int) -> str | None:
+    """Free text (click label = element innerText) with contacts scrubbed.
+
+    The tracker runs on dashboard pages too: a clicked customer row's
+    label can be a name + phone. The label's shape is the UX signal;
+    the digits are not.
+    """
+    if value is None:
+        return None
+    return scrub_phone_text(value)[:cap] or None
+
+
 async def record_visitor_event(
     session: AsyncSession, body: Any, *, ip: str | None, user_agent: str | None
 ) -> None:
@@ -52,7 +79,8 @@ async def record_visitor_event(
     capped so a client cannot use telemetry as a storage bucket.
     """
     metadata = {
-        str(key)[:64]: str(value)[:500] for key, value in list((body.metadata or {}).items())[:20]
+        str(key)[:64]: scrub_phone_text(value)[:500]
+        for key, value in list((body.metadata or {}).items())[:20]
     }
     # An expected auth refusal (401 "login required" on /dashboard etc.)
     # is a logged-out visit handled by the login redirect, not a fault —
@@ -66,18 +94,18 @@ async def record_visitor_event(
         kind = str((body.metadata or {}).get("kind") or "error")[:40]
         fire_and_forget(
             f"frontend {kind} error",
-            body.path[:200],
-            detail=str(body.element or "")[:300],
+            (_clean_url(body.path, 200) or "")[:200],
+            detail=(_clean_text(body.element, 300) or "")[:300],
         )
     await session.execute(
         insert(VisitorEvent).values(
             visitor_id=body.visitor_id,
             session_id=body.session_id,
             event_type=body.event_type,
-            path=body.path[:512],
-            url=(body.url or "")[:2048] or None,
-            referrer=(body.referrer or "")[:2048] or None,
-            element=(body.element or "")[:500] or None,
+            path=_clean_url(body.path, 512) or "/",
+            url=_clean_url(body.url, 2048),
+            referrer=_clean_url(body.referrer, 2048),
+            element=_clean_text(body.element, 500),
             status_code=body.status_code,
             duration_ms=body.duration_ms,
             metadata_json=metadata,

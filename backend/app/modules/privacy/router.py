@@ -7,6 +7,10 @@ executed through the deletion-propagation service (the §172 chain).
 
 Reads require ``customers:read``; writes require ``customers:write`` (the
 closest existing codes — no new permission codes are invented).
+Executing a data-subject request additionally requires ``pii:read``
+(PRV11): access/export returns the customer's full PII bundle, and
+rectify/delete rewrite or erase it — ``customers:write`` alone must
+not be a PII exfiltration/erasure door.
 """
 
 from __future__ import annotations
@@ -195,7 +199,15 @@ async def execute_data_request(ctx: WriteCtx, request_id: uuid.UUID):
     customer and cannot be undone. Access/export return the customer's
     data bundle; rectify applies the corrected fields. A request
     executes once, from pending/in_progress only.
+
+    PRV11: ``pii:read`` on top of ``customers:write`` — the bundle IS
+    the PII, so a write-only login executing an access/export request
+    it opened itself bypassed every §146 redaction.
     """
+    if "pii:read" not in ctx.permission_codes:
+        from app.modules.errors import PermissionDeniedError
+
+        raise PermissionDeniedError("missing permission: pii:read")
     request = (
         await ctx.session.execute(
             select(DataSubjectRequest).where(
