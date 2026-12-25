@@ -320,6 +320,12 @@ test("order detail owns a scroll region so its bottom is reachable", async () =>
   expect(scroller.className).toContain("overflow-y-auto");
   expect(scroller.className).toContain("scrollbar-thin");
   expect(scroller.textContent).toContain("الفلوس");
+  // Detail uses the page width (multi-column sections), not a
+  // narrow centred 880px column with giant side voids (HAMED
+  // live, 2026-12-25).
+  const wide = screen.getByTestId("orders-detail-wide");
+  expect(wide.className).not.toContain("max-w-[880px]");
+  expect(wide.className).not.toContain("mx-auto");
 });
 
 test("search goes to the server and into the query", async () => {
@@ -530,7 +536,7 @@ test("counter sale in all: labelled, no actions, sales-log link", async () => {
   // A counter sale is not a delivery: no delivery wording, address,
   // progress steps or collect/COD money language anywhere on it.
   expect(screen.getByText(/بيع كاشير في المحل/)).toBeTruthy();
-  expect(screen.getByText("المدفوع عند الكاشير")).toBeTruthy();
+  expect(screen.getByTestId("orders-money-equation").textContent).toContain("مدفوع عند الكاشير");
   expect(screen.queryByText("عنوان التوصيل")).toBeNull();
   expect(screen.queryByLabelText("تقدم الطلب")).toBeNull();
   expect(screen.queryByText("المتبقي للتحصيل")).toBeNull();
@@ -822,12 +828,14 @@ test("M6: partial COD collection clears amount and reference", async () => {
   expect(screen.getByLabelText("المبلغ المحصّل").value).toBe("");
 });
 
-test("M7: money components show, zero discount/tax lines do not", async () => {
+test("M7: money is one equation, each figure once, zero parts absent", async () => {
   renderPage(`/orders?stage=ship&order=${A}`);
-  await screen.findByText("المجموع الفرعي");
-  expect(screen.getByText("الشحن")).toBeTruthy();
-  expect(screen.queryByText("الخصم")).toBeNull();
-  expect(screen.queryByText("الضريبة")).toBeNull();
+  const eq = await screen.findByTestId("orders-money-equation");
+  expect(eq.textContent).toContain("إجمالي");
+  expect(eq.textContent).toContain("منه شحن");
+  expect(eq.textContent).not.toContain("خصم");
+  expect(eq.textContent).not.toContain("ضريبة");
+  expect(screen.queryByText("المجموع الفرعي")).toBeNull();
 });
 
 test("M5: search input syncs when ?q= changes externally", async () => {
