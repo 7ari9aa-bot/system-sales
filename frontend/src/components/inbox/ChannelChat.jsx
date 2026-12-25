@@ -177,6 +177,7 @@ export default function ChannelChat({
   const [contactDrawerOpen, setContactDrawerOpen] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [igAttachMenuOpen, setIgAttachMenuOpen] = useState(false);
   const messengerImageInput = useRef(null);
   const messengerGifInput = useRef(null);
   const igFileInput = useRef(null);
@@ -388,6 +389,7 @@ export default function ChannelChat({
     setContactDrawerOpen(false);
     setEmojiPickerOpen(false);
     setAttachmentMenuOpen(false);
+    setIgAttachMenuOpen(false);
     setIsRecordingVoice(false);
     setAttachment(null);
     setUploading(false);
@@ -487,7 +489,7 @@ export default function ChannelChat({
 
   return (
     <div
-      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pr-[340px]") : isInstagram ? "rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
+      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pr-[340px]") : isInstagram ? cn("rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]", contactDrawerOpen && "lg:pr-[340px]") : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
       style={isApp ? undefined : { background: th.chatBg }}
     >
       {isWhatsApp ? (
@@ -673,7 +675,7 @@ export default function ChannelChat({
       )}
 
       {!isWhatsApp && (
-        <div className="scrollbar-thin flex shrink-0 flex-nowrap items-center justify-end gap-2 overflow-x-auto border-b border-border/60 bg-card px-3 py-1.5 [&>*]:shrink-0">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border/60 bg-card px-3 py-1.5 [&>*]:shrink-0">
           <InboxToolsRow
             conversation={conversation}
             channel={conversation.channel || channel?.id}
@@ -792,15 +794,27 @@ export default function ChannelChat({
       >
         {loadingOlderMessages && <div role="status" className="py-2 text-center text-[11.5px] text-muted-foreground">{t("common.loading")}</div>}
         {isInstagram && !hasOlderMessages && !loadingMessages && !searchQuery.trim() && (
-          <div data-testid="ig-thread-intro" className="flex flex-col items-center px-4 pb-6 pt-8 text-center">
-            <IgAvatar src={conversation.avatarUrl} size={96} />
-            <p dir="auto" className="mt-3 flex items-center gap-1 text-[20px] font-semibold text-[var(--ig-text)]">{conversation.customer}{conversation.verified && <IgVerified size={14} />}</p>
-            <p className="text-[14px] text-[var(--ig-secondary)]"><span dir="ltr">{String(conversation.handle || "").replace(/^@/, "") || "Instagram"}</span> · Instagram</p>
-            {onViewProfile && <button type="button" onClick={onViewProfile} className="ig-fill mt-4 inline-flex h-8 items-center rounded-[8px] px-4 text-[14px] font-semibold leading-[18px] text-[var(--ig-text)] [--ig-fill:var(--ig-button)] [--ig-fill-hover:var(--ig-button-hover)]">{lang === "ar" ? "عرض الملف الشخصي" : "View profile"}</button>}
+          <div data-testid="ig-thread-intro" className="flex flex-col items-center px-4 pb-2 pt-3 text-center">
+            <IgAvatar src={conversation.avatarUrl} size={48} />
+            <p dir="auto" className="mt-1.5 flex max-w-full items-center gap-1 break-words text-[15px] font-semibold text-[var(--ig-text)]">{conversation.customer}{conversation.verified && <IgVerified size={14} />}</p>
+            <p className="text-[13px] text-[var(--ig-secondary)]"><span dir="ltr">{String(conversation.handle || "").replace(/^@/, "") || "Instagram"}</span> · Instagram</p>
+            {onViewProfile && <button type="button" onClick={onViewProfile} className="ig-fill mt-2.5 inline-flex h-8 items-center rounded-[8px] px-4 text-[14px] font-semibold leading-[18px] text-[var(--ig-text)] [--ig-fill:var(--ig-button)] [--ig-fill-hover:var(--ig-button-hover)]">{lang === "ar" ? "عرض الملف الشخصي" : "View profile"}</button>}
           </div>
         )}
         {loadingMessages && (conversation.messages || []).length === 0 && (
-          <div className="py-10 text-center text-[12.5px] text-muted-foreground">{t("common.loading")}</div>
+          <div role="status" aria-label={t("common.loading")} data-testid="messages-loading" className="mx-auto w-full max-w-[560px] space-y-2.5 py-4">
+            {[58, 42, 66].map((width, index) => (
+              <div key={width} aria-hidden="true" className={cn("flex", index === 1 ? "justify-end" : "justify-start")}>
+                <span className="block h-9 animate-pulse rounded-[18px] bg-[var(--ig-fill)]" style={{ width: `${width}%` }} />
+              </div>
+            ))}
+            <span aria-hidden="true" className="flex gap-1 px-2 pt-1">
+              <span className="inbox-typing-dot h-1.5 w-1.5 rounded-full bg-[var(--ig-secondary)]" />
+              <span className="inbox-typing-dot h-1.5 w-1.5 rounded-full bg-[var(--ig-secondary)]" />
+              <span className="inbox-typing-dot h-1.5 w-1.5 rounded-full bg-[var(--ig-secondary)]" />
+            </span>
+            <span className="sr-only">{t("common.loading")}</span>
+          </div>
         )}
         {messagesError && (
           <div role="alert" className="mx-auto mb-3 max-w-lg rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-center text-[12.5px] text-destructive">
@@ -816,7 +830,7 @@ export default function ChannelChat({
             <div dir="auto" className="text-[17px] font-bold text-[var(--ms-text)]">{conversation.customer || conversation.name}</div>
           </div>
         )}
-        {!isMessenger && !loadingMessages && !messagesError && (conversation.messages || []).length === 0 && (
+        {!isMessenger && !loadingMessages && !messagesError && (conversation.messages || []).length === 0 && !isInstagram && (
           <div className="py-10 text-center text-[12.5px] text-muted-foreground">
             {t("inbox.noMessages", "No messages are available for this conversation yet.")}
           </div>
@@ -866,6 +880,7 @@ export default function ChannelChat({
                 onRetry={onRetryMessage ? handleRetryFailed : undefined}
                 onOpenImage={setViewerId}
                 showSeen={isInstagram && m.status === "read" && m.id === lastSentId}
+                showSent={isInstagram && ["sent", "delivered"].includes(m.status) && m.id === lastSentId}
                 messengerRow={messengerRow}
                 instagramRow={instagramRow}
                 messengerTheme={messengerTheme}
@@ -896,7 +911,7 @@ export default function ChannelChat({
             }}
             aria-label={lang === "ar" ? "الانتقال لآخر الرسائل" : "Jump to latest messages"}
             title={lang === "ar" ? "الانتقال لآخر الرسائل" : "Jump to latest messages"}
-            className="pointer-events-auto absolute -top-14 end-4 grid h-10 w-10 place-items-center rounded-full bg-[var(--wa-bg-panel)] text-[var(--wa-text-icon)] shadow-[0_1px_4px_var(--ch-shadow-strong)] transition-colors hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wa-green)]"
+            className="inbox-press pointer-events-auto absolute -top-14 end-4 grid h-10 w-10 place-items-center rounded-full bg-[var(--wa-bg-panel)] text-[var(--wa-text-icon)] shadow-[0_1px_4px_var(--ch-shadow-strong)] transition-colors hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wa-green)]"
           >
             <ChevronDownIcon size={24} />
             {unreadSince(conversation.messages, lastSeenId) > 0 && (
@@ -916,6 +931,7 @@ export default function ChannelChat({
         onPickSticker={isWhatsApp ? (file) => { setEmojiPickerOpen(false); pickFile(file, { asSticker: true }); } : undefined}
         lang={lang}
         isWhatsApp={isWhatsApp}
+        closeOnSelect={isInstagram}
       />
 
       <ChannelAttachmentMenu
@@ -1201,7 +1217,7 @@ export default function ChannelChat({
             </div>
           )}
           {quickOpen && <IgQuickReplies items={quickReplies} onChange={setQuickReplies} onClose={() => setQuickOpen(false)} lang={lang} />}
-          <div dir="ltr" className="flex min-h-[46px] items-end gap-1 rounded-[23px] border border-[var(--ig-border)] bg-[var(--ig-bg)] px-3 py-0.5">
+          <div dir={lang === "ar" ? "rtl" : "ltr"} data-testid="ig-composer" className="inbox-composer flex min-h-[46px] items-end gap-1 rounded-[23px] border border-[var(--ig-border)] bg-[var(--ig-bg)] px-3 py-0.5">
             <button
               type="button"
               onClick={() => setEmojiPickerOpen((v) => !v)}
@@ -1214,27 +1230,48 @@ export default function ChannelChat({
             <AutoTextarea
               value={text}
               onChange={setText}
-              dir={lang === "ar" ? "rtl" : "ltr"}
+              dir="auto"
               onSubmit={() => { void submitMessage(); }}
               placeholder={t("inbox.typeMessage")}
               ariaLabel={t("inbox.typeMessage")}
               disabled={sending}
-              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2.5 text-[13px] text-[var(--ig-ink)] outline-none placeholder:text-[var(--ig-faint)]", lang === "ar" ? "text-right" : "text-left")}
+              className="no-scrollbar min-w-0 flex-1 bg-transparent px-2 py-2.5 text-start text-[13px] text-[var(--ig-ink)] outline-none placeholder:text-[var(--ig-faint)]"
             />
             {!text.trim() ? (
               <div className="flex items-center gap-1">
                 <input ref={igFileInput} type="file" accept={IG_ACCEPT} hidden data-testid="ig-chat-file-input"
                   onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile(f); }} />
-                <button
-                  type="button"
-                  onClick={() => igFileInput.current?.click()}
-                  disabled={sending || uploading}
-                  aria-label={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
-                  title={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors disabled:opacity-50"
-                >
-                  <ImageIcon className="h-[19px] w-[19px]" />
-                </button>
+                <span className="relative shrink-0">
+                  <button
+                    type="button"
+                    data-testid="ig-attach-button"
+                    aria-haspopup="menu"
+                    aria-expanded={igAttachMenuOpen}
+                    onClick={() => setIgAttachMenuOpen((v) => !v)}
+                    disabled={sending || uploading}
+                    aria-label={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
+                    title={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors disabled:opacity-50"
+                  >
+                    <ImageIcon className="h-[19px] w-[19px]" />
+                  </button>
+                  {igAttachMenuOpen && (
+                    <span role="menu" aria-label={lang === "ar" ? "خيارات المرفقات" : "Attachment options"} data-testid="ig-attach-menu"
+                      className="inbox-menu-in absolute bottom-11 end-0 z-40 block w-[220px] overflow-hidden rounded-xl bg-white py-1.5 text-[14px] text-[var(--ig-ink)] shadow-xl ring-1 ring-[var(--ig-border)]">
+                      {[
+                        ["media", lang === "ar" ? "صور وفيديو" : "Photos & videos", ".jpg,.jpeg,.png,.mp4,.mov,.webm,.ogg,.avi"],
+                        ["document", lang === "ar" ? "ملف PDF" : "PDF file", ".pdf"],
+                        ["audio", lang === "ar" ? "ملف صوتي" : "Audio file", ".aac,.m4a,.wav"],
+                      ].map(([id, label, accept]) => (
+                        <button key={id} type="button" role="menuitem" data-testid={`ig-attach-${id}`}
+                          className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--ig-hover)]"
+                          onClick={() => { setIgAttachMenuOpen(false); if (igFileInput.current) { igFileInput.current.accept = accept; igFileInput.current.click(); } }}>
+                          {label}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </span>
                 <button
                   type="button"
                   data-testid="ig-send-voice"
@@ -1738,7 +1775,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   );
 }
 
-function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
+function Bubble({ m, showSeen = false, showSent = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
   const out = m.side === "out";
   const isAudio = m.mediaType === "audio" || String(m.text || "").startsWith("🎤");
   // F22: same allowlist as the Messenger branch — an unsafe stored URL
@@ -1860,7 +1897,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
   }
 
   if (_isInstagram) {
-    return <InstagramBubble m={m} th={th} lang={_lang} group={instagramRow} peerName={_conversation?.customer || ""} showSeen={showSeen} onOpenImage={onOpenImage} onReply={onReply && !m.unsaved ? onReply : undefined} onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined} />;
+    return <InstagramBubble m={m} th={th} lang={_lang} group={instagramRow} peerName={_conversation?.customer || ""} peerAvatarUrl={_conversation?.avatarUrl || ""} peerInitials={_conversation?.initials || ""} showSeen={showSeen} showSent={showSent} onOpenImage={onOpenImage} onReply={onReply && !m.unsaved ? onReply : undefined} onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined} />;
   }
 
   if (isTelegram) {
@@ -2078,7 +2115,8 @@ function AutoTextarea({ value, onChange, onSubmit, dir, placeholder, ariaLabel, 
       placeholder={placeholder}
       aria-label={ariaLabel}
       disabled={disabled}
-      className={cn("max-h-[120px] resize-none overflow-y-auto", className)}
+      style={{ scrollbarWidth: "none" }}
+      className={cn("no-scrollbar max-h-[120px] resize-none overflow-y-auto", className)}
     />
   );
 }

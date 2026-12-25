@@ -83,7 +83,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="chat-filters">
+          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-2.5" data-testid="chat-filters">
             {tabs.map((id) => (
               <button
                 key={id}

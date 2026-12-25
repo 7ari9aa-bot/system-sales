@@ -100,6 +100,7 @@ export default function ChannelEmojiStickerPicker({
   onPickSticker,
   lang = "ar",
   isWhatsApp = false,
+  closeOnSelect = false,
 }) {
   const [activeTab, setActiveTab] = useState("emoji");
   const [activeCategory, setActiveCategory] = useState("smileys");
@@ -129,11 +130,11 @@ export default function ChannelEmojiStickerPicker({
       role="dialog"
       aria-label={isAr ? "لوحة الرموز" : "Emoji picker"}
       className={cn(
-        "absolute bottom-16 start-3 z-40 rounded-2xl shadow-2xl border flex flex-col overflow-hidden animate-in fade-in-50 zoom-in-95",
-        isWhatsApp ? "w-[min(560px,calc(100%-1.5rem))]" : "w-[min(20rem,calc(100%-1.5rem))] sm:w-96",
+        "inbox-menu-in absolute bottom-16 start-3 z-40 rounded-2xl shadow-2xl border flex flex-col overflow-hidden",
+        isWhatsApp ? "w-[min(560px,calc(100%-1.5rem))]" : "w-[min(340px,calc(100%-1.5rem))]",
         isWhatsApp ? "bg-[var(--wa-bg-panel)] border-[color:var(--wa-divider)] text-[color:var(--wa-text)]" : "bg-card border-border"
       )}
-      style={{ height: isWhatsApp ? "min(420px, 62dvh)" : 320 }} data-testid="emoji-panel"
+      style={{ height: isWhatsApp ? "min(420px, 62dvh)" : "min(340px, 58dvh)" }} data-testid="emoji-panel"
     >
       {/* Top Header Tabs */}
       <div className={cn("flex items-center justify-between border-b px-2 py-1.5", isWhatsApp ? "border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)]" : "border-border/80 bg-surface/50")}>
@@ -182,7 +183,7 @@ export default function ChannelEmojiStickerPicker({
               <button
                 key={idx}
                 type="button"
-                onClick={() => onSelectEmoji(emoji)}
+                onClick={() => { onSelectEmoji(emoji); if (closeOnSelect) onClose?.(); }}
                 className={cn("h-9 w-9 rounded-lg flex items-center justify-center transition-transform hover:scale-125", isWhatsApp ? "hover:bg-[var(--wa-bg-hover)]" : "hover:bg-surface")}
               >
                 {emoji}

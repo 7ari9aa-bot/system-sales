@@ -45,7 +45,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
       <input ref={stickerRef} type="file" accept="image/webp" className="hidden" data-testid="attach-input-sticker" onChange={choose(true)} />
       {open && (
         <div ref={ref} role="menu" aria-label={w.menu} data-testid="attach-menu" dir={lang === "ar" ? "rtl" : "ltr"}
-          className="absolute bottom-full left-0 z-30 mb-2 w-[240px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] py-2 shadow-[0_2px_12px_rgba(11,20,26,0.25)]">
+          className="inbox-menu-in absolute bottom-full left-0 z-30 mb-2 w-[240px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] py-2 shadow-[0_2px_12px_rgba(11,20,26,0.25)]">
           <button type="button" role="menuitem" className={item} data-testid="attach-document" onClick={() => docRef.current?.click()}>
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-doc)] text-white"><FileIcon size={20} /></span>{w.document}
           </button>

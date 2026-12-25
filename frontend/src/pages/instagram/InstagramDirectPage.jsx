@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ChannelChat from "@/components/inbox/ChannelChat";
 import IgAvatar from "@/components/instagram/IgAvatar";
@@ -6,6 +6,7 @@ import { IG, igShortTime } from "@/components/instagram/igTheme";
 import { IgArchive, IgBack, IgMessenger, IgMore, IgMuted, IgPin, IgSearch } from "@/components/instagram/igIcons";
 import { cn } from "@/lib/utils";
 import { useInstagramData } from "./useInstagramData";
+import { contextMenuPosition } from "@/components/inbox/whatsapp/contextMenuPosition";
 
 const folderOf = (row) => {
   const folder = row.folder || "primary";
@@ -13,22 +14,30 @@ const folderOf = (row) => {
 };
 
 function ThreadRow({ row, active, lang, onOpen, onChange }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPoint, setMenuPoint] = useState(null);
+  const menuOpen = menuPoint !== null;
+  const menuRef = useRef(null);
+  const [menuPos, setMenuPos] = useState(null);
+  useEffect(() => {
+    if (!menuOpen || !menuRef.current) { setMenuPos(null); return; }
+    const r = menuRef.current.getBoundingClientRect();
+    setMenuPos(contextMenuPosition({ x: menuPoint.x, y: menuPoint.y, width: r.width, height: r.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
+  }, [menuOpen, menuPoint]);
   const isArabic = lang === "ar";
   const unread = row.unread > 0 || row.markedUnread;
   const when = igShortTime(row.lastAt, lang);
   const mutedNow = Boolean(row.mutedUntil) && new Date(row.mutedUntil) > new Date();
-  const act = (body) => { setMenuOpen(false); onChange(row, body); };
+  const act = (body) => { setMenuPoint(null); onChange(row, body); };
   const item = "block w-full px-4 py-3 text-start text-[14px] hover:bg-[var(--ig-hover)]";
   return (
-    <div className={cn("group relative mx-2 flex items-center rounded-[12px]", active ? "bg-[var(--ig-hover)]" : "hover:bg-[var(--ig-hover)]")}>
+    <div onContextMenu={(e) => { e.preventDefault(); setMenuPoint({ x: e.clientX, y: e.clientY }); }} className={cn("inbox-row group relative mx-2 flex items-center rounded-[12px]", active ? "bg-[var(--ig-hover)]" : "hover:bg-[var(--ig-hover)]")}>
       <button type="button" onClick={onOpen} aria-pressed={active} aria-label={row.customer}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-4 py-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ig-accent)]">
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-3 py-2 pe-11 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ig-accent)]">
         <IgAvatar src={row.avatarUrl} size={56} ring={row.hasStory} />
         <span className="min-w-0 flex-1">
-          <span dir="auto" className={cn("block truncate text-[14px] leading-[18px]", unread ? "font-semibold" : "font-normal")}>{row.customer}</span>
+          <span dir="auto" title={row.customer} className={cn("block truncate text-[14px] leading-[18px]", unread ? "font-semibold" : "font-normal")}>{row.customer}</span>
           <span className={cn("mt-0.5 flex min-w-0 items-center gap-1 text-[12px] leading-4", unread ? "font-semibold text-[var(--ig-text)]" : "text-[var(--ig-secondary)]")}>
-            <span dir="auto" className="truncate">{row.preview}</span>
+            <span dir="auto" title={row.preview} className="min-w-0 truncate">{row.lastDirection === "outbound" ? `${isArabic ? "أنت" : "You"}: ${row.preview}` : row.preview}</span>
             {when && <><span aria-hidden="true">·</span><span className="shrink-0">{when}</span></>}
           </span>
         </span>
@@ -36,12 +45,12 @@ function ThreadRow({ row, active, lang, onOpen, onChange }) {
         {mutedNow && <span aria-label={isArabic ? "مكتومة" : "Muted"} style={{ color: IG.secondary }}><IgMuted size={16} /></span>}
         {unread && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: IG.blue }} aria-label={isArabic ? "غير مقروءة" : "Unread"} />}
       </button>
-      <button type="button" aria-label={isArabic ? "المزيد" : "More"} aria-expanded={menuOpen} data-testid="ig-row-more" onClick={() => setMenuOpen((v) => !v)}
-        className={cn("me-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-[var(--ig-border)] focus-visible:opacity-100 group-hover:opacity-100", menuOpen ? "opacity-100" : "opacity-60")}><IgMore size={20} /></button>
+      <button type="button" aria-label={isArabic ? "المزيد" : "More"} aria-expanded={menuOpen} data-testid="ig-row-more" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuPoint(menuOpen ? null : { x: r.left, y: r.bottom + 4 }); }}
+        className={cn("inbox-press absolute end-1 grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[var(--ig-border)] focus-visible:opacity-100 group-hover:opacity-100", menuOpen ? "opacity-100" : "opacity-60")}><IgMore size={20} /></button>
       {menuOpen && (
         <>
-          <button type="button" aria-label={isArabic ? "إغلاق" : "Close"} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} />
-          <div role="menu" data-testid="ig-row-menu" className="absolute end-3 top-12 z-20 w-56 overflow-hidden rounded-xl bg-white py-1 shadow-[0_4px_12px_rgba(0,0,0,.15)]">
+          <button type="button" aria-label={isArabic ? "إغلاق" : "Close"} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuPoint(null)} />
+          <div ref={menuRef} role="menu" data-testid="ig-row-menu" className="inbox-menu-in fixed z-50 w-56 overflow-hidden rounded-xl bg-white py-1 shadow-[0_4px_12px_rgba(0,0,0,.15)]" style={menuPos ? { left: menuPos.left, top: menuPos.top } : { left: menuPoint.x, top: menuPoint.y, visibility: "hidden" }}>
             <button role="menuitem" type="button" className={item} data-testid="ig-row-pin" onClick={() => act({ pinned: !row.pinnedAt })}>{row.pinnedAt ? (isArabic ? "إلغاء التثبيت" : "Unpin") : (isArabic ? "تثبيت" : "Pin")}</button>
             <button role="menuitem" type="button" className={item} data-testid="ig-row-mute" onClick={() => act({ mute: mutedNow ? "off" : "always" })}>{mutedNow ? (isArabic ? "إلغاء الكتم" : "Unmute") : (isArabic ? "كتم" : "Mute")}</button>
             <button role="menuitem" type="button" className={item} data-testid="ig-row-unread" onClick={() => act({ marked_unread: !row.markedUnread })}>{row.markedUnread ? (isArabic ? "تعليم كمقروءة" : "Mark as read") : (isArabic ? "تعليم كغير مقروءة" : "Mark as unread")}</button>
@@ -157,7 +166,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
             </div>
           )}
           {!loadingInbox && !inboxLoadError && rows.length === 0 && (
-            <p className="px-6 py-10 text-center text-[14px]" style={{ color: IG.secondary }}>
+            <p data-testid="inbox-empty-text" className="px-6 py-10 text-center text-[14px]" style={{ color: IG.secondary }}>
               {query ? (isArabic ? "لا توجد نتائج." : "No results.") : igNotConnected ? (isArabic ? "إنستجرام غير مربوط بعد، فلا توجد رسائل تظهر هنا." : "Instagram isn't connected yet, so there are no messages to show.") : showingArchive ? (isArabic ? "لا توجد محادثات مؤرشفة." : "No archived chats.") : showingRequests ? (isArabic ? "لا توجد طلبات مراسلة." : "No message requests.") : folder === "general" ? (isArabic ? "لا توجد رسائل في العامة." : "No messages in General.") : (isArabic ? "لا توجد رسائل بعد." : "No messages yet.")}
             </p>
           )}
@@ -170,12 +179,12 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
         </div>
       </section>
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col", threadId ? "flex" : "hidden md:flex")}>
-        {threadId && open && current?.id === open.id
+        {threadId && open && current?.id === open.id && !(query.trim() && rows.length === 0)
           ? <InstagramThread data={data} onBack={() => navigate(showingArchive ? "/instagram/direct/archived" : folder === "requests" ? "/instagram/direct/requests" : folder === "general" ? "/instagram/direct/general" : "/instagram/direct/inbox")} />
           : threadId && !loadingInbox && !open
             ? <p role="alert" className="m-auto p-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "هذه المحادثة غير موجودة." : "This chat isn't available."} <Link className="font-semibold" style={{ color: IG.blue }} to="/instagram/direct/inbox">{isArabic ? "رجوع للرسائل" : "Back to messages"}</Link></p>
             : loadingInbox
-              ? <div role="status" aria-label={t("common.loading")} data-testid="ig-pane-skeleton" className="grid h-full place-items-center p-8"><span aria-hidden="true" className="h-24 w-24 animate-pulse rounded-full bg-[var(--ig-fill)]" /></div>
+              ? <div role="status" aria-label={t("common.loading")} data-testid="ig-pane-skeleton" className="grid h-full place-items-center p-8"><span aria-hidden="true" className="h-14 w-14 animate-pulse rounded-full bg-[var(--ig-fill)]" /></div>
               : <EmptyThread lang={lang} requests={showingRequests} notConnected={igNotConnected} />}
       </div>
     </div>

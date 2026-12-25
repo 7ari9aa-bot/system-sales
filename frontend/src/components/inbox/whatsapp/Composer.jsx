@@ -49,7 +49,7 @@ export default function Composer({
     el.style.height = `${Math.min(el.scrollHeight, line * rowsFor(value) + 22)}px`;
   }, [value]);
 
-  const iconBtn = "grid h-10 w-10 shrink-0 place-items-center rounded-full text-[color:var(--wa-text-icon)] transition-colors hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] disabled:opacity-50";
+  const iconBtn = "inbox-press grid h-10 w-10 shrink-0 place-items-center rounded-full text-[color:var(--wa-text-icon)] transition-colors hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] disabled:opacity-50";
 
   if (closed) {
     return (
@@ -79,7 +79,7 @@ export default function Composer({
       )}
 
       <div className="px-2 pb-2.5 pt-1.5 sm:px-3 sm:pb-3">
-      <div dir="ltr" data-testid="composer-capsule" className="flex min-h-[52px] items-end gap-0 rounded-[28px] bg-[var(--wa-bg-capsule)] px-1 py-1 sm:gap-0.5 sm:px-2 shadow-[0_1px_3px_rgba(11,20,26,0.13)]">
+      <div dir="ltr" data-testid="composer-capsule" className="inbox-composer flex min-h-[52px] items-end gap-0 rounded-[28px] bg-[var(--wa-bg-capsule)] px-1 py-1 sm:gap-0.5 sm:px-2 shadow-[0_1px_3px_rgba(11,20,26,0.13)]">
         <span className="relative shrink-0">
           <button type="button" disabled={disabled} onClick={() => setMenuOpen((v) => !v)} aria-label={w.attach} aria-haspopup="menu" aria-expanded={menuOpen} title={w.attach} data-testid="composer-attach" className={iconBtn}><PaperclipIcon size={24} /></button>
           </span>
@@ -103,7 +103,8 @@ export default function Composer({
             readOnly={sending || disabled}
             disabled={disabled}
             title={disabled ? disabledReason : undefined}
-            className="block max-h-[122px] w-full resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-none border-0 bg-transparent px-1.5 py-[13px] sm:px-2 text-[15px] leading-5 text-[color:var(--wa-text)] placeholder:text-[color:var(--wa-text-secondary)] focus:outline-none"
+            style={{ scrollbarWidth: "none" }}
+            className="no-scrollbar block max-h-[122px] w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent px-1.5 py-[13px] sm:px-2 text-[15px] leading-5 text-[color:var(--wa-text)] placeholder:text-[color:var(--wa-text-secondary)] focus:outline-none"
           />
           {warn && (
             <div data-testid="composer-count" aria-live="polite" className={cn("px-1 pt-0.5 text-end text-[12px]", warn.over ? "text-[color:var(--wa-danger)]" : "text-[color:var(--wa-text-secondary)]")}>
@@ -112,7 +113,7 @@ export default function Composer({
           )}
         </div>
         {value.trim() ? (
-          <button type="button" onClick={() => canSend && onSend()} disabled={!canSend} aria-label={sending ? w.sending : w.send} title={w.send} data-testid="composer-send" className={iconBtn}>
+          <button type="button" onClick={() => canSend && onSend()} disabled={!canSend} aria-label={sending ? w.sending : w.send} title={w.send} data-testid="composer-send" className={`${iconBtn} inbox-send-pop`}>
             <SendIcon size={24} className={lang === "ar" ? "-scale-x-100" : undefined} />
           </button>
         ) : (

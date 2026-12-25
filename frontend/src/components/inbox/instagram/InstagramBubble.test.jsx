@@ -33,9 +33,9 @@ describe("instagramKind", () => {
 });
 
 describe("InstagramBubble", () => {
-  test("our message is Instagram blue with 18px corners, theirs is grey", () => {
+  test("our message is the Instagram gradient with 18px corners, theirs is grey", () => {
     const mine = html({ side: "out", text: "hello" });
-    expect(mine).toMatch(/background:\s*#4A5DF9|background:rgb\(74, 93, 249\)/i);
+    expect(mine).toContain("linear-gradient(135deg,#4a5df9");
     expect(mine).toContain("border-radius:18px");
     expect(html({ text: "hello" })).toMatch(/background:\s*#F3F5F7|background:rgb\(243, 245, 247\)/i);
   });
