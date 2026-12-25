@@ -62,6 +62,9 @@ from app.modules.conversations.routers.webchat import (
     webchat_inbound,
     webchat_list_messages,
 )
+from app.modules.conversations.routers.webchat import (
+    staff_router as _webchat_staff_router,
+)
 from app.modules.conversations.routers.webhooks import (
     _WEBHOOK_CHANNELS,
     channel_webhook,
@@ -90,6 +93,7 @@ router.routes.extend(_whatsapp_flows_router.routes)
 router.routes.extend(_whatsapp_commerce_router.routes)
 router.routes.extend(_whatsapp_account_router.routes)
 router.routes.extend(_whatsapp_platform_router.routes)
+router.routes.extend(_webchat_staff_router.routes)
 
 __all__ = [
     "AssignRequest",

@@ -62,6 +62,7 @@ import WhatsAppTemplatesManager from "./WhatsAppTemplatesManager";
 import WhatsAppFlowsCatalog from "./WhatsAppFlowsCatalog";
 import WhatsAppBusinessProfile from "./WhatsAppBusinessProfile";
 import WhatsAppPlatform from "./WhatsAppPlatform";import InboxToolsSettings from "./InboxToolsSettings";
+import WebchatSettings from "./WebchatSettings";
 
 /** The six channels, in the order HAMED named them. */
 export const CHANNEL_ORDER = ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"];
@@ -171,11 +172,11 @@ function lines(text, max) {
     .slice(0, max);
 }
 
-/** The hosted website-chat embed: an iframe bubble served by FIHRIST. */
+/** The hosted website-chat embed: a loader script whose iframe is
+ * bubble-sized while closed, so it never blocks shop-page clicks. */
 export function webchatSnippet(publicKey, lang = "ar") {
   const origin = typeof window !== "undefined" ? window.location.origin : "https://fihrist.world";
-  const src = `${origin}/webchat-widget.html?key=${encodeURIComponent(publicKey)}&lang=${lang === "en" ? "en" : "ar"}`;
-  return `<iframe src="${src}" title="FIHRIST chat" style="position:fixed;bottom:0;inset-inline-end:0;width:392px;max-width:100vw;height:620px;max-height:100vh;border:0;background:transparent;z-index:2147483000" loading="lazy"></iframe>`;
+  return `<script src="${origin}/webchat-loader.js" data-key="${publicKey}" data-lang="${lang === "en" ? "en" : "ar"}" async></script>`;
 }
 
 export const CHANNEL_SECTIONS = ["list", "messenger", "whatsapp-templates", "whatsapp-profile", "manual", "inbox-tools"];
@@ -750,6 +751,9 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                             {copiedTarget === "webchat-snippet" ? t("channels.copied") : t("inboxTools.webchat.snippet")}
                           </SettingsButton>
                         </div>
+                      )}
+                      {channel.id === "webchat" && channel.publicKey && (
+                        <WebchatSettings isAr={isAr} />
                       )}
                       {channel.id === "webchat" && !channel.publicKey && (
                         <p data-testid="rd-webchat-widget-note" className="mb-2 text-[12px] leading-5 text-muted-foreground">

@@ -126,6 +126,11 @@ _IMPORT_UPLOAD_PATH = re.compile(r"^/imports/sessions$")
 # largest kind WhatsApp carries that we accept (a document).
 MAX_CONVERSATION_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024
 _CONVERSATION_MEDIA_UPLOAD_PATH = re.compile(r"^/conversations/[0-9a-fA-F-]{36}/media$")
+# A website visitor's file is the raw body too, up to the largest kind the
+# widget accepts (video/document). Without this the 1 MiB default refused
+# every real photo while the widget advertised 10-25 MB.
+MAX_WEBCHAT_UPLOAD_BYTES = 25 * 1024 * 1024
+_WEBCHAT_UPLOAD_PATH = re.compile(r"^/webchat/[^/]+/uploads$")
 # A post for Instagram: up to 10 JPEGs of 8 MB sent as base64 inside one JSON body (4/3 of the file
 # size), about 107 MiB. Under the 1 MiB default every real photo was refused with 413. 112 MiB holds
 # the largest post the publish screen allows; tests/test_body_limit_social_posts.py checks that.
@@ -469,6 +474,8 @@ class BodySizeLimitMiddleware:
             route_path
         ):
             max_bytes = MAX_CONVERSATION_MEDIA_UPLOAD_BYTES
+        elif scope.get("method") == "POST" and _WEBCHAT_UPLOAD_PATH.fullmatch(route_path):
+            max_bytes = MAX_WEBCHAT_UPLOAD_BYTES
         elif scope.get("method") == "POST" and _SOCIAL_POST_PATH.fullmatch(route_path):
             max_bytes = MAX_SOCIAL_POST_BYTES
         elif scope.get("method") == "POST" and _FACEBOOK_POST_PATH.fullmatch(route_path):

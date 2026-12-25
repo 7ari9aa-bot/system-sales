@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 922,
-    "sha256": "56058de0492eedcd55f06e5d774809b62622003e6fcbecc4e670d3468d926363",
+    "operations": 934,
+    "sha256": "7492a1a8577a868f778dc66b792f145c15a718fd2fac3b60c8d8e0e8cfb94f90",
     "typed_operations": 485
   },
   "spec": {
@@ -9447,6 +9447,33 @@
             "name"
           ],
           "title": "CreateWarehouseRequest",
+          "type": "object"
+        },
+        "CsatRequest": {
+          "properties": {
+            "comment": {
+              "anyOf": [
+                {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Comment"
+            },
+            "rating": {
+              "maximum": 5.0,
+              "minimum": 1.0,
+              "title": "Rating",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rating"
+          ],
+          "title": "CsatRequest",
           "type": "object"
         },
         "CsvImportRequest": {
@@ -36964,6 +36991,17 @@
           "title": "TransportResponse",
           "type": "object"
         },
+        "TypingRequest": {
+          "properties": {
+            "typing": {
+              "default": true,
+              "title": "Typing",
+              "type": "boolean"
+            }
+          },
+          "title": "TypingRequest",
+          "type": "object"
+        },
         "UnreadCount": {
           "description": "The bell's badge.",
           "properties": {
@@ -37996,9 +38034,21 @@
         },
         "WebchatInbound": {
           "properties": {
+            "attachment_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attachment Id"
+            },
             "body": {
+              "default": "",
               "maxLength": 4096,
-              "minLength": 1,
               "title": "Body",
               "type": "string"
             },
@@ -38014,6 +38064,42 @@
               ],
               "title": "Client Message Id"
             },
+            "page_context": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Context"
+            },
+            "page_origin": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Origin"
+            },
+            "visitor_email": {
+              "anyOf": [
+                {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Visitor Email"
+            },
             "visitor_name": {
               "anyOf": [
                 {
@@ -38025,11 +38111,32 @@
                 }
               ],
               "title": "Visitor Name"
+            },
+            "visitor_phone": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Visitor Phone"
+            },
+            "website": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Website"
             }
           },
-          "required": [
-            "body"
-          ],
           "title": "WebchatInbound",
           "type": "object"
         },
@@ -39251,6 +39358,17 @@
           "title": "WhatsAppSyncRunOut",
           "type": "object"
         },
+        "WidgetSettingsRequest": {
+          "properties": {
+            "widget": {
+              "additionalProperties": true,
+              "title": "Widget",
+              "type": "object"
+            }
+          },
+          "title": "WidgetSettingsRequest",
+          "type": "object"
+        },
         "WorkflowCreate": {
           "properties": {
             "definition": {
@@ -40063,6 +40181,17 @@
           "required": [
             "user_id"
           ],
+          "title": "BlockRequest",
+          "type": "object"
+        },
+        "app__modules__conversations__routers__webchat__BlockRequest": {
+          "properties": {
+            "blocked": {
+              "default": true,
+              "title": "Blocked",
+              "type": "boolean"
+            }
+          },
           "title": "BlockRequest",
           "type": "object"
         },
@@ -61836,6 +61965,447 @@
           "summary": "Reopen",
           "tags": [
             "inbox"
+          ]
+        }
+      },
+      "/api/v1/conversations/{conversation_id}/webchat-block": {
+        "post": {
+          "operationId": "staff_webchat_block_api_v1_conversations__conversation_id__webchat_block_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "conversation_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Conversation Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__conversations__routers__webchat__BlockRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Staff Webchat Block",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/conversations/{conversation_id}/webchat-csat-request": {
+        "post": {
+          "description": "Ask the visitor to rate — a real message; the widget draws the stars.",
+          "operationId": "staff_webchat_csat_request_api_v1_conversations__conversation_id__webchat_csat_request_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "conversation_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Conversation Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Staff Webchat Csat Request",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/conversations/{conversation_id}/webchat-presence": {
+        "get": {
+          "operationId": "staff_webchat_presence_api_v1_conversations__conversation_id__webchat_presence_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "conversation_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Conversation Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Staff Webchat Presence",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/conversations/{conversation_id}/webchat-typing": {
+        "post": {
+          "operationId": "staff_webchat_typing_api_v1_conversations__conversation_id__webchat_typing_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "conversation_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Conversation Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypingRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Staff Webchat Typing",
+          "tags": [
+            "channels"
           ]
         }
       },
@@ -135338,6 +135908,353 @@
           ]
         }
       },
+      "/api/v1/webchat/settings": {
+        "get": {
+          "operationId": "get_webchat_settings_api_v1_webchat_settings_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Webchat Settings",
+          "tags": [
+            "channels"
+          ]
+        },
+        "put": {
+          "operationId": "put_webchat_settings_api_v1_webchat_settings_put",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetSettingsRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Put Webchat Settings",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/webchat/{public_key}/config": {
+        "get": {
+          "description": "Everything the widget needs to draw itself honestly for this shop.",
+          "operationId": "webchat_config_api_v1_webchat__public_key__config_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "public_key",
+              "required": true,
+              "schema": {
+                "title": "Public Key",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "origin",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Origin"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Webchat Config",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/webchat/{public_key}/csat": {
+        "post": {
+          "description": "Record the visitor's rating in the thread staff already read.\n\nOne rating per chat cycle: a second submit with no new shop reply since\nthe last rating returns the recorded one instead of stacking stars.",
+          "operationId": "webchat_visitor_csat_api_v1_webchat__public_key__csat_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "public_key",
+              "required": true,
+              "schema": {
+                "title": "Public Key",
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsatRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Webchat Visitor Csat",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/webchat/{public_key}/end": {
+        "post": {
+          "operationId": "webchat_visitor_end_api_v1_webchat__public_key__end_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "public_key",
+              "required": true,
+              "schema": {
+                "title": "Public Key",
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Webchat Visitor End",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
       "/api/v1/webchat/{public_key}/messages": {
         "get": {
           "description": "Retrieve or poll messages for a webchat visitor conversation.",
@@ -135468,6 +136385,138 @@
             }
           },
           "summary": "Webchat Inbound",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/webchat/{public_key}/read": {
+        "post": {
+          "description": "The visitor actually saw the shop's replies — the only honest ✓✓.",
+          "operationId": "webchat_visitor_read_api_v1_webchat__public_key__read_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "public_key",
+              "required": true,
+              "schema": {
+                "title": "Public Key",
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Webchat Visitor Read",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/webchat/{public_key}/typing": {
+        "post": {
+          "operationId": "webchat_visitor_typing_api_v1_webchat__public_key__typing_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "public_key",
+              "required": true,
+              "schema": {
+                "title": "Public Key",
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypingRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Webchat Visitor Typing",
+          "tags": [
+            "channels"
+          ]
+        }
+      },
+      "/api/v1/webchat/{public_key}/uploads": {
+        "post": {
+          "description": "Store a visitor file; the next message names it by ``attachment_id``.\n\nRaw body, like the staff upload. The bytes are checked (allowlist, magic\nbytes, size) before anything is stored, and the object key carries the\nvisitor session so only that visitor can claim the upload.",
+          "operationId": "webchat_upload_api_v1_webchat__public_key__uploads_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "public_key",
+              "required": true,
+              "schema": {
+                "title": "Public Key",
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Webchat Upload",
           "tags": [
             "channels"
           ]

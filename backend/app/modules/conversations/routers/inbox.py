@@ -70,7 +70,7 @@ from app.modules.platform.services import channel_access as _channel_access
 
 logger = logging.getLogger(__name__)
 
-_FILE_CHANNELS = ("whatsapp", "instagram", "messenger", "telegram")
+_FILE_CHANNELS = ("whatsapp", "instagram", "messenger", "telegram", "webchat")
 
 router = APIRouter(tags=["inbox"])
 
@@ -740,7 +740,8 @@ async def upload_media(
     await _ensure_channel_send(ctx, conversation)
     if conversation.channel not in _FILE_CHANNELS:
         raise ValidationError(
-            "sending files is only available on WhatsApp, Instagram, Messenger and Telegram"
+            "sending files is only available on WhatsApp, Instagram, Messenger, "
+            "Telegram and website chat"
         )
     if conversation.status == "closed":
         raise ConflictError("conversation is closed")
@@ -767,6 +768,17 @@ async def upload_media(
             size=ig.size,
             filename=safe_filename(_decoded_filename(request.headers.get("x-filename"))),
         )
+    elif conversation.channel == "webchat":
+        # Our own surface: the same allowlist the visitor upload obeys, so a
+        # file staff send is always one the widget can render.
+        from app.modules.conversations.webchat_media import check_webchat_media
+
+        wc = check_webchat_media(
+            content_type=request.headers.get("content-type"),
+            data=bytes(chunks),
+            filename=_decoded_filename(request.headers.get("x-filename")),
+        )
+        spec = OutboundMediaSpec(mime=wc.mime, kind=wc.kind, size=wc.size, filename=wc.filename)
     elif conversation.channel in ("messenger", "telegram"):
         # Each has its own formats and sizes, and a file it would refuse must fail here, while
         # the agent can still pick another, not after it was "sent".
