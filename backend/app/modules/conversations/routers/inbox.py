@@ -501,6 +501,14 @@ def _present_messages(
                 # A WhatsApp call event, drawn as the call bubble the real
                 # app shows instead of a system pill.
                 "call": None if m.deleted else _present_call(m),
+                "telegram_sender": None
+                if m.deleted
+                else ((m.provider_metadata or {}).get("telegram") or {}).get("sender_name")
+                if isinstance((m.provider_metadata or {}).get("telegram"), dict)
+                else None,
+                "telegram_poll": None
+                if m.deleted
+                else (m.provider_metadata or {}).get("telegram_poll"),
             }
         )
     return items
@@ -899,8 +907,10 @@ async def send_message(
     )
     quick_replies = [t.strip() for t in (requested_quick or []) if t and t.strip()]
     if requested_quick is not None:
-        if conversation.channel not in ("instagram", "messenger"):
-            raise ValidationError("quick replies can only be sent on Instagram or Messenger")
+        if conversation.channel not in ("instagram", "messenger", "telegram"):
+            raise ValidationError(
+                "quick replies can only be sent on Instagram, Messenger or Telegram"
+            )
         if not quick_replies:
             raise ValidationError("a quick reply needs a title")
         if not body.body or body.media_id is not None or body.template_name or instagram_extra:
@@ -1146,8 +1156,15 @@ async def react_to_message(
         await _ensure_channel_send(ctx, conversation)
         if conversation.status == "closed":
             raise ConflictError("conversation is closed")
-    if not demo_seeded and conversation.channel not in ("whatsapp", "instagram", "messenger"):
-        raise ValidationError("reactions are only supported on WhatsApp, Instagram and Messenger")
+    if not demo_seeded and conversation.channel not in (
+        "whatsapp",
+        "instagram",
+        "messenger",
+        "telegram",
+    ):
+        raise ValidationError(
+            "reactions are only supported on WhatsApp, Instagram, Messenger and Telegram"
+        )
     emoji = body.emoji.strip()
     if emoji and not _is_single_emoji(emoji):
         raise ValidationError("reaction must be a single emoji")
@@ -1557,6 +1574,160 @@ async def mark_read(ctx: TenantCtxDep, conversation_id: uuid.UUID):
     await _ensure_channel_access(ctx, conversation)
     await ConversationService.mark_read(ctx.session, ctx.tenant_id, conversation_id)
     return {"ok": True}
+
+
+@router.post("/conversations/{conversation_id}/telegram/poll", status_code=201)
+async def send_telegram_poll(
+    conversation_id: uuid.UUID,
+    body: dict,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """A real Bot API poll (sendPoll, non-anonymous so answers can return)."""
+    from app.core.events.writer import add_outbox_event
+
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    if conversation.channel != "telegram":
+        raise ValidationError("polls can only be sent on Telegram")
+    demo = await _is_demo_seeded(ctx, conversation)
+    if not demo:
+        await _ensure_channel_access(ctx, conversation)
+        await _ensure_channel_send(ctx, conversation)
+    question = str(body.get("question") or "").strip()
+    options = [str(o).strip() for o in (body.get("options") or []) if str(o).strip()]
+    if (
+        not question
+        or len(question) > 300
+        or not (2 <= len(options) <= 10)
+        or any(len(o) > 100 for o in options)
+    ):
+        raise ValidationError("a poll needs a question and 2-10 options")
+    message = await ConversationService.add_message(
+        ctx.session,
+        ctx.tenant_id,
+        conversation_id=conversation.id,
+        direction="outbound",
+        sender_type="agent",
+        body=f"[استطلاع: {question}]",
+        sender_user_id=ctx.user.id,
+        content_type="unsupported",
+        provider_metadata={"telegram_poll": {"question": question, "options": options}},
+    )
+    if not demo:
+        await add_outbox_event(
+            ctx.session,
+            aggregate_type="message",
+            aggregate_id=message.id,
+            event_type="message.outbound",
+            tenant_id=ctx.tenant_id,
+            payload={"message_id": str(message.id), "conversation_id": str(conversation.id)},
+        )
+    return {"id": str(message.id), "status": message.status}
+
+
+@router.patch("/conversations/{conversation_id}/messages/{message_id}")
+async def edit_telegram_message(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    body: dict,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Edit OUR Telegram message (Bot API editMessageText); other channels refuse."""
+    from sqlalchemy import select as _select
+
+    from app.modules.conversations.gateway.base import ProviderCredentials
+    from app.modules.conversations.gateway.registry import get_adapter
+    from app.modules.conversations.models import Message as _Message
+
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    if conversation.channel != "telegram":
+        raise ValidationError("only Telegram messages can be edited")
+    demo = await _is_demo_seeded(ctx, conversation)
+    if not demo:
+        await _ensure_channel_access(ctx, conversation)
+        await _ensure_channel_send(ctx, conversation)
+    text = str(body.get("body") or "").strip()
+    if not text:
+        raise ValidationError("edited text is required")
+    target = (
+        await ctx.session.execute(
+            _select(_Message).where(
+                _Message.tenant_id == ctx.tenant_id,
+                _Message.conversation_id == conversation.id,
+                _Message.id == message_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise NotFoundError("message not found")
+    if target.direction != "outbound" or target.deleted or not target.channel_message_id:
+        raise ConflictError("only our sent Telegram messages can be edited")
+    if not demo:
+        config = await _channel_config(ctx, "telegram")
+        if not config:
+            raise ConflictError("telegram is not connected")
+        chat_id, _, bare = target.channel_message_id.rpartition(":")
+        await get_adapter("telegram").edit_message(
+            ProviderCredentials(config=config), chat_id, bare, text
+        )
+    meta = dict(target.provider_metadata or {})
+    meta.setdefault("original_body", target.body)
+    target.provider_metadata = meta
+    target.body = text
+    target.edited = True
+    await ctx.session.flush()
+    return {"id": str(target.id), "body": target.body, "edited": True}
+
+
+@router.delete("/conversations/{conversation_id}/messages/{message_id}")
+async def delete_telegram_message(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Delete OUR Telegram message (Bot API deleteMessage)."""
+    from sqlalchemy import select as _select
+
+    from app.modules.conversations.gateway.base import ProviderCredentials
+    from app.modules.conversations.gateway.registry import get_adapter
+    from app.modules.conversations.models import Message as _Message
+
+    conversation = await ConversationService.resolve_conversation_for_read(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    if conversation.channel != "telegram":
+        raise ValidationError("only Telegram messages can be deleted")
+    demo = await _is_demo_seeded(ctx, conversation)
+    if not demo:
+        await _ensure_channel_access(ctx, conversation)
+        await _ensure_channel_send(ctx, conversation)
+    target = (
+        await ctx.session.execute(
+            _select(_Message).where(
+                _Message.tenant_id == ctx.tenant_id,
+                _Message.conversation_id == conversation.id,
+                _Message.id == message_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise NotFoundError("message not found")
+    if target.direction != "outbound" or target.deleted or not target.channel_message_id:
+        raise ConflictError("only our sent Telegram messages can be deleted")
+    if not demo:
+        config = await _channel_config(ctx, "telegram")
+        if not config:
+            raise ConflictError("telegram is not connected")
+        chat_id, _, bare = target.channel_message_id.rpartition(":")
+        await get_adapter("telegram").delete_message(
+            ProviderCredentials(config=config), chat_id, bare
+        )
+    target.deleted = True
+    await ctx.session.flush()
+    return {"id": str(target.id), "deleted": True}
 
 
 @router.post("/conversations/{conversation_id}/read-signal")

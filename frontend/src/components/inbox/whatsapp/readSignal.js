@@ -11,10 +11,9 @@ import { replyWindow } from "./replyWindow";
 export const TYPING_REFRESH_MS = 20000;
 
 /** True when a typing signal may go out right now. */
-export function shouldSignalTyping({ text, lastSentAt, now = Date.now(), lastCustomerMessageAt }) {
-  if (!String(text || "").trim()) return false; // an emptied box is not "typing"
-  const state = replyWindow(lastCustomerMessageAt, new Date(now)).state;
-  if (state === "closed" || state === "never") return false;
+export function shouldSignalTyping({ text, lastSentAt, now = Date.now(), lastCustomerMessageAt, channel }) {
+  if (!String(text || "").trim()) return false;
+  if (channel !== "telegram") { const state = replyWindow(lastCustomerMessageAt, new Date(now)).state; if (state === "closed" || state === "never") return false; }
   return lastSentAt == null || now - lastSentAt >= TYPING_REFRESH_MS;
 }
 
@@ -24,7 +23,7 @@ export const readSignalBody = (typing, typingOff = false) => ({
   ...(typingOff ? { typing_off: true } : {}),
 });
 
-const SIGNAL_CHANNELS = ["whatsapp", "instagram", "messenger"];
+const SIGNAL_CHANNELS = ["whatsapp", "instagram", "messenger", "telegram"];
 
 /** WhatsApp, Instagram and Messenger all have these signals, and only for a chat that is open. */
 export const supportsReadSignal = (conversation) =>

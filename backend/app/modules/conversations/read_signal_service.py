@@ -93,10 +93,41 @@ class ReadSignalService:
         It is a loader and not a value so the credentials are read, and the read audited, only
         AFTER every check above that can stop the signal. A chat opened outside the 24h window
         must not leave a "credentials read" row behind."""
-        if conversation.channel not in ("whatsapp", "instagram", "messenger"):
+        if conversation.channel not in ("whatsapp", "instagram", "messenger", "telegram"):
             return ReadSignalResult(False, "channel")
         if not MessagingPolicyService.evaluate(conversation).allowed:
             return ReadSignalResult(False, "window_closed")
+        if conversation.channel == "telegram":
+            # Bot API has typing (sendChatAction) but NO read receipt: never fake one.
+            if not typing or typing_off:
+                return ReadSignalResult(False, "typing_only")
+            config = await load_channel_config() if load_channel_config else None
+            if config is None:
+                return ReadSignalResult(False, "not_connected")
+            from app.modules.customers.models import CustomerIdentity
+
+            identity = (
+                await session.execute(
+                    select(CustomerIdentity).where(
+                        CustomerIdentity.tenant_id == tenant_id,
+                        CustomerIdentity.customer_id == conversation.customer_id,
+                        CustomerIdentity.channel == "telegram",
+                    )
+                )
+            ).scalar_one_or_none()
+            if identity is None:
+                return ReadSignalResult(False, "no_identity")
+            adapter = get_adapter("telegram")
+            try:
+                await adapter.send_chat_action(
+                    ProviderCredentials(config=config), identity.external_id, "typing"
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "telegram.typing_failed conversation=%s err=%s", conversation.id, exc
+                )
+                return ReadSignalResult(False, "provider_error")
+            return ReadSignalResult(True)
         if conversation.channel in ("instagram", "messenger"):
             return await ReadSignalService._send_sender_action(
                 session,
