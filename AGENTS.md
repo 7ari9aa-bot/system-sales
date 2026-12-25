@@ -36,9 +36,11 @@ and a `README.md` inside every backend module (`backend/app/modules/<name>/READM
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d          # Postgres + Redis
-cd backend && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+cd backend && python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]" -c constraints.txt
+.venv/bin/alembic upgrade head && .venv/bin/python scripts/provision.py
+.venv/bin/python scripts/seed_demo.py                     # demo@salesos-demo.com / Demo-1234
 .venv/bin/uvicorn app.main:app --reload                   # API on :8000
-cd frontend && npm install && npm run dev                 # web app on :3000
+cd frontend && npm ci && npm run dev                      # web app on :3000 (Node 22)
 ```
 
 Before you call work done, run what CI runs (details in `backend/AGENTS.md`):
@@ -46,7 +48,7 @@ Before you call work done, run what CI runs (details in `backend/AGENTS.md`):
 ```bash
 cd backend
 ruff check app tests scripts && ruff format --check app tests scripts
-ENVIRONMENT=test pytest -q                                # needs Postgres + Redis
+ENVIRONMENT=test pytest -q                                # needs Postgres + Redis (or: make test-db)
 cd ../frontend && npm run lint && npm test
 ```
 

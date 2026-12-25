@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-describe("live5b", () => {
+describe("live5b returns/notifications truth", () => {
   it("returns loading totals are unknown, not zeros", () => {
     const route = read("../cashier/routes/_authed/returns.index.jsx");
     expect(route).toContain("loadingTotals ? { pieces: null, value: null }");

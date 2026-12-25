@@ -46,20 +46,53 @@ Imports between modules are ratcheted by `tests/test_module_boundaries.py`.
 
 ## Local quickstart
 
+Versions are pinned to what CI runs: **Python 3.13** (`backend/.python-version`;
+3.12 also installs, but the OpenAPI lock only regenerates identically under
+3.13 — see AGENTS.md) and **Node 22** (`frontend/.nvmrc`). Backend
+dependencies install against `backend/constraints.txt`, the exact closure CI
+verifies; installing without it resolves newer versions than the suite was
+checked against.
+
 ```bash
 # 1) infra (postgres 17 + redis)
 docker compose -f infra/docker-compose.yml up -d
 
-# 2) backend
+# 2) backend: install, migrate, provision (roles + RLS), seed a demo shop
 cd backend
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]" -c constraints.txt
 cp ../.env.example .env                      # adjust if needed
-.venv/bin/uvicorn app.main:app --reload
+.venv/bin/alembic upgrade head
+.venv/bin/python scripts/provision.py        # idempotent
+.venv/bin/python scripts/seed_demo.py        # idempotent demo tenant
+.venv/bin/uvicorn app.main:app --reload      # API on :8000
 
-# 3) health checks
+# 3) frontend (second terminal)
+cd frontend && npm ci && npm run dev         # web app on :3000
+
+# 4) health checks, then log in at http://localhost:3000
 curl http://localhost:8000/healthz
 curl http://localhost:8000/readyz
+# demo login seeded above: demo@salesos-demo.com / Demo-1234
+# (or register a fresh shop at http://localhost:3000/register)
 ```
+
+## Tests
+
+```bash
+# backend (needs Postgres + Redis; DB tests skip silently without them —
+# a skip passed nothing). One command with an ephemeral stack:
+make test-db                                 # extra args: ARGS="tests/test_x.py -q"
+# or against the compose stack above:
+cd backend && ENVIRONMENT=test .venv/bin/pytest -q
+
+# frontend
+cd frontend && npm run lint && npm test      # unit/guard tests (Vitest)
+npm run test:e2e                             # Playwright, needs a running stack
+```
+
+Page control files for the four main surfaces (homepage, customers, orders,
+inbox) live in [docs/pages/](docs/pages/): read the page's file before
+touching it.
 
 ## Status
 

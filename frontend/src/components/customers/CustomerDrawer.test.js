@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 // is still loading: the whole KPI strip — including LTV — waits for the record, and the
 // loading cells say so in words with an accessible label, not a bare "…".
 
-const src = readFileSync(new URL("./CustomerDrawer.jsx", import.meta.url), "utf8");
+const src =
+  readFileSync(new URL("./CustomerDrawer.jsx", import.meta.url), "utf8") +
+  // Status/channel labels were extracted to customerDrawerFormat.js
+  // (maintainer MNT-01); the guard follows the code.
+  readFileSync(new URL("./customerDrawerFormat.js", import.meta.url), "utf8");
 
 describe("the customer drawer KPI strip", () => {
   it("holds the whole strip, including LTV, while the 360 record loads", () => {

@@ -9,6 +9,10 @@ export default [
     files: [
       "src/components/**/*.{js,mjs,cjs,jsx}",
       "src/pages/**/*.{js,mjs,cjs,jsx}",
+      // The homepage lives under apparel/, outside pages/ — it matched no
+      // pattern here, so `npm run lint` never looked at it (maintainer
+      // review MNT lint-blind, 2026-12-25).
+      "src/apparel/**/*.{js,mjs,cjs,jsx}",
       "src/Layout.jsx",
     ],
     ignores: ["src/lib/**/*", "src/components/ui/**/*"],
@@ -70,7 +74,7 @@ export default [
     // only fires on click, so nothing renders wrong until a person presses it.
     // no-undef is off project-wide (it needs a clean baseline), but the inbox
     // chat surface is clean and must stay that way.
-    files: ["src/components/inbox/ChannelChat.jsx", "src/components/inbox/whatsapp/**/*.jsx", "src/pages/Inbox.jsx"],
+    files: ["src/components/inbox/ChannelChat.jsx", "src/components/inbox/whatsapp/**/*.jsx", "src/pages/Inbox.jsx", "src/pages/inbox/InboxProvider.jsx", "src/apparel/dashboard/homepage/**/*.jsx"],
     rules: { "no-undef": "error" },
   },
   {

@@ -16,7 +16,9 @@ import { useI18n, useT } from "@/lib/i18n";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import useUsageSummary from "@/hooks/useUsageSummary";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
-import { Card, Drawer, HourlyChart, Row } from "./HomepageParts";
+import { Card, Drawer, HomepageSkeleton, HourlyChart, Row } from "./HomepageParts";
+
+export { HomepageSkeleton };
 import {
   CHANNEL_KEYS,
   KIND_KEYS,
@@ -483,7 +485,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
     };
     return map;
     // channelLabel/kindLabel close over t; t identity tracks language.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, dues, firstDay, hourly, incoming, lang, money, onRetryUsage, shift, showAssistant, sizes, t, timeZone, timeline, today, usage, channels, currentHour, peakHour, nowHour, currency, delta]);
 
 
@@ -1103,41 +1104,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
   );
 }
 
-export function HomepageSkeleton() {
-  const t = useT();
-  const { lang } = useI18n();
-  return (
-    <div
-      dir={lang !== "en" ? "rtl" : "ltr"}
-      className="hp"
-      role="status"
-      aria-busy="true"
-      aria-label={t("home.command.loading")}
-      data-testid="homepage-skeleton"
-    >
-      <div className="hp-skeleton" style={{ width: "38%" }} />
-      <div className="hp-status">
-        <div className="hp-skeleton" />
-        <div className="hp-skeleton" />
-      </div>
-      <section className="hp-grid hp-row-hero">
-        <div className="hp-skeleton" style={{ minHeight: 148 }} />
-        <div className="hp-skeleton" style={{ minHeight: 148 }} />
-      </section>
-      <div className="hp-skeleton" style={{ minHeight: 168 }} />
-      <section className="hp-grid hp-row-3">
-        <div className="hp-skeleton" style={{ minHeight: 180 }} />
-        <div className="hp-skeleton" style={{ minHeight: 180 }} />
-        <div className="hp-skeleton" style={{ minHeight: 180 }} />
-      </section>
-      <section className="hp-grid hp-row-3">
-        <div className="hp-skeleton" style={{ minHeight: 180 }} />
-        <div className="hp-skeleton" style={{ minHeight: 180 }} />
-        <div className="hp-skeleton" style={{ minHeight: 180 }} />
-      </section>
-    </div>
-  );
-}
 
 export default function Homepage() {
   const t = useT();

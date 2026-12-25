@@ -10,7 +10,6 @@ import { channelFromSearch, conversationFromSearch, inboxPathFor, inboxPathWithC
 import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
-import { previewLine } from "@/lib/inboxPreview";
 import {
   adjustAssignmentCounts,
   applyAssignmentToMap,
@@ -20,178 +19,37 @@ import {
   preserveNewerAssignments,
   requestAssignment,
 } from "@/lib/inboxAssignment";
-import { formatBubbleTime, formatListTime } from "@/lib/dates";
-import { customerInitials } from "@/lib/customerIdentity";
+import { formatListTime } from "@/lib/dates";
 import { normalizeSearch } from "@/components/inbox/whatsapp/chatListState";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { isDemoConversation, loadDemoInbox, loadDemoInstagramPosts, saveDemoInstagramPosts, saveDemoInbox } from "@/lib/inboxDemoData";
+import {
+  CHAT_LIST_DEFAULT_WIDTH,
+  CHAT_LIST_MAX_WIDTH,
+  CHAT_LIST_MIN_WIDTH,
+  CHAT_LIST_WIDTH_STORAGE_KEY,
+  CHAT_PANE_MIN_WIDTH,
+  INBOX_PAGE_SIZE,
+  MESSAGE_PAGE_SIZE,
+  MESSENGER_THEME_STORAGE_KEY,
+  appendDeltaMessages,
+  clampChatListWidth,
+  deltaMessagesPath,
+  displayTime,
+  errText,
+  isDemoConversationRow,
+  lastServerMessage,
+  mapConversationMessages,
+  mergeConversations,
+  prependOlderMessages,
+  reconcileFreshMessages,
+  toConversation,
+  toMessage,
+  userKey,
+} from "./inboxProviderModel";
 
-
-const INBOX_PAGE_SIZE = 50;
-const MESSAGE_PAGE_SIZE = 50;
-const CHAT_LIST_MIN_WIDTH = 280;
-const CHAT_LIST_MAX_WIDTH = 560;
-const CHAT_PANE_MIN_WIDTH = 360;
-const CHAT_LIST_DEFAULT_WIDTH = 350;
-const CHAT_LIST_WIDTH_STORAGE_KEY = "fihrist:inboxChatListWidth";
-// Per-user keys (B-33): a shared machine must not leak one member's layout/themes to the next.
-const userKey = (base, userId) => (userId ? `${base}:${userId}` : base);
-const MESSENGER_THEME_STORAGE_KEY = "fihrist:messengerChatThemes";
-const WHATSAPP_AVATAR_COLORS = ["#f3d7c5", "#ddd9f2", "#d4e9dd", "#f2dce0", "#d6e6f4", "#efe8c9", "#dce2ef"];
-
-function clampChatListWidth(value, max = CHAT_LIST_MAX_WIDTH) {
-  return Math.min(max, Math.max(CHAT_LIST_MIN_WIDTH, Math.round(value)));
-}
-
-function isDemoConversationRow(row) {
-  return isDemoConversation(row?.id);
-}
-
-function whatsappAvatarColor(value) {
-  const key = String(value || "contact");
-  let hash = 0;
-  for (let index = 0; index < key.length; index += 1) hash = (hash * 31 + key.charCodeAt(index)) | 0;
-  return WHATSAPP_AVATAR_COLORS[(hash >>> 0) % WHATSAPP_AVATAR_COLORS.length];
-}
-
-// B-19: one formatter for list + bubbles (lib/dates). List rows older than
-// today say أمس/weekday/date; bubbles always show the clock time.
-function displayTime(value, lang = "ar") {
-  return formatBubbleTime(value, lang);
-}
-
-// Localized fallback errors (B-20): a server message wins, otherwise the
-// owner's language — never a hard-coded English sentence in an Arabic UI.
-function errText(error, lang, ar, en) {
-  return error?.message || (lang === "ar" ? ar : en);
-}
-
-// Merge a fresh first page over what is loaded: fresh rows first (server
-// order), older loaded pages kept after, loaded messages preserved so a
-// poll never blanks the open thread or drops local echoes (B-06/B-24).
-function sameRow(a, b) {
-  // Shallow field equality (messages by reference): an unchanged row
-  // keeps its object identity across ticks, so memoized rows/list items
-  // skip re-rendering instead of the whole list repainting per frame.
-  const keys = Object.keys(b);
-  if (Object.keys(a).length !== keys.length) return false;
-  return keys.every((key) => a[key] === b[key]);
-}
-
-function mergeConversations(existing, fresh) {
-  const byId = new Map((existing || []).map((row) => [row.id, row]));
-  const merged = fresh.map((row) => {
-    const old = byId.get(row.id);
-    if (!old) return row;
-    const candidate = old.messages?.length ? { ...row, messages: old.messages } : row;
-    return sameRow(old, candidate) ? old : candidate;
-  });
-  const freshIds = new Set(fresh.map((row) => row.id));
-  return [...merged, ...(existing || []).filter((row) => !freshIds.has(row.id))];
-}
-
-// Same opaque shape the server's encode_cursor makes ({created_at,id}
-// base64url JSON): the delta read asks only for messages after the last
-// one already on screen.
-function encodeAfterCursor(createdAt, id) {
-  const payload = JSON.stringify({ created_at: createdAt, id });
-  return btoa(payload).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
-function toMessage(message, lang = "ar") {
-  return {
-    id: message.id,
-    side: message.direction === "outbound" ? "out" : "in",
-    // A file sent without a caption has no text; `media_type` is a code ("audio"),
-    // not something to show.
-    text: message.body || "",
-    fileName: message.filename || "",
-    time: displayTime(message.created_at, lang),
-    createdAt: message.created_at,
-    status: message.status,
-    // Why a send failed, when the server knows (provider refusal, closed
-    // window, dead token). The bubble shows it with a Retry button.
-    error: message.error || null,
-    // The provider's numeric error code (131030, 190, ...) — the bubble maps
-    // it to a sentence the owner can act on instead of printing raw JSON.
-    errorCode: message.error_code ?? null,
-    senderType: message.sender_type,
-    ai: message.sender_type === "ai",
-    // Where an outbound message was written: the phone's WhatsApp Business app, the app's own
-    // imported history, or here. The bubble labels it (Business App / AI / FIHRIST).
-    source: message.source || null,
-    mediaUrl: message.media_url,
-    mediaType: message.media_type,
-    contentType: message.content_type || "text",
-    card: message.card || null,
-    edited: Boolean(message.edited),
-    deleted: Boolean(message.deleted),
-    replyTo: message.reply_to || null,
-    reactions: Array.isArray(message.reactions) ? message.reactions : [],
-    myReaction: message.my_reaction || "",
-    quickReplies: Array.isArray(message.quick_replies) ? message.quick_replies : [],
-    telegramSender: message.telegram_sender || "",
-    telegramPoll: message.telegram_poll || null,
-    interactive: message.interactive || null,
-    order: message.order || null,
-    call: message.call || null,
-    structured: message.structured || null,  };
-}
-
-function toConversation(row, channel, t, lang = "ar") {
-  const status = String(row.status || "open").toLowerCase();
-  const approvalStatus = status === "waiting_approval" || status === "approval";
-  const viewStatus = approvalStatus
-    ? "approval"
-    : status === "waiting_ai"
-      ? "ai"
-      : status === "closed"
-        ? "resolved"
-        : "waiting";
-  // Instagram names a customer only by a number until the profile is read: a real name wins,
-  // then the @handle, and the bare number is the last resort.
-  const bareNumber = /^\d{8,}$/.test(String(row.customer_name || "").trim());
-  const handle = row.customer_handle ? `@${String(row.customer_handle).replace(/^@/, "")}` : "";
-  const customer =
-    (!bareNumber && row.customer_name) || handle || row.customer_name || row.customer_phone || row.customer_id || "—";
-  return {
-    id: row.id,
-    customer,
-    initials: customerInitials(customer),
-    color: channel?.id === "whatsapp"
-      ? whatsappAvatarColor(row.customer_id || customer)
-      : channel?.accent || "hsl(var(--primary))",
-    channel: row.channel,
-    preview: previewLine(row, t),
-    status: viewStatus,
-    backendStatus: status,
-    assigneeUserId: row.assignee_user_id || null,
-    unread: Number(row.unread_count) || 0,
-    time: formatListTime(row.last_message_at, lang),
-    customerId: row.customer_id || null,
-    lastAt: row.last_message_at || null,
-    lastCustomerMessageAt: row.last_customer_message_at || null,
-    phone: row.customer_phone || "",
-    handle,
-    needsProfile: row.channel === "instagram" && (bareNumber || !row.customer_avatar_url),
-    lastDirection: row.last_message_direction || null,
-    slaStatus: row.sla_status || null,
-    slaMinutesRemaining: row.sla_minutes_remaining ?? null,
-    messagingPolicyState: row.messaging_policy_state || null,
-    lastContentType: row.last_message_content_type || null,
-    lastStatus: row.last_message_status || null,
-    pinnedAt: row.pinned_at || null,
-    mutedUntil: row.muted_until || null,
-    archivedAt: row.archived_at || null,
-    markedUnread: Boolean(row.marked_unread),
-    avatarUrl: row.customer_avatar_url || row.customer_profile_photo_url || row.profile_photo_url || row.avatar_url || null,
-    about: row.customer_about || row.about || row.customer_bio || row.bio || "",
-    hasStory: Boolean(row.has_story || row.story_available || row.story?.available),
-    folder: row.folder || row.inbox_folder || row.category || (channel?.id === "instagram" ? "primary" : undefined),
-    messages: [],
-  };
-}
+export { CHAT_LIST_MIN_WIDTH, CHAT_LIST_MAX_WIDTH };
 
 
 const InboxContext = createContext(null);
@@ -201,8 +59,6 @@ export function useInbox() {
   if (!value) throw new Error("useInbox must be used inside <InboxProvider>");
   return value;
 }
-
-export { CHAT_LIST_MIN_WIDTH, CHAT_LIST_MAX_WIDTH };
 
 /** Owns every piece of inbox state (conversations, channels, approvals, sending).
  *  Mounted once above /inbox and /instagram/* so switching page keeps the data. */
@@ -750,13 +606,8 @@ export function InboxProvider({ children }) {
           .catch(() => {});
         const openRow = (convMapRef.current[open.channelId] || [])
           .find((row) => row.id === open.conversationId);
-        const lastServer = realtime
-          ? [...(openRow?.messages || [])].reverse()
-              .find((m) => m.createdAt && !m.unsaved && /^[0-9a-f-]{36}$/i.test(String(m.id)))
-          : null;
-        const messagesPath = lastServer
-          ? `/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}&after_cursor=${encodeAfterCursor(lastServer.createdAt, lastServer.id)}`
-          : `/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`;
+        const lastServer = realtime ? lastServerMessage(openRow?.messages) : null;
+        const messagesPath = deltaMessagesPath(open.conversationId, lastServer, MESSAGE_PAGE_SIZE);
         api(messagesPath)
           .then((response) => {
             const fresh = (response?.items || []).map((m) => toMessage(m, lang));
@@ -764,43 +615,16 @@ export function InboxProvider({ children }) {
               // Delta: append only what is new; the full poll still
               // reconciles ticks/reactions/edits on older messages.
               if (!fresh.length) return;
-              setConvMap((previous) => ({
-                ...previous,
-                [open.channelId]: (previous[open.channelId] || []).map((row) => {
-                  if (row.id !== open.conversationId) return row;
-                  const known = new Set((row.messages || []).map((m) => m.id));
-                  const added = fresh.filter((m) => !known.has(m.id));
-                  return added.length
-                    ? { ...row, messages: [...(row.messages || []), ...added] }
-                    : row;
-                }),
-              }));
+              setConvMap((previous) => mapConversationMessages(
+                previous, open.channelId, open.conversationId,
+                (messages) => appendDeltaMessages(messages, fresh),
+              ));
               return;
             }
-            setConvMap((previous) => ({
-              ...previous,
-              [open.channelId]: (previous[open.channelId] || []).map((row) => {
-                if (row.id !== open.conversationId) return row;
-                const freshIds = new Set(fresh.map((m) => m.id));
-                const older = (row.messages || []).filter(
-                  (m) => !freshIds.has(m.id) && (!fresh.length || String(m.createdAt || "") < String(fresh[0].createdAt || "")),
-                );
-                const localEchoes = (row.messages || []).filter(
-                  (m) => !freshIds.has(m.id) && (m.unsaved || String(m.createdAt || "") > String(fresh.at(-1)?.createdAt || "")),
-                );
-                const localById = new Map((row.messages || []).map((m) => [m.id, m]));
-                const mergedFresh = fresh.map((m) => {
-                  const local = localById.get(m.id);
-                  if (!local) return m;
-                  return {
-                    ...m,
-                    ...(local.myReaction && !m.myReaction ? { myReaction: local.myReaction, reactions: local.reactions } : {}),
-                    ...(local.quickReplies?.length && !m.quickReplies?.length ? { quickReplies: local.quickReplies } : {}),
-                  };
-                });
-                return { ...row, messages: [...older, ...mergedFresh, ...localEchoes] };
-              }),
-            }));
+            setConvMap((previous) => mapConversationMessages(
+              previous, open.channelId, open.conversationId,
+              (messages) => reconcileFreshMessages(messages, fresh, { keepOlder: true }),
+            ));
           })
           .catch(() => {});
       }
@@ -1011,12 +835,9 @@ export function InboxProvider({ children }) {
     const channelId = current.channel || activeChannel;
     if (isDemoConversation(conversationId)) {
       setLoadingMessages(false);
-      setConvMap((previous) => ({
-        ...previous,
-        [channelId]: (previous[channelId] || []).map((row) =>
-          row.id === conversationId ? { ...row, messages: row.messages || [] } : row
-        ),
-      }));
+      setConvMap((previous) => mapConversationMessages(
+        previous, channelId, conversationId, (messages) => messages,
+      ));
       return () => { alive = false; };
     }
     setLoadingMessages(true);
@@ -1029,27 +850,10 @@ export function InboxProvider({ children }) {
         if (!alive) return;
         const messages = (response?.items || []).map((m) => toMessage(m, lang));
         setMessageCursor(response?.next_cursor ?? null);
-        setConvMap((previous) => ({
-          ...previous,
-          [channelId]: (previous[channelId] || []).map((row) => {
-            if (row.id !== conversationId) return row;
-            const freshIds = new Set(messages.map((m) => m.id));
-            const localById = new Map((row.messages || []).map((m) => [m.id, m]));
-            const merged = messages.map((m) => {
-              const local = localById.get(m.id);
-              if (!local) return m;
-              return {
-                ...m,
-                ...(local.myReaction && !m.myReaction ? { myReaction: local.myReaction, reactions: local.reactions } : {}),
-                ...(local.quickReplies?.length && !m.quickReplies?.length ? { quickReplies: local.quickReplies } : {}),
-              };
-            });
-            const echoes = (row.messages || []).filter(
-              (m) => !freshIds.has(m.id) && (m.unsaved || String(m.createdAt || "") > String(messages.at(-1)?.createdAt || "")),
-            );
-            return { ...row, messages: [...merged, ...echoes] };
-          }),
-        }));
+        setConvMap((previous) => mapConversationMessages(
+          previous, channelId, conversationId,
+          (existing) => reconcileFreshMessages(existing, messages),
+        ));
       })
       .catch((e) => alive && setMessagesError({
         conversationId,
@@ -1073,14 +877,10 @@ export function InboxProvider({ children }) {
       if (activeMessageRequestRef.current.conversationId !== conversationId || activeMessageRequestRef.current.channelId !== channelId) return false;
       const older = (response?.items || []).map((m) => toMessage(m, lang));
       setMessageCursor(response?.next_cursor ?? null);
-      setConvMap((previous) => ({
-        ...previous,
-        [channelId]: (previous[channelId] || []).map((row) => {
-          if (row.id !== conversationId) return row;
-          const existingIds = new Set((row.messages || []).map((message) => message.id));
-          return { ...row, messages: [...older.filter((message) => !existingIds.has(message.id)), ...(row.messages || [])] };
-        }),
-      }));
+      setConvMap((previous) => mapConversationMessages(
+        previous, channelId, conversationId,
+        (existing) => prependOlderMessages(existing, older),
+      ));
       return true;
     } catch (e) {
       setMessagesError({ conversationId, channelId, message: errText(e, lang, "تعذر تحميل الرسائل الأقدم.", "Could not load earlier messages.") });

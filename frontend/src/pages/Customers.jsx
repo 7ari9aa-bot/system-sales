@@ -19,6 +19,8 @@ import { whatsappHref } from "@/lib/phoneLinks";
 import { isTopCustomer } from "@/lib/customerIdentity";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
+import { IMPORT_REASONS, customerChannelLabels, customerMetrics, fmtCount, formatArabicDate } from "./customersFormat";
+import { useIsNarrow } from "@/hooks/useIsNarrow";
 
 /**
  * العملاء — index + profile in one page. Apparel-shop focus
@@ -32,26 +34,6 @@ import { cn } from "@/lib/utils";
  * empty book is a compact unboxed empty state; filtered/search-empty
  * keep their chips context.
  */
-
-const IMPORT_REASONS = {
-  missing_name: { ar: "الاسم مفقود", en: "Missing name" },
-  invalid_contact: { ar: "رقم هاتف أو بريد غير صحيح", en: "Invalid phone or email" },
-  duplicate: { ar: "مكرر — مسجل لعميل آخر", en: "Duplicate — already registered" },
-};
-
-function formatArabicDate(value, isAr) {
-  if (!value) return "—";
-  const date = new Date(value.length === 10 ? `${value}T12:00:00` : value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Africa/Cairo",
-  });
-}
-
-const fmtCount = (value) => Number(value || 0).toLocaleString("en-US");
 
 const btnSecondary =
   "inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-[14px] font-semibold text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
@@ -68,21 +50,9 @@ export default function Customers() {
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all");
   const [sortBy, setSortBy] = useState("ltv_desc");
-  // ONE list DOM, not two: the page used to render every row twice
-  // (mobile cards + desktop table, one CSS-hidden) — at 360px the hidden
-  // 1180px table still cost layout/DOM for every loaded row, and the
-  // reverse on desktop. Render the surface the viewport actually shows.
-  const [isNarrow, setIsNarrow] = useState(
-    () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 639px)")?.matches),
-  );
-  useEffect(() => {
-    const mql = window.matchMedia?.("(max-width: 639px)");
-    if (!mql) return undefined;
-    const onChange = (event) => setIsNarrow(event.matches);
-    setIsNarrow(mql.matches);
-    mql.addEventListener?.("change", onChange);
-    return () => mql.removeEventListener?.("change", onChange);
-  }, []);
+  // ONE list DOM, not two (see useIsNarrow): render only the surface
+  // the viewport actually shows.
+  const isNarrow = useIsNarrow();
   const seed = () => peekCache("/customers?limit=50&segment=all&sort=ltv_desc");
   const [customers, setCustomers] = useState(() => seed()?.items ?? null);
   const [summary, setSummary] = useState(() => seed()?.summary ?? null);
@@ -333,16 +303,7 @@ export default function Customers() {
     setSelected((prev) => (prev?.id === updated.id ? { ...prev, ...updated } : prev));
   }
 
-  const metrics = summary
-    ? {
-        total: summary.total,
-        active: summary.active,
-        blocked: summary.blocked,
-        totalLtv: Math.round(Number(summary.total_lifetime_value) || 0),
-        avgLtv: Math.round(Number(summary.average_lifetime_value) || 0),
-        vips: summary.vip,
-      }
-    : null;
+  const metrics = customerMetrics(summary);
   const filtered = customers || [];
 
   const listViewRef = useRef("");
@@ -407,14 +368,7 @@ export default function Customers() {
 
   const searchLooksLikePhone = /^[+0-9][0-9 \-]{5,}$/.test(debouncedQuery);
 
-  const CHANNEL_LABELS = {
-    whatsapp: isAr ? "واتساب" : "WhatsApp",
-    instagram: isAr ? "إنستجرام" : "Instagram",
-    messenger: isAr ? "ماسنجر" : "Messenger",
-    telegram: isAr ? "تيليجرام" : "Telegram",
-    webchat: isAr ? "شات الموقع" : "Web chat",
-    facebook: isAr ? "فيسبوك" : "Facebook",
-  };
+  const CHANNEL_LABELS = customerChannelLabels(isAr);
   function sizesCell(customer) {
     const sizes = customer.sizes || [];
     const colors = customer.colors || [];

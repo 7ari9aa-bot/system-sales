@@ -38,6 +38,23 @@ from the owner console's Websites tab.
 Tests: `*.test.js` sit next to the code (Vitest, `npm test`). Browser tests are in `e2e/`
 (Playwright, `npm run test:e2e`).
 
+## Translation: one system for the app, one for marketing
+
+`src/lib/i18n/{ar,en}.js` is the application UI dictionary — keep both in
+step (`missingKeys`/`englishSurfaces` guards watch it). `src/content/` is
+marketing copy per country (EG/SA/AE/QA) and nothing else. Inline
+`isAr ? "…" : "…"` pairs in the homepage/customers/orders/inbox files are
+legacy debt: they are ratcheted by `src/maintainerRatchet.guard.test.js`
+and may only shrink. New copy in those pages goes through `t()` and the
+dictionaries, even when the surrounding lines are still inline.
+
+## Money
+
+Parse money only through `src/lib/money.js`: `moneyCents` (Number) or
+`moneyCentsExact` (BigInt), one rounding rule (half away from zero) and
+invalid input reads as 0. Do not add another parser, and do not compare
+money through floats.
+
 ## Local workflow
 
 Run PostgreSQL, Redis, and the FastAPI backend before using the frontend for authenticated workflows. `npm run dev` serves Vite on port 3000 and proxies `/api` and `/auth` to `http://localhost:8000`.
