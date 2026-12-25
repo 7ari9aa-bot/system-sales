@@ -82,6 +82,16 @@ describe("ChannelChat read-only preview (unconnected channel, demo data)", () =>
     expect(html).not.toContain('data-testid="composer-send-template"');
   });
 
+  test("hideConnectionNotices drops the bottom banner but keeps sending off (HAMED account)", () => {
+    const html = render([msg("m1", { text: "[تجريبي] مرحبا" })], {
+      readOnlyReason: "الإرسال مقفول: القناة غير متصلة، ودي بيانات تجريبية للعرض فقط.",
+      hideConnectionNotices: true,
+    });
+    expect(html).not.toContain('data-testid="channel-readonly-notice"');
+    expect(html).not.toContain("الإرسال مقفول");
+    expect(html).not.toContain('data-testid="composer-input"');
+  });
+
   test("without a read-only reason the composer renders as before", () => {
     const html = render([msg("m1", { text: "مرحبا" })]);
     expect(html).not.toContain('data-testid="channel-readonly-notice"');

@@ -23,6 +23,6 @@ describe("live21-b inbox", () => {
     const sw = read("./components/inbox/ChannelSwitcher.jsx");
     expect(sw).toContain("h-10 w-10");
     expect(sw).not.toContain("w-[60px]");
-    expect(read("./components/dashboard/DashboardLayout.jsx")).toContain("lg:pr-24");
+    expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("lg:h-dvh lg:pr-24"); // HAMED 2026-12-25: no right void beside channel rail
   });
 });

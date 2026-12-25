@@ -143,6 +143,7 @@ export default function ChannelChat({
   // demo data): the composer is replaced by this notice, so no send
   // surface — text, media, templates, voice — is reachable at all.
   readOnlyReason = "",
+  hideConnectionNotices = false,
   sendError = "",
   onDismissSendError,
   pendingDecision = false,
@@ -629,7 +630,7 @@ export default function ChannelChat({
         <div
           dir={lang === "ar" ? "rtl" : "ltr"}
           data-testid="assignment-row"
-          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5"
+          className="scrollbar-thin flex shrink-0 flex-nowrap items-center gap-2 overflow-x-auto border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5 [&>*]:shrink-0"
         >
           <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
             {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
@@ -672,7 +673,7 @@ export default function ChannelChat({
       )}
 
       {!isWhatsApp && (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border/60 bg-card px-3 py-1.5">
+        <div className="scrollbar-thin flex shrink-0 flex-nowrap items-center justify-end gap-2 overflow-x-auto border-b border-border/60 bg-card px-3 py-1.5 [&>*]:shrink-0">
           <InboxToolsRow
             conversation={conversation}
             channel={conversation.channel || channel?.id}
@@ -772,7 +773,7 @@ export default function ChannelChat({
 
       {/* The link to the merchant's own phone app is a channel fact, not a conversation one:
           a thread that quietly stops updating needs to say why, right where it stopped. */}
-      {isWhatsApp && <CoexistenceBanner lang={lang} />}
+      {isWhatsApp && !hideConnectionNotices && <CoexistenceBanner lang={lang} />}
 
       {/* Messages Scroll Area */}
       <div
@@ -1094,7 +1095,7 @@ export default function ChannelChat({
         className={cn("shrink-0 p-2 relative z-20", isWhatsApp && "px-0 py-0", isInstagram && "px-3 py-2", isMessenger && "px-4 py-3", isTelegram && "px-2 py-1 sm:px-3 sm:py-1.5")}
         style={isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isWhatsApp ? "transparent" : isTelegram ? "var(--tg-input-bg)" : isInstagram ? "var(--ig-bg)" : isMessenger ? "var(--ms-bg)" : th.inputBg, borderTop: isWhatsApp ? "none" : "1px solid " + th.inputBorder }}
       >
-        {readOnlyReason ? (
+        {readOnlyReason && hideConnectionNotices ? null : readOnlyReason ? (
           <div
             role="status"
             data-testid="channel-readonly-notice"

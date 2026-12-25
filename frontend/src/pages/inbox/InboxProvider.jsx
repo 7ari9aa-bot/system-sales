@@ -882,6 +882,15 @@ export function InboxProvider({ children }) {
   const isReadOnlyChannel = (channelId) => channels.some(
     (item) => item.id === channelId && item.readOnlyPreview
   );
+  // HAMED 2026-12-25, his account only: the seeded demo shop
+  // (conversations named "[تجريبي] …", seeded 2026-12-25) does not
+  // show the duplicate not-connected banners. Scoped by the seed
+  // itself, so no other account is affected and removing the seed
+  // restores the banners. Sending stays gated regardless.
+  const hideConnectionNotices = activeChannelReadOnly
+    && (convMap[effectiveChannelId] || []).some(
+      (row) => String(row.customer || "").startsWith("[تجريبي]")
+    );
   // Server counts over the whole inbox (B-05); loaded-row sums only until
   // the first counts answer lands.
   const unreadByChannel = Object.fromEntries(
@@ -1542,6 +1551,7 @@ export function InboxProvider({ children }) {
     pendingApproval,
     connectedCount,
     activeChannelReadOnly,
+    hideConnectionNotices,
     unreadByChannel,
     instagramAccountIdentity,
     loadOlderMessages,
@@ -1554,6 +1564,6 @@ export function InboxProvider({ children }) {
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, activeChannelReadOnly, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, toggleConversationClosed, closingIds, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, activeChannelReadOnly, hideConnectionNotices, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, toggleConversationClosed, closingIds, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }

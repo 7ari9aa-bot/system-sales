@@ -133,7 +133,7 @@ export default function DashboardLayout() {
           // Bottom padding alone only cleared the end of a page; at every
           // other scroll position the circle sat over cards/tables (and
           // over the assistant/inbox side columns on full-height pages).
-          isInbox && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh lg:pr-24",
+          isInbox && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh", // HAMED 2026-12-25: no right void strip beside the channel rail (all accounts)
           (isAssistant || isBrandMarketing) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page

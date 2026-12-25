@@ -150,7 +150,7 @@ describe("voice-circle gutter reservation (live-review A)", () => {
     // Inbox/channels keep the right gutter, and products got its
     // pre-void-fix gutter back (HAMED 2026-12-25); every other page
     // fills to the edge (HAMED 2026-12-24, no void strip).
-    expect(dashboard.match(/lg:pr-24/g)?.length).toBe(2);
+    expect(dashboard.match(/lg:pr-24/g)?.length).toBe(1); // products only; inbox void removed HAMED 2026-12-25
     expect(dashboard).toContain("lg:pr-8");
   });
 
