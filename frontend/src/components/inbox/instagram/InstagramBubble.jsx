@@ -9,7 +9,7 @@ import ContextMenuPortal from "../ContextMenuPortal";
 const SEEN = { en: "Seen", ar: "تمت المشاهدة" };
 const SENT = { en: "Sent", ar: "تم الإرسال" };
 // Instagram's outgoing bubble is its gradient, not a flat blue (live defect).
-export const IG_OUT_GRADIENT = "linear-gradient(135deg,#4a5df9 0%,#9333ea 55%,#d62976 100%)";
+export const IG_OUT_GRADIENT = "var(--ig-out-gradient)";
 // Instagram's Send API lets a business react with the heart only.
 const HEART = "\u2764\ufe0f";
 
@@ -66,7 +66,7 @@ export function InstagramBubble({ m, th, lang = "ar", showSeen = false, showSent
       data-testid="ig-quote"
       dir="auto"
       className="mb-1.5 pe-1"
-      style={{ borderInlineStartWidth: 2, borderInlineStartStyle: "solid", borderInlineStartColor: out ? "rgba(255,255,255,0.55)" : "rgba(12,16,20,0.25)", paddingInlineStart: 8 }}
+      style={{ borderInlineStartWidth: 2, borderInlineStartStyle: "solid", borderInlineStartColor: out ? "var(--ig-quote-line-out)" : "var(--ig-quote-line-in)", paddingInlineStart: 8 }}
     >
       <div className={cn("truncate text-[12px] font-semibold", out ? "text-white/90" : "text-[var(--ig-secondary)]")}>{quoteName}</div>
       <div className={cn("truncate text-[13px] leading-4", out ? "text-white/80" : "text-[var(--ig-secondary)]")}>{quoteBody}</div>
@@ -108,7 +108,7 @@ export function InstagramBubble({ m, th, lang = "ar", showSeen = false, showSent
           className={cn("text-[15px] leading-5", bare ? "" : "px-3 py-2", kind === "image" || kind === "video" ? "overflow-hidden !p-1" : "")}
           title={m.time || undefined}
           onDoubleClick={onDoubleClick}
-          style={bare ? undefined : { background: out ? IG_OUT_GRADIENT : th?.in || "var(--ig-hover)", color: out ? th?.outText || "#fff" : th?.inText || "var(--ig-text)", borderRadius: radius, ...(tail ? (out ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }) : {}) }}
+          style={bare ? undefined : { background: out ? IG_OUT_GRADIENT : th?.in || "var(--ig-hover)", color: out ? th?.outText || "var(--ch-on-accent)" : th?.inText || "var(--ig-text)", borderRadius: radius, ...(tail ? (out ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }) : {}) }}
         >
           {inlineQuote && quoteBlock}
           {body}

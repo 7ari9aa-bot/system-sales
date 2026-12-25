@@ -5,9 +5,9 @@ const sizeLabel = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(by
 // A caption rides with a file on Telegram only up to 1024 characters; beyond that the text is sent
 // as its own message right after, so nothing is lost, and nothing here needs to cut it.
 const THEME = {
-  messenger: { accent: "var(--ms-accent)", hover: "#0073e6", soft: "var(--ms-hover)" },
-  telegram: { accent: "var(--tg-check)", hover: "#2a7fd4", soft: "var(--tg-hover)" },
-  webchat: { accent: "#0f766e", hover: "#115e59", soft: "#e6f2f0" },
+  messenger: { accent: "var(--ms-accent)", hover: "var(--ms-accent-hover)", soft: "var(--ms-hover)" },
+  telegram: { accent: "var(--tg-check)", hover: "var(--tg-accent-hover)", soft: "var(--tg-hover)" },
+  webchat: { accent: "var(--wc-accent)", hover: "var(--wc-accent-hover)", soft: "var(--wc-soft)" },
 };
 
 /**
@@ -40,7 +40,7 @@ export default function ChannelAttachPreview({ channel, file, kind, busy = false
           </div>
         )}
       </div>
-      {error && <p role="alert" data-testid="channel-attach-error" className="mx-4 mb-2 text-[14px] text-[#d93025]">{error}</p>}
+      {error && <p role="alert" data-testid="channel-attach-error" className="mx-4 mb-2 text-[14px] text-[var(--ch-error)]">{error}</p>}
       <div className="flex shrink-0 items-center gap-3 border-t border-[var(--ms-divider)] px-4 py-3">
         <input value={caption} onChange={(e) => setCaption(e.target.value)} disabled={busy} dir="auto" data-testid="channel-attach-caption"
           placeholder={ar ? "أضف نصًا (اختياري)" : "Add a caption (optional)"}

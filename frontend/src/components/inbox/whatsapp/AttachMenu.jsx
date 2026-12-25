@@ -50,24 +50,24 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-doc)] text-white"><FileIcon size={20} /></span>{w.document}
           </button>
           <button type="button" role="menuitem" className={item} data-testid="attach-media" onClick={() => mediaRef.current?.click()}>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#007bfc] text-white"><CameraIcon size={20} /></span>{w.media}
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-media)] text-white"><CameraIcon size={20} /></span>{w.media}
           </button>
           <button type="button" role="menuitem" className={item} data-testid="attach-sticker" onClick={() => stickerRef.current?.click()}>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#02a698] text-lg text-white" aria-hidden="true">☺</span>{w.sticker}
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-sticker)] text-lg text-white" aria-hidden="true">☺</span>{w.sticker}
           </button>
           {onOpenContact && (
             <button type="button" role="menuitem" className={item} data-testid="attach-contact" onClick={() => { onClose?.(); onOpenContact(); }}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0795dc] text-white"><UserIcon size={20} /></span>{w.contact}
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-contact)] text-white"><UserIcon size={20} /></span>{w.contact}
             </button>
           )}
           {onOpenLocation && (
             <button type="button" role="menuitem" className={item} data-testid="attach-location" onClick={() => { onClose?.(); onOpenLocation(); }}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#1fa855] text-white"><PinIcon size={20} /></span>{w.location}
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-location)] text-white"><PinIcon size={20} /></span>{w.location}
             </button>
           )}
           {onOpenInteractive && (
             <button type="button" role="menuitem" className={item} data-testid="attach-interactive" onClick={() => { onClose?.(); onOpenInteractive(); }}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0a7cff] text-white"><ListIcon size={20} /></span>{w.interactive}
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-interactive)] text-white"><ListIcon size={20} /></span>{w.interactive}
             </button>
           )}
           {onOpenTemplates && (

@@ -18,7 +18,9 @@ export const CHAT_LIST_WIDTH_STORAGE_KEY = "fihrist:inboxChatListWidth";
 // Per-user keys (B-33): a shared machine must not leak one member's layout/themes to the next.
 export const userKey = (base, userId) => (userId ? `${base}:${userId}` : base);
 export const MESSENGER_THEME_STORAGE_KEY = "fihrist:messengerChatThemes";
-const WHATSAPP_AVATAR_COLORS = ["#f3d7c5", "#ddd9f2", "#d4e9dd", "#f2dce0", "#d6e6f4", "#efe8c9", "#dce2ef"];
+// Pastel discs live in whatsapp-theme.css (--wa-avatar-1..7); the model
+// only picks one by hash, so no literal colour sits outside the token file.
+const WHATSAPP_AVATAR_COLORS = ["var(--wa-avatar-1)", "var(--wa-avatar-2)", "var(--wa-avatar-3)", "var(--wa-avatar-4)", "var(--wa-avatar-5)", "var(--wa-avatar-6)", "var(--wa-avatar-7)"];
 
 export function clampChatListWidth(value, max = CHAT_LIST_MAX_WIDTH) {
   return Math.min(max, Math.max(CHAT_LIST_MIN_WIDTH, Math.round(value)));

@@ -61,7 +61,7 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
               aria-label={mine === emoji ? `${w.remove} ${emoji}` : `${w.react} ${emoji}`}
               aria-pressed={mine === emoji}
               onClick={done(() => onReact?.(mine === emoji ? "" : emoji))}
-              className={cn("grid h-9 w-9 place-items-center rounded-full text-[22px] leading-none transition-transform hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]", mine === emoji && "bg-[#e7f8f3]")}
+              className={cn("grid h-9 w-9 place-items-center rounded-full text-[22px] leading-none transition-transform hover:scale-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]", mine === emoji && "bg-[var(--wa-reaction-selected)]")}
             >
               {emoji}
             </button>
@@ -105,7 +105,7 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
                       aria-label={mine === emoji ? `${w.remove} ${emoji}` : `${w.react} ${emoji}`}
                       aria-pressed={mine === emoji}
                       onClick={done(() => onReact?.(mine === emoji ? "" : emoji))}
-                      className={cn("grid h-8 w-8 place-items-center rounded-lg text-[20px] leading-none transition-transform hover:scale-125 hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]", mine === emoji && "bg-[#e7f8f3]")}
+                      className={cn("grid h-8 w-8 place-items-center rounded-lg text-[20px] leading-none transition-transform hover:scale-125 hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]", mine === emoji && "bg-[var(--wa-reaction-selected)]")}
                     >
                       {emoji}
                     </button>

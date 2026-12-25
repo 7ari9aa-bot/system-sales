@@ -82,7 +82,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
     // Counts change pill widths (digits), so refit when they change.
   }, [counts.all, counts.unread, counts.waiting, counts.approvals, counts.mine, counts.unassigned, lang, tab]);
 
-  // The overflow menu is portalled to <body> (live failure after PR #558):
+  // The overflow menu is portalled to <body> (live failure after PR 558):
   // it used to render inside the filter row, whose overflow-hidden (needed
   // so pills never wrap/clip) clipped the whole menu below the row — it
   // expanded in the DOM yet was never seen. Fixed positioning anchored to
@@ -262,7 +262,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
             <p className="text-[13px] leading-5 text-[color:var(--wa-text-secondary)]">{w.newHint}</p>
             <input data-testid="new-chat-phone" dir="ltr" inputMode="tel" required value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder={w.phone} aria-label={w.phone} className="h-11 w-full rounded-lg border border-[color:var(--wa-bg-input)] bg-[var(--wa-bg-input)] px-3 text-[15px] focus:border-[color:var(--wa-green)] focus:outline-none" />
             <input data-testid="new-chat-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={w.name} aria-label={w.name} className="h-11 w-full rounded-lg border border-[color:var(--wa-bg-input)] bg-[var(--wa-bg-input)] px-3 text-[15px] focus:border-[color:var(--wa-green)] focus:outline-none" />
-            {newError && <p role="alert" className="text-[13px] text-[color:var(--wa-danger-text,#b3261e)]">{newError}</p>}
+            {newError && <p role="alert" className="text-[13px] text-[color:var(--wa-danger-text)]">{newError}</p>}
             <button type="submit" data-testid="new-chat-start" disabled={newBusy || newPhone.replace(/\D/g, "").length < 7} className="h-11 w-full rounded-full bg-[var(--wa-green)] text-[15px] font-semibold text-white disabled:opacity-50">{newBusy ? w.starting : w.start}</button>
           </form>
           <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">

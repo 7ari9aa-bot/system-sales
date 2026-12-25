@@ -515,7 +515,7 @@ export default function InboxWorkspace({ embedded = false }) {
 
 /**
  * Filter pills that fit the flexible list width (WhatsApp-desktop
- * behaviour, live note after PR #559: Messenger's row overflowed the
+ * behaviour, live note after PR 559: Messenger's row overflowed the
  * list, clipped at the edge with horizontal scroll). As many pills as
  * fit stay visible; the rest overflow into a dropdown. Measured from
  * real pill widths, one row, never wrapped/clipped/scrolled.
@@ -560,7 +560,7 @@ function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isM
         : cn("px-2.5 py-1 rounded-md text-[12px] font-medium", active ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:text-foreground"),
   );
   // Counts always render, zero included (WhatsApp parity; live note after
-  // PR #561: Messenger approvals/mine hid their 0). Server counts are
+  // PR 561: Messenger approvals/mine hid their 0). Server counts are
   // whole-inbox; undefined only before the first answer lands.
   const label = (item, counted = false) => (<>{item.label}<bdi data-testid={counted ? `filter-count-${item.id}` : undefined} className="ms-1 tabular-nums">{item.count ?? 0}</bdi></>);
   const overflow = FILTERS.slice(visible);
@@ -590,7 +590,7 @@ function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isM
       )}
       <ContextMenuPortal point={morePoint} onClose={() => setMorePoint(null)} testId="filter-more-menu"
         dir={lang === "ar" ? "rtl" : "ltr"}
-        className="inbox-menu-in min-w-[190px] overflow-hidden rounded-xl bg-white py-1.5 shadow-lg ring-1 ring-black/10 dark:bg-neutral-900">
+        className="inbox-menu-in min-w-[190px] overflow-hidden rounded-xl bg-[var(--ch-generic-surface)] py-1.5 shadow-lg ring-1 ring-black/10">
         {overflow.map((item) => (
           <button key={item.id} type="button" role="menuitem" data-testid={`filter-more-${item.id}`}
             onClick={() => { setFilter(item.id); setMorePoint(null); }}

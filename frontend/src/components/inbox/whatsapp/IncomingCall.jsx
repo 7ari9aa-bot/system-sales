@@ -1,6 +1,6 @@
 /**
  * Incoming WhatsApp call, WhatsApp Web shape: a dark call surface
- * (#0b141a) with a large avatar, the caller, and only Accept/Decline
+ * (the --wa-call-bg dark surface) with a large avatar, the caller, and only Accept/Decline
  * before answering — mute/speaker appear during the call, as in the
  * real app. Audio is WebRTC: the SDP offer arrives from Meta through
  * the pending-calls endpoint, the browser answers, and pre_accept +
@@ -94,33 +94,33 @@ export default function IncomingCall() {
   return (
     <div
       data-testid="wa-incoming-call"
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#0b141a] text-[#e9edef]"
+      className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[var(--wa-call-bg)] text-[var(--wa-call-text)]"
       style={{ fontFamily: '"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif' }}
     >
       <audio ref={audioRef} autoPlay />
-      <div className="grid h-36 w-36 place-items-center rounded-full bg-[#202c33] text-5xl text-[#8696a0]">
+      <div className="grid h-36 w-36 place-items-center rounded-full bg-[var(--wa-call-avatar-bg)] text-5xl text-[var(--wa-call-muted)]">
         {(call.customer_ref || "?").slice(-2)}
       </div>
       <div className="mt-6 text-[26px] leading-8" dir="ltr">{call.customer_ref || ""}</div>
-      <div className="mt-1 text-[15px] text-[#8696a0]">
+      <div className="mt-1 text-[15px] text-[var(--wa-call-muted)]">
         {state === "ringing" ? "مكالمة صوتية من واتساب…" : "مكالمة جارية"}
       </div>
       <div className="mt-14 flex items-center gap-10">
         {state === "live" && (
           <button type="button" aria-label="كتم" onClick={toggleMute}
-            className="grid h-14 w-14 place-items-center rounded-full bg-[#2a3942] text-white">
+            className="grid h-14 w-14 place-items-center rounded-full bg-[var(--wa-call-control-bg)] text-white">
             {muted ? <MicOff size={24} /> : <Mic size={24} />}
           </button>
         )}
         {state === "ringing" && (
           <button type="button" aria-label="رد" onClick={() => void accept()}
-            className="grid h-16 w-16 place-items-center rounded-full bg-[#00a884] text-white">
+            className="grid h-16 w-16 place-items-center rounded-full bg-[var(--wa-green)] text-white">
             <Phone size={28} />
           </button>
         )}
         <button type="button" aria-label={state === "ringing" ? "رفض" : "إنهاء"}
           onClick={() => void end(state === "ringing" ? "reject" : "terminate")}
-          className="grid h-16 w-16 place-items-center rounded-full bg-[#ea0038] text-white">
+          className="grid h-16 w-16 place-items-center rounded-full bg-[var(--wa-call-decline)] text-white">
           <PhoneOff size={28} />
         </button>
       </div>
