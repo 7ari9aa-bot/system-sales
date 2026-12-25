@@ -57,12 +57,12 @@ export default function AssignmentMenu({
 
   useEffect(() => {
     if (!open) return undefined;
-    rootRef.current?.querySelector("[role='menu'] button:not([disabled])")?.focus();
+    rootRef.current?.querySelector("[role='menu'] button:not([disabled])")?.focus({ preventScroll: true });
     function onKey(event) {
       if (event.key === "Escape") {
         event.stopPropagation();
         setOpen(false);
-        buttonRef.current?.focus();
+        buttonRef.current?.focus({ preventScroll: true });
         return;
       }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -70,7 +70,7 @@ export default function AssignmentMenu({
       if (!items.length) return;
       event.preventDefault();
       const at = items.indexOf(document.activeElement);
-      items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+      items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus({ preventScroll: true });
     }
     function onDown(event) {
       if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
@@ -90,7 +90,7 @@ export default function AssignmentMenu({
     const done = await onAssign?.(conversation, userId);
     if (done !== false) {
       setOpen(false);
-      buttonRef.current?.focus();
+      buttonRef.current?.focus({ preventScroll: true });
     }
   }
 

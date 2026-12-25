@@ -22,6 +22,8 @@ import {
   ThumbsUp,
   Reply,
   Copy,
+  Star,
+  Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
@@ -40,6 +42,7 @@ import { messengerBubbleBackground, messengerBubbleCorners, messengerClockTime, 
 import ChannelContactDrawer from "@/components/inbox/ChannelContactDrawer";
 import ChannelEmojiStickerPicker from "@/components/inbox/ChannelEmojiStickerPicker";
 import ChannelAttachmentMenu from "@/components/inbox/ChannelAttachmentMenu";
+import ContextMenuPortal from "@/components/inbox/ContextMenuPortal";
 import IgQuickReplies, { quickReplyProblem } from "@/components/inbox/instagram/IgQuickReplies";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
 import ImageViewer from "./whatsapp/ImageViewer";
@@ -210,6 +213,19 @@ export default function ChannelChat({
   const [customer360Record, setCustomer360Record] = useState(null);
   const [waCustomer, setWaCustomer] = useState(null);
   const [actionError, setActionError] = useState("");
+  const [feedbackNotice, setFeedbackNotice] = useState("");
+  // CUSTOMER_FEEDBACK: built in MessengerDetails, but buried in the drawer —
+  // the live tester never found it. The tools row carries it visibly too.
+  async function requestMessengerFeedback() {
+    if (!conversation?.id) return;
+    setFeedbackNotice("");
+    try {
+      await api(`/conversations/${conversation.id}/messenger/feedback`, { method: "POST", body: {} });
+      setFeedbackNotice(lang === "ar" ? "اتبعث طلب التقييم — رد العميل هيظهر في المحادثة" : "Feedback request sent — the rating will appear in the thread");
+    } catch (e) {
+      setFeedbackNotice(e?.message || (lang === "ar" ? "تعذر إرسال طلب التقييم" : "Could not send the feedback request"));
+    }
+  }
 
   // One failed message's Retry button, wherever the row is drawn: the server
   // only re-queues from `failed`, so a second press while one is in flight is
@@ -692,6 +708,16 @@ export default function ChannelChat({
             lang={lang}
             onInsert={(body) => setText((prev) => (prev ? `${prev}\n${body}` : body))}
           />
+          {isMessenger && (
+            <button
+              type="button"
+              data-testid="messenger-request-feedback"
+              onClick={() => void requestMessengerFeedback()}
+              className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              <Star className="h-3.5 w-3.5" />{lang === "ar" ? "اطلب تقييم العميل" : "Ask for a rating"}
+            </button>
+          )}
           {onToggleConversationClosed && (
             <CloseConversationButton
               conversation={conversation}
@@ -702,6 +728,9 @@ export default function ChannelChat({
           )}
           {headerAction}
         </div>
+      )}
+      {isMessenger && feedbackNotice && (
+        <p role="status" data-testid="messenger-feedback-notice" dir={lang === "ar" ? "rtl" : "ltr"} className="shrink-0 border-b border-border/60 bg-card px-4 py-1.5 text-[12px] text-muted-foreground">{feedbackNotice}</p>
       )}
 
       {conversation.backendStatus === "closed" && (
@@ -1356,7 +1385,7 @@ export default function ChannelChat({
             {/* Messenger order, start to end: attach, photo, GIF, mic, then the box with its emoji button inside. */}
             <button
               type="button"
-              onClick={() => setAttachmentMenuOpen((v) => !v)}
+              onClick={() => { setAttachmentMenuOpen((v) => !v); setEmojiPickerOpen(false); setQuickOpen(false); }}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[var(--ms-hover)]"
               style={{ color: messengerTheme.accent }}
               title={lang === "ar" ? "إرفاق ملف" : "Attach a file"}
@@ -1429,7 +1458,7 @@ export default function ChannelChat({
               <button
                 type="button"
                 data-testid="messenger-emoji-button"
-                onClick={() => setEmojiPickerOpen((v) => !v)}
+                onClick={() => { setEmojiPickerOpen((v) => !v); setAttachmentMenuOpen(false); setQuickOpen(false); }}
                 className="grid h-7 w-7 shrink-0 place-items-center rounded-full hover:bg-[var(--ms-divider)]"
                 style={{ color: messengerTheme.accent }}
                 title={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
@@ -1444,7 +1473,7 @@ export default function ChannelChat({
                 type="button"
                 data-testid="messenger-quick-toggle"
                 aria-pressed={quickOpen}
-                onClick={() => { if (!quickOpen && !quickReplies.length) setQuickReplies([""]); setQuickOpen((v) => !v); }}
+                onClick={() => { if (!quickOpen && !quickReplies.length) setQuickReplies([""]); setQuickOpen((v) => !v); setAttachmentMenuOpen(false); setEmojiPickerOpen(false); }}
                 className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--ms-hover)]", quickReplies.some((q) => q.trim()) ? "text-[var(--ms-accent)]" : "text-[var(--ms-secondary)]")}
               >
                 {lang === "ar" ? "أزرار" : "Buttons"}{quickReplies.filter((q) => q.trim()).length ? ` (${quickReplies.filter((q) => q.trim()).length})` : ""}
@@ -1621,6 +1650,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   // Messenger's hover row offers react, reply and copy. The reaction picker is the same six emoji
   // Messenger itself offers, because the Send API refuses any other.
   const [reactOpen, setReactOpen] = useState(false);
+  const [menuPoint, setMenuPoint] = useState(null);
   const out = m.side === "out";
   const group = messengerRow || { first: true, last: true, alone: true, size: 1 };
   const shape = messengerMessageShape(m);
@@ -1723,8 +1753,27 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
     </span>
   );
 
+  const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-[14px] text-[var(--ms-text)] hover:bg-[var(--ms-hover)] focus-visible:bg-[var(--ms-hover)] focus-visible:outline-none";
   return (
-    <div className={cn("flex flex-col", out ? "items-end" : "items-start", group.alone ? "mt-2" : "mt-0.5")}>
+    <div
+      className={cn("flex flex-col", out ? "items-end" : "items-start", group.alone ? "mt-2" : "mt-0.5")}
+      onContextMenu={canAct ? (event) => { event.preventDefault(); setReactOpen(false); setMenuPoint({ x: event.clientX, y: event.clientY }); } : undefined}
+    >
+      {menuPoint && (
+        <ContextMenuPortal point={menuPoint} onClose={() => setMenuPoint(null)} testId="messenger-message-menu" dir={ar ? "rtl" : "ltr"} ariaLabel={ar ? "خيارات الرسالة" : "Message options"} className="inbox-menu-in w-[240px] rounded-2xl border border-[var(--ms-divider)] bg-[var(--ms-bg)] p-1.5 shadow-[0_8px_28px_var(--ch-shadow)]">
+          {onReact && (
+            <div role="group" aria-label={ar ? "تفاعل" : "React"} dir="ltr" className="mb-1 flex items-center justify-between border-b border-[var(--ms-divider)] px-1 pb-1.5">
+              {MESSENGER_REACTIONS.map((emoji) => (
+                <button key={emoji} type="button" data-testid={`messenger-menu-react-${emoji}`} aria-label={emoji} className={cn("grid h-8 w-8 place-items-center rounded-full text-[19px] leading-none hover:scale-125 hover:bg-[var(--ms-hover)] focus-visible:outline-none", m.myReaction === emoji && "bg-[var(--ms-selected)]")} onClick={() => { setMenuPoint(null); onReact(m.myReaction === emoji ? "" : emoji); }}>{emoji}</button>
+              ))}
+            </div>
+          )}
+          {onReply && <button type="button" role="menuitem" data-testid="messenger-menu-reply" className={menuItem} onClick={() => { setMenuPoint(null); onReply(m); }}><Reply className="h-4 w-4" />{ar ? "رد" : "Reply"}</button>}
+          {m.text && shape !== "audio" && <button type="button" role="menuitem" data-testid="messenger-menu-copy" className={menuItem} onClick={() => { setMenuPoint(null); void navigator.clipboard?.writeText(String(m.text)); }}><Copy className="h-4 w-4" />{ar ? "نسخ" : "Copy"}</button>}
+          {mediaLinkOk && <a role="menuitem" data-testid="messenger-menu-download" href={m.mediaUrl} target="_blank" rel="noreferrer" className={menuItem} onClick={() => setMenuPoint(null)}><Download className="h-4 w-4" />{ar ? "تنزيل" : "Download"}</a>}
+          {out && m.status === "failed" && onRetry && <button type="button" role="menuitem" data-testid="messenger-menu-retry" className={menuItem} onClick={() => { setMenuPoint(null); onRetry(m); }}>{ar ? "إعادة الإرسال" : "Retry send"}</button>}
+        </ContextMenuPortal>
+      )}
       {quote && (
         <div data-testid="messenger-quote" dir="auto" className="mb-0.5 max-w-[76%] truncate rounded-[18px] bg-[var(--ms-bubble-in)] px-3 py-1.5 text-[13px] text-[var(--ms-secondary)]">{quote}</div>
       )}

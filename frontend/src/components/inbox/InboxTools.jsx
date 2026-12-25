@@ -103,7 +103,7 @@ export function SavedReplyPicker({ conversation, channel, lang = "ar", onInsert 
       {open && (
         <div className={panelClass} role="dialog" aria-label={t("inboxTools.savedReplies")}>
           <input
-            autoFocus
+            ref={(el) => el?.focus({ preventScroll: true })}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("inboxTools.savedReplies.search")}
@@ -234,7 +234,7 @@ export function ProductCardPicker({ conversation, lang = "ar", onSent }) {
           ) : (
             <>
               <input
-                autoFocus
+                ref={(el) => el?.focus({ preventScroll: true })}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);

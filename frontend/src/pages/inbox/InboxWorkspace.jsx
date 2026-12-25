@@ -102,9 +102,12 @@ export default function InboxWorkspace({ embedded = false }) {
   // An empty Instagram folder/filter/search must not keep a thread open
   // beside an empty list, and its empty text names the actual view.
   const igListEmpty = isInstagram && !loadingInbox && visibleConversations.length === 0;
-  const shownCurrent = igListEmpty ? null : current;
+  // A search with no matches is a list state, not a thread state: the open
+  // conversation stays (live defect: searching replaced the thread with a
+  // no-results screen). Folder/filter emptiness still clears it.
+  const shownCurrent = igListEmpty && !query.trim() ? null : current;
   const emptyListText = query.trim()
-    ? (lang === "ar" ? "لا نتائج مطابقة لبحثك" : "No chats match your search")
+    ? (lang === "ar" ? "لا محادثات مطابقة لبحثك" : "No conversations match your search")
     : isInstagram && instagramFolder === "archived"
       ? (lang === "ar" ? "لا توجد محادثات مؤرشفة" : "No archived chats")
       : isInstagram && instagramFolder !== "primary"
@@ -413,7 +416,7 @@ export default function InboxWorkspace({ embedded = false }) {
             <CreateOrderFromConversation
               key={shownCurrent.id}
               conversation={shownCurrent}
-          emptyStateText={igListEmpty ? emptyListText : ""}
+          emptyStateText={igListEmpty && !query.trim() ? emptyListText : ""}
               channel={activeChannel}
             />
           ) : null}
@@ -427,7 +430,7 @@ export default function InboxWorkspace({ embedded = false }) {
             setMessengerThemes((previous) => ({ ...previous, [current.id]: themeId }));
           }}
           conversation={shownCurrent}
-          emptyStateText={igListEmpty ? emptyListText : ""}
+          emptyStateText={igListEmpty && !query.trim() ? emptyListText : ""}
           approval={shownCurrent ? pendingApproval : null}
           approvalCount={pendingApprovalCount}
           loadingMessages={loadingMessages}
