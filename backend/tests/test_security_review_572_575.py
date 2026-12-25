@@ -8,7 +8,7 @@ rules without a database.
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -216,16 +216,15 @@ async def test_reminder_consent_revoked_after_a_newer_grant_still_blocks(db, ten
     due = await InstallmentService.due_list(db, t, within_days=7)
     installment_id = next(d["installment_id"] for d in due if d["customer_id"] == customer.id)
     for status, captured, revoked in (
-        ("granted", "2026-01-01T00:00:00Z", None),
-        ("revoked", "2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z"),
+        ("granted", datetime(2026, 1, 1, tzinfo=UTC), None),
+        ("revoked", datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 6, 1, tzinfo=UTC)),
     ):
         await db.execute(
             text(
                 "INSERT INTO consents (id, tenant_id, customer_id, channel, purpose,"
                 " status, source, captured_at, revoked_at) VALUES"
                 " (gen_random_uuid(), :t, :cid, 'whatsapp', 'service_messages',"
-                " :status, 'in_store', CAST(:captured AS timestamptz),"
-                " CAST(:revoked AS timestamptz))"
+                " :status, 'in_store', :captured, :revoked)"
             ),
             {
                 "t": t,
@@ -335,12 +334,14 @@ async def test_sequential_partial_returns_keep_the_original_valuation(db, tenant
     shipment = await _to_shipped(db, t, order)
     await _deliver(db, t, shipment)
     await OrderService.add_payment(db, t, order.id, method="cash", amount=D("198.00"))
-    items = await _items(db, t, order.id)
+    # _items orders by (created_at, id): both lines share the transaction
+    # timestamp and ids are random, so pick each line by its variant.
+    items = {item.variant_id: item for item in await _items(db, t, order.id)}
     first = await ReturnsService.process_partial_return(
         db,
         t,
         order.id,
-        lines=[{"order_item_id": items[0].id, "quantity": 1}],
+        lines=[{"order_item_id": items[shop.m.id].id, "quantity": 1}],
         idempotency_key="seq-return-1",
         by_user_id=tenant_ctx.user.id,
     )
@@ -349,7 +350,7 @@ async def test_sequential_partial_returns_keep_the_original_valuation(db, tenant
         db,
         t,
         order.id,
-        lines=[{"order_item_id": items[1].id, "quantity": 1}],
+        lines=[{"order_item_id": items[shop.l.id].id, "quantity": 1}],
         idempotency_key="seq-return-2",
         by_user_id=tenant_ctx.user.id,
     )

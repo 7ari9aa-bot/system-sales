@@ -712,7 +712,9 @@ def _canonical_request_lines(lines: list[dict], *, exchange: bool) -> list[dict[
         if entry["condition"] != condition:
             raise ValidationError("duplicate return lines for one item disagree on condition")
         if exchange and entry["replacement_variant_id"] != str(line.get("replacement_variant_id")):
-            raise ValidationError("one order item cannot exchange to two replacement variants")
+            raise ValidationError(
+                "duplicate exchange lines for one item name two replacement variants"
+            )
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
             raise ValidationError("return quantity must be a positive whole number")
         entry["quantity"] += quantity

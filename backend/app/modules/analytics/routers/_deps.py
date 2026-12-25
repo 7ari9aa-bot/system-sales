@@ -12,9 +12,11 @@ from app.core.errors import ValidationError
 from app.modules.analytics import service as analytics_service
 from app.modules.analytics.timekit import ResolvedTimezone
 from app.modules.applications.dependencies import workspace_gate
-from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
-from app.modules.identity.deps import (
-    TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for the aggregator
+from app.modules.identity.deps import (  # noqa: F401  — TenantCtxDep re-exported for the aggregator
+    TenantContext,
+    TenantCtxDep,
+    get_tenant_ctx,
+    require_permission,
 )
 from app.modules.platform.metrics import (
     MetricRegistry as MetricRegistry,  # noqa: F401  — re-exported for metrics.py

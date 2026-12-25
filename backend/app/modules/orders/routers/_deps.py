@@ -257,20 +257,30 @@ def _order_detail_out(
     # fulfilment gate still reads honestly.
     if "orders:money" not in permission_codes:
         for key in (
-            "refunded_total", "net_collected", "received_in_shop",
-            "refund_due", "remaining", "overpaid",
-            "cod_awaiting_settlement", "cod_settled", "cod_refunded",
+            "refunded_total",
+            "net_collected",
+            "received_in_shop",
+            "refund_due",
+            "remaining",
+            "overpaid",
+            "cod_awaiting_settlement",
+            "cod_settled",
+            "cod_refunded",
         ):
             payload[key] = None
         if payload.get("deposit"):
             payload["deposit"] = {
                 **payload["deposit"],
-                "required": None, "collected": None, "shortfall": None,
+                "required": None,
+                "collected": None,
+                "shortfall": None,
             }
         if payload.get("refusal_fee"):
             payload["refusal_fee"] = {
                 **payload["refusal_fee"],
-                "amount": None, "collected": None, "due": None,
+                "amount": None,
+                "collected": None,
+                "due": None,
                 "awaiting_settlement": None,
             }
         payload["money_redacted"] = True

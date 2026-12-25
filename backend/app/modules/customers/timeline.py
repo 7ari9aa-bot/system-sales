@@ -488,7 +488,7 @@ class Customer360Service:
             (
                 await session.execute(
                     text(
-"SELECT COUNT(*) FROM orders "
+                        "SELECT COUNT(*) FROM orders "
                         "WHERE tenant_id = :tenant_id AND customer_id = :customer_id"
                     ),
                     {"tenant_id": tenant_id, "customer_id": customer_id},
@@ -517,7 +517,7 @@ class Customer360Service:
                     "AND r.kind = 'sale' "
                     "ORDER BY r.issued_at ASC, r.id ASC LIMIT 1) AS receipt_number "
                     "FROM orders AS o "
-"WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
+                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
                     "ORDER BY o.created_at DESC, o.id DESC "
                     "LIMIT :limit OFFSET :offset"
                 ),

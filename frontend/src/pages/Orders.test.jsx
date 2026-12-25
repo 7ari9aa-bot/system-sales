@@ -706,7 +706,7 @@ test("B1: counts come from stages.stages; model header subline", async () => {
     cod_awaiting_settlement_by_currency: { EGP: "70.00", USD: "10.00" },
   };
   renderPage();
-  const row = await screen.findByTestId("order-row-ORD-100");
+  await screen.findByTestId("order-row-ORD-100");
   // Items are visible in the row now, not hidden in a tooltip.
   expect(screen.getByTestId("order-row-items-ORD-100").textContent).toContain("عباية سودا مطرزة");
   expect(screen.getByTestId("order-row-items-ORD-100").textContent).toContain("×2");

@@ -502,10 +502,14 @@ class InstallmentService:
             raise ConflictError("لا يوجد رقم هاتف لهذا العميل")
         # The decision instant is GREATEST(captured_at, revoked_at) —
         # revocation is recorded in place, so ordering by captured_at
-        # alone let an older grant outrank a later revocation — and an
-        # exact tie resolves to revoked (fail closed), the same rule
-        # the outbound consent gate reads (core/consent.py).
-        consent_row = (
+        # alone let an older grant outrank a later revocation. Every row
+        # AT the latest instant is read, not one arbitrary row of a tie:
+        # captured_at defaults to the transaction timestamp, so a grant
+        # for the old number and a grant for the current one recorded in
+        # quick succession share an instant, and LIMIT 1 picked between
+        # them by chance. A non-granted row at that instant still wins
+        # (fail closed, the same rule core/consent.py reads).
+        consent_rows = (
             (
                 await session.execute(
                     text(
@@ -513,29 +517,42 @@ class InstallmentService:
                     SELECT status, proof FROM consents
                     WHERE tenant_id = :t AND customer_id = :cid
                       AND channel = 'whatsapp' AND purpose = 'service_messages'
-                    ORDER BY GREATEST(captured_at, COALESCE(revoked_at, captured_at)) DESC,
-                             (status = 'revoked') DESC
-                    LIMIT 1
+                      AND GREATEST(captured_at, COALESCE(revoked_at, captured_at)) = (
+                        SELECT MAX(GREATEST(captured_at,
+                                            COALESCE(revoked_at, captured_at)))
+                        FROM consents
+                        WHERE tenant_id = :t AND customer_id = :cid
+                          AND channel = 'whatsapp'
+                          AND purpose = 'service_messages'
+                      )
                     """
                     ),
                     {"t": tenant_id, "cid": row["customer_id"]},
                 )
             )
             .mappings()
-            .first()
+            .all()
         )
-        consent = consent_row["status"] if consent_row else None
+
         # A grant whose proof names the number it was given for covers
         # THAT number only: if the customer's number has since changed,
         # the new holder never consented. (Grants recorded without a
         # number in proof are the staff-recorded in-store kind and
         # cover the customer.)
-        proof = (consent_row or {}).get("proof") or {}
-        proof_phone = proof.get("phone") if isinstance(proof, dict) else None
-        if proof_phone and not (
-            set(phone_candidates(str(proof_phone))) & set(phone_candidates(row["phone"]))
-        ):
-            consent = None
+        def _covers_current_number(consent_row) -> bool:
+            proof = consent_row.get("proof") or {}
+            proof_phone = proof.get("phone") if isinstance(proof, dict) else None
+            return not proof_phone or bool(
+                set(phone_candidates(str(proof_phone))) & set(phone_candidates(row["phone"]))
+            )
+
+        consent = (
+            "granted"
+            if consent_rows
+            and all(r["status"] == "granted" for r in consent_rows)
+            and any(_covers_current_number(r) for r in consent_rows)
+            else None
+        )
         if consent != "granted":
             raise ConflictError(
                 "لا توجد موافقة مسجلة من العميل على رسائل واتساب — سجّل موافقته أولاً"

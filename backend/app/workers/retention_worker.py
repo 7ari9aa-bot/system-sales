@@ -184,9 +184,7 @@ class RetentionWorker(StreamWorker):
                 continue
             result = await purge_row_store(session, tenant_id, data_class, now=now)
             if result["skipped_reason"]:
-                skipped.append(
-                    {"data_class": data_class, "reason": result["skipped_reason"]}
-                )
+                skipped.append({"data_class": data_class, "reason": result["skipped_reason"]})
             else:
                 deleted[data_class] = deleted.get(data_class, 0) + int(result["deleted"])
                 applied += 1
@@ -201,10 +199,7 @@ class RetentionWorker(StreamWorker):
         try:
             purged_security = (
                 await session.execute(
-                    _text(
-                        "SELECT public.purge_expired_security_events("
-                        "CAST(:t AS uuid), 90)"
-                    ),
+                    _text("SELECT public.purge_expired_security_events(CAST(:t AS uuid), 90)"),
                     {"t": str(tenant_id)},
                 )
             ).scalar()

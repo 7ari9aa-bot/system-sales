@@ -24,11 +24,12 @@ Rules this module holds:
   money (today's gross/refunded/net, hourly and channel money, sale and
   return amounts, size revenue, drawer cash in/out) needs
   ``finance:read`` — the same gate every money metric answers to, so a
-  cashier/staff ``analytics:read`` grant never prices the shop. Without
-  it those fields are ``null`` and the operational counts (orders,
-  hours, channels, an open shift's who/where) still show. The shift
-  section needs ``orders:read``; supplier dues, incoming goods and
-  goods-receipt timeline events need ``purchasing:read`` alone
+  cashier/staff ``analytics:read`` grant never prices the shop. Order
+  activity itself (counts, hourly/channel order volumes, sale/return
+  timeline events) needs ``orders:read`` — without it those fields are
+  ``null``/absent too. The shift section also needs ``orders:read``;
+  supplier dues, incoming goods and goods-receipt timeline events need
+  ``purchasing:read`` alone
   (``inventory:write`` receives goods, it does not read what the shop
   owes for them); customer dues need ``customers:read``; sizes need
   ``inventory:read``. The shift section never carries the opening float

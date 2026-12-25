@@ -77,7 +77,9 @@ def _mark_write(session: object, flush_context: object, instances: object = None
 #: happened (the live-api cashier-expense / activity-log flake class: the
 #: next read could not see the row the API had just answered for).
 _RAW_WRITE = re.compile(
-    r"\b(insert\s+(into\s+)?[\w\".]+|update\s+[\w\".]+\s+set|delete\s+(from\s+)?[\w\".]+|merge\s+into)\b", re.I
+    r"\b(insert\s+(into\s+)?[\w\".]+|update\s+[\w\".]+\s+set"
+    r"|delete\s+(from\s+)?[\w\".]+|merge\s+into)\b",
+    re.I,
 )
 
 
@@ -88,8 +90,11 @@ def _mark_raw_write(state: object) -> None:
     info = getattr(session, "info", None)
     if statement is None or info is None or info.get(WRITE_FLUSHED):
         return
-    if getattr(statement, "is_insert", False) or getattr(statement, "is_update", False) \
-            or getattr(statement, "is_delete", False):
+    if (
+        getattr(statement, "is_insert", False)
+        or getattr(statement, "is_update", False)
+        or getattr(statement, "is_delete", False)
+    ):
         info[WRITE_FLUSHED] = True
         return
     text = getattr(statement, "text", None)

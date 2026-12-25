@@ -776,14 +776,22 @@ async def test_homepage_sections_are_null_without_their_permissions(
     assert payload["incoming"] is None
     # Receipt events name a supplier and a cost: gated with purchasing.
     assert all(event["kind"] != "receipt" for event in payload["timeline"])
-    # Shop money needs finance:read: analytics:read alone (the staff /
-    # cashier grant) counts orders but never prices the shop.
+    # Shop money needs finance:read and order activity needs
+    # orders:read: with neither, counts are null too, not a live feed
+    # for any analytics:read login.
     assert payload["today"]["net"] is None
     assert payload["today"]["gross"] is None
-    assert payload["today"]["orders"] == 2
+    assert payload["today"]["orders"] is None
     assert all(row["net"] is None for row in payload["today"]["hourly"])
     assert all(row["net"] is None for row in payload["today"]["channels"])
     assert all(event["amount"] is None for event in payload["timeline"])
+
+    # orders:read alone (the staff / cashier grant) counts orders but
+    # never prices the shop.
+    counter = await homepage_service.homepage(db, tid, permissions={"orders:read"}, now=NOW)
+    assert counter["today"]["orders"] == 2
+    assert counter["today"]["net"] is None
+    assert counter["today"]["gross"] is None
 
     partial = await homepage_service.homepage(db, tid, permissions={"customers:read"}, now=NOW)
     assert partial["dues"]["supplier"] is None

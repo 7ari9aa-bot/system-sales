@@ -235,11 +235,11 @@ export default function CustomerDrawer({
           ...prev,
           orders,
           returns,
+          // Totals come from the server stats; the shown-page lengths
+          // (orders/returns arrays above) are never a count source.
           stats: {
             ...prev.stats,
             ...data.stats,
-            orders_shown: orders.length,
-            returns_shown: returns.length,
           },
           payments: data.payments || prev.payments,
         };

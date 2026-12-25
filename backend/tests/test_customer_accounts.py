@@ -337,8 +337,11 @@ async def test_concurrent_double_submit_of_a_full_payment_replays(
         async with sessions() as check:
             await bind_tenant(check, tenant_id)
             assert await S.balance(check, tenant_id, customer_id) == D("0.00")
-            payments = [r for r in await S.statement(check, tenant_id, customer_id)
-                        if r.entry_type == "payment"]
+            payments = [
+                r
+                for r in await S.statement(check, tenant_id, customer_id)
+                if r.entry_type == "payment"
+            ]
             assert len(payments) == 1
     finally:
         admin_engine = create_async_engine(admin_url, connect_args={"statement_cache_size": 0})
