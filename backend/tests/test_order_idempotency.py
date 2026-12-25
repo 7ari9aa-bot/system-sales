@@ -191,7 +191,7 @@ def _build_app(
             role_code="owner",
             # DB-free owner also holds pos:override, so the route does not
             # read the discount ceiling through the stub session.
-            permission_codes={"orders:write", "orders:read"}
+            permission_codes={"orders:write", "orders:read", "orders:money"}
             | ({"pos:override"} if session is None else set()),
         )
 

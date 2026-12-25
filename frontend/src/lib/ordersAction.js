@@ -183,6 +183,18 @@ export function needsCodAction(order) {
  */
 export function nextAction(order) {
   if (isCounterSale(order)) return "none";
+  if (
+    ["cancelled", "returned"].includes(order?.status) &&
+    moneyCents(order?.refund_due) > 0
+  ) {
+    return "refund_due";
+  }
+  if (
+    ["cancelled", "returned"].includes(order?.status) &&
+    moneyCents(order?.cod_awaiting_settlement) > 0
+  ) {
+    return "settle_cod";
+  }
   const remaining = moneyCents(order?.remaining);
   const awaiting = moneyCents(order?.cod_awaiting_settlement);
   switch (order?.status) {
@@ -216,6 +228,7 @@ export const ACTION_LABELS = {
   collect_cod: ["تحصيل عند الاستلام", "Collect COD"],
   settle_cod: ["تسوية نقد المحصّل", "Settle collected cash"],
   complete: ["إتمام الطلب", "Complete order"],
+  refund_due: ["رد الفلوس للعميل", "Give the money back"],
   none: ["لا إجراء مطلوب", "No action needed"],
 };
 
@@ -224,6 +237,12 @@ export const ACTION_LABELS = {
  * server's stage filter is the truth for the queue itself. */
 export function stageForOrder(order) {
   if (isCounterSale(order)) return "all";
+  if (
+    (order?.channel === null || order?.channel === "") &&
+    ["pending", "confirmed", "processing", "shipped", "delivered"].includes(order?.status)
+  ) {
+    return "problem";
+  }
   switch (order?.status) {
     case "pending":
       return "confirm";
@@ -238,18 +257,24 @@ export function stageForOrder(order) {
       return "cod";
     case "completed":
       return needsCodAction(order) ? "cod" : "all";
-    case "returned": {
-      // A returned order is only a problem while money is still held:
-      // courier cash not settled, or captured money still refundable.
-      const refundable = order?.refundable;
+    case "returned":
+    case "cancelled": {
+      // A returned/cancelled order is only a problem while money is
+      // still held: courier cash not settled, or a refund still due.
+      // Cancelled used to fall to "all" unconditionally, so a paid
+      // cancellation's refund vanished from every work stage.
       const moneyHeld =
         moneyCents(order?.cod_awaiting_settlement) > 0 ||
-        (refundable !== undefined && refundable !== null && moneyCents(refundable) > 0);
+        moneyCents(order?.refund_due) > 0 ||
+        moneyCents(order?.refundable) > 0;
       return moneyHeld ? "problem" : "all";
     }
     case "refunded":
       return "all";
     default:
+      // An open order with no recorded channel is a problem row on the
+      // server; the back button must agree.
+      if (order?.channel === null || order?.channel === "") return "problem";
       return "all";
   }
 }
@@ -323,13 +348,32 @@ export const PAYMENT_STATUS_LABELS = {
 };
 
 /**
- * May this member write orders? The same courtesy rule the cashier uses:
- * unknown (still loading, or the read failed) is not denial — the
- * server's 403 is the rule, hiding a control is only courtesy.
+ * May this member write orders? FAIL CLOSED: unknown (still loading, or
+ * the permission read failed) shows NO action buttons. The old rule
+ * treated unknown as a grant, so a flaky /roles/me painted every
+ * confirm/cancel/refund button for a read-only account; the server's
+ * 403 was the only thing between them and a confused click.
  */
 export function mayWriteOrders(access) {
-  if (!access || access.unknown) return true;
+  if (!access || access.unknown) return false;
   return Boolean(access.permissions?.has?.("orders:write"));
+}
+
+/**
+ * May this member move order money (manual payments, COD
+ * collection/settlement, refunds, cancel, return)? Its own grant
+ * (`orders:money`, owner/admin/manager by default), separate from the
+ * picking pen (`orders:write`). Fail closed like the write gate.
+ */
+export function mayHandleOrderMoney(access) {
+  if (!access || access.unknown) return false;
+  return Boolean(access.permissions?.has?.("orders:money"));
+}
+
+/** May this member see customer phone/address (`pii:read`)? */
+export function mayReadPii(access) {
+  if (!access || access.unknown) return false;
+  return Boolean(access.permissions?.has?.("pii:read"));
 }
 
 /**

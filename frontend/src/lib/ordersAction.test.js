@@ -15,6 +15,7 @@ import {
   isRefundablePayment,
   itemsSummaryText,
   localizeHistoryNote,
+  mayHandleOrderMoney,
   mayWriteOrders,
   messagePreview,
   moneyCents,
@@ -355,11 +356,31 @@ describe("stageForOrder mirrors the server predicates", () => {
 });
 
 describe("write courtesy gate", () => {
-  it("unknown is not denial, a known grant decides", () => {
-    expect(mayWriteOrders(null)).toBe(true);
-    expect(mayWriteOrders({ unknown: true })).toBe(true);
+  it("fails closed: unknown permissions show no action buttons", () => {
+    expect(mayWriteOrders(null)).toBe(false);
+    expect(mayWriteOrders({ unknown: true })).toBe(false);
     expect(mayWriteOrders({ permissions: new Set(["orders:write"]) })).toBe(true);
     expect(mayWriteOrders({ permissions: new Set(["orders:read"]) })).toBe(false);
+  });
+
+  it("money is its own grant, separate from picking", () => {
+    expect(mayHandleOrderMoney(null)).toBe(false);
+    expect(mayHandleOrderMoney({ unknown: true })).toBe(false);
+    expect(mayHandleOrderMoney({ permissions: new Set(["orders:write"]) })).toBe(false);
+    expect(mayHandleOrderMoney({ permissions: new Set(["orders:money"]) })).toBe(true);
+  });
+
+  it("a cancelled order still holding money belongs to problems", () => {
+    expect(stageForOrder({ status: "cancelled", refund_due: "40.00" })).toBe("problem");
+    expect(
+      stageForOrder({ status: "cancelled", cod_awaiting_settlement: "40.00" }),
+    ).toBe("problem");
+    expect(stageForOrder({ status: "cancelled", refund_due: "0.00" })).toBe("all");
+    expect(stageForOrder({ status: "pending", channel: null })).toBe("problem");
+    expect(nextAction({ status: "cancelled", refund_due: "40.00" })).toBe("refund_due");
+    expect(
+      nextAction({ status: "cancelled", cod_awaiting_settlement: "40.00" }),
+    ).toBe("settle_cod");
   });
 });
 
