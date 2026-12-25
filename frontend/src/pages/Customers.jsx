@@ -148,7 +148,9 @@ export default function Customers() {
       const blob = new Blob(["\ufeff", await res.blob()], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = "customers.csv"; a.click();
+      a.href = url;
+      a.download = filterSegment !== "all" ? `customers-${filterSegment}.csv` : "customers.csv";
+      a.click();
       URL.revokeObjectURL(url);
     } catch {
       // The throw used to die unhandled: the merchant clicked Export and
@@ -340,12 +342,20 @@ export default function Customers() {
     }
   }
 
+  // Definitions stated beside the chips, matching the server predicates
+  // exactly: a segment the merchant cannot define is a label he cannot
+  // act on (VIP was a bare threshold, "regular" meant two things).
+  const vipThreshold = summary?.vip_threshold;
   const segments = [
     { id: "all", label: isAr ? "الكل" : "All", count: metrics?.total },
-    { id: "vip", label: "VIP", count: metrics?.vips },
-    { id: "loyal", label: isAr ? "منتظم" : "Regular", count: summary?.loyal },
-    { id: "at_risk", label: isAr ? "معرض للانقطاع" : "At risk", count: summary?.at_risk },
-    { id: "lapsed", label: isAr ? "منقطع" : "Lapsed", count: summary?.lapsed },
+    { id: "vip", label: "VIP", count: metrics?.vips,
+      basis: vipThreshold ? (isAr ? `مشتريات صافية ${formatCurrency(Number(vipThreshold))} فأكثر` : `Net purchases of ${formatCurrency(Number(vipThreshold))} or more`) : null },
+    { id: "loyal", label: isAr ? "منتظم" : "Regular", count: summary?.loyal,
+      basis: isAr ? "3 طلبات فأكثر وآخر شراء خلال 90 يوم" : "3+ orders, last purchase within 90 days" },
+    { id: "at_risk", label: isAr ? "معرض للانقطاع" : "At risk", count: summary?.at_risk,
+      basis: isAr ? "طلبان فأكثر وآخر شراء من 45 إلى 120 يوم — دول اللي يتلحقوا برسالة" : "2+ orders, last purchase 45–120 days ago — the ones a message can still win back" },
+    { id: "lapsed", label: isAr ? "منقطع" : "Lapsed", count: summary?.lapsed,
+      basis: isAr ? "اشترى قبل كده وآخر شراء من أكتر من 120 يوم" : "Bought before, last purchase over 120 days ago" },
     { id: "blocked", label: isAr ? "محظور" : "Blocked", count: metrics?.blocked },
     { id: "archived", label: isAr ? "مؤرشف" : "Archived", count: summary?.archived },
   ];
@@ -378,12 +388,22 @@ export default function Customers() {
   };
   function sizesCell(customer) {
     const sizes = customer.sizes || [];
-    if (!sizes.length) return <span className="text-muted-foreground">—</span>;
+    const colors = customer.colors || [];
+    if (!sizes.length && !colors.length) return <span className="text-muted-foreground">—</span>;
     return (
-      <span className="flex flex-wrap gap-1" title={sizes.join(isAr ? "، " : ", ")}>
-        {sizes.map((size) => (
-          <span key={size} className="rounded-md bg-surface px-1.5 py-0.5 text-[12px] font-semibold tabular-nums">{size}</span>
-        ))}
+      <span className="block">
+        {sizes.length > 0 && (
+          <span className="flex flex-wrap gap-1" title={sizes.join(isAr ? "، " : ", ")}>
+            {sizes.map((size) => (
+              <span key={size} className="rounded-md bg-surface px-1.5 py-0.5 text-[12px] font-semibold tabular-nums">{size}</span>
+            ))}
+          </span>
+        )}
+        {colors.length > 0 && (
+          <span className="mt-0.5 block truncate text-[12px] leading-[18px] text-muted-foreground" title={colors.join(isAr ? "، " : ", ")}>
+            {colors.join(isAr ? "، " : ", ")}
+          </span>
+        )}
       </span>
     );
   }
@@ -396,6 +416,22 @@ export default function Customers() {
   function statusCell(customer) {
     if (customer.is_archived) return <Badge tone="muted">{isAr ? "مؤرشف" : "Archived"}</Badge>;
     if (customer.is_blocked) return <Badge tone="destructive">{isAr ? "محظور" : "Blocked"}</Badge>;
+    // The server owns the segment definitions (actual purchases only);
+    // when it sends the row's status, the badge reads it verbatim and
+    // never recomputes a second definition in the browser.
+    const serverStatus = customer.segment_status || customer.status_badge;
+    if (serverStatus) {
+      const known = {
+        loyal: ["success", isAr ? "منتظم" : "Regular"],
+        regular: ["success", isAr ? "منتظم" : "Regular"],
+        at_risk: ["warning", isAr ? "معرض للانقطاع" : "At risk"],
+        lapsed: ["muted", isAr ? "منقطع" : "Lapsed"],
+        no_purchase: ["muted", isAr ? "لسه ما اشتراش" : "No purchase yet"],
+        new: ["muted", isAr ? "لسه ما اشتراش" : "No purchase yet"],
+        customer: ["neutral", isAr ? "عميل" : "Customer"],
+      }[serverStatus];
+      if (known) return <Badge tone={known[0]}>{known[1]}</Badge>;
+    }
     // Same definitions as the at_risk/lapsed segments server-side, so the
     // badge and the chip that filters to it always agree.
     const lastPurchase = customer.last_purchase_at ? Date.parse(customer.last_purchase_at) : NaN;
@@ -413,7 +449,16 @@ export default function Customers() {
     ) {
       return <Badge tone="warning">{isAr ? "معرض للانقطاع" : "At risk"}</Badge>;
     }
-    return <Badge tone="success">{isAr ? "منتظم" : "Regular"}</Badge>;
+    // "Regular" is the loyal segment's definition (3+ orders, bought
+    // within 90 days) — the badge must not hand it to a customer who
+    // never bought, or the chip and the row disagree about the person.
+    if (!customer.orders_count || daysSincePurchase == null) {
+      return <Badge tone="muted">{isAr ? "لسه ما اشتراش" : "No purchase yet"}</Badge>;
+    }
+    if (customer.orders_count >= 3 && daysSincePurchase <= 90) {
+      return <Badge tone="success">{isAr ? "منتظم" : "Regular"}</Badge>;
+    }
+    return <Badge tone="neutral">{isAr ? "عميل" : "Customer"}</Badge>;
   }
 
   function rowActions(customer) {
@@ -516,7 +561,9 @@ export default function Customers() {
               )}
               <button type="button" onClick={handleExport} disabled={exporting} className={cn(btnSecondary, "disabled:opacity-50")}>
                 {exporting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
-                {isAr ? "تصدير" : "Export"}
+                {filterSegment !== "all" && activeSegment
+                  ? isAr ? `تصدير ${activeSegment.label}` : `Export ${activeSegment.label}`
+                  : isAr ? "تصدير" : "Export"}
               </button>
               {canWrite && (
                 <button
@@ -581,6 +628,11 @@ export default function Customers() {
               </button>
             ))}
           </div>
+          {activeSegment?.basis && (
+            <span data-testid="customers-segment-basis" className="w-full text-[12px] leading-[18px] text-muted-foreground">
+              {activeSegment.label}: {activeSegment.basis}
+            </span>
+          )}
           <div className="relative min-w-[220px] flex-1 basis-[260px]">
             <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input

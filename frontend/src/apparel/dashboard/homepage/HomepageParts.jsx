@@ -196,10 +196,12 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
     if (index === nowIndex) return isRtl ? "الآن" : "Now";
     const h = ((Math.round(num(hour)) % 24) + 24) % 24;
     if (!isRtl) return hourLabel(hour, lang);
-    if (h === 0) return "12";
+    // Suffix at every period boundary, not only the first label:
+    // a bare "12" or "3" after noon read as morning.
+    if (h === 0) return "12ص";
     if (h < 12) return index === 0 ? `${h}ص` : `${h}`;
-    if (h === 12) return "12";
-    return `${h - 12}`;
+    if (h === 12) return "12م";
+    return h === 13 ? "1م" : `${h - 12}`;
   };
 
   return (

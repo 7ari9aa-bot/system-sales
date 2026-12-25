@@ -436,13 +436,24 @@ export function mayReadPii(access) {
 /**
  * How long an order has been waiting, in words a person scans:
  * «منذ 40 دقيقة» / «منذ ساعتين» / «منذ 3 أيام». Western digits, like
- * the rest of the shop's numbers. `late` marks two days or more.
+ * the rest of the shop's numbers. `late` is per stage: an unconfirmed
+ * order is late in hours (the customer is waiting on a call), picking
+ * and shipping in a day, courier cash in three — one 48h rule called
+ * a two-day-old confirmation fine and a two-day COD ride a problem.
  */
-export function ageInfo(iso, isAr, now = new Date()) {
+export const STAGE_LATE_MINUTES = {
+  confirm: 4 * 60,
+  pick: 24 * 60,
+  ship: 24 * 60,
+  cod: 72 * 60,
+  problem: 24 * 60,
+  all: 48 * 60,
+};
+export function ageInfo(iso, isAr, now = new Date(), stageId = "all") {
   const then = iso ? new Date(iso).getTime() : NaN;
   if (Number.isNaN(then)) return { text: "", late: false };
   const minutes = Math.max(0, Math.floor((now.getTime() - then) / 60000));
-  const late = minutes >= 48 * 60;
+  const late = minutes >= (STAGE_LATE_MINUTES[stageId] ?? STAGE_LATE_MINUTES.all);
   if (!isAr) {
     if (minutes < 1) return { text: "just now", late };
     if (minutes < 60) return { text: `${minutes} min ago`, late };
@@ -594,7 +605,14 @@ export function itemsSummaryText(summary) {
     .map((item) => {
       const title = String(item?.title || item?.sku || "").trim();
       if (!title) return "";
-      return Number(item?.quantity) > 1 ? `${title} ×${item.quantity}` : title;
+      // Size/colour are the choice being picked; newer titles embed
+      // them, legacy snapshots do not — append only what is missing.
+      const choice = [item?.color, item?.size]
+        .map((part) => String(part || "").trim())
+        .filter((part) => part && !title.includes(part))
+        .join(" / ");
+      const named = choice ? `${title} - ${choice}` : title;
+      return Number(item?.quantity) > 1 ? `${named} ×${item.quantity}` : named;
     })
     .filter(Boolean)
     .join("، ");
@@ -607,8 +625,8 @@ export function itemsSummaryText(summary) {
  */
 export function queueCsv(rows, isAr) {
   const header = isAr
-    ? ["رقم الطلب", "العميل", "الهاتف", "الحالة", "القناة", "الاستلام", "القطع", "الإجمالي", "المتبقي", "COD بانتظار التسوية", "العملة", "تاريخ الإنشاء"]
-    : ["Order", "Customer", "Phone", "Status", "Channel", "Fulfilment", "Pieces", "Total", "Remaining", "COD awaiting settlement", "Currency", "Created"];
+    ? ["رقم الطلب", "العميل", "الهاتف", "الحالة", "القناة", "الاستلام", "المدينة", "المحافظة", "القطع", "الأصناف (مقاس/لون)", "الإجمالي", "وصل المحل", "المتبقي", "استرداد مستحق", "COD بانتظار التسوية", "العملة", "تاريخ الإنشاء"]
+    : ["Order", "Customer", "Phone", "Status", "Channel", "Fulfilment", "City", "Governorate", "Pieces", "Items (size/colour)", "Total", "Received in shop", "Remaining", "Refund due", "COD awaiting settlement", "Currency", "Created"];
   const lines = [header.map(csvCell).join(",")];
   for (const row of rows || []) {
     lines.push(
@@ -629,9 +647,14 @@ export function queueCsv(rows, isAr) {
             : isAr
               ? "توصيل"
               : "Delivery",
+        row.city || "",
+        row.governorate || "",
         row.pieces_count ?? "",
+        itemsSummaryText(row.items_summary),
         row.grand_total ?? "",
+        row.received_in_shop ?? "",
         row.remaining ?? "",
+        row.refund_due ?? "",
         row.cod_awaiting_settlement ?? "",
         row.currency || "",
         row.created_at || "",

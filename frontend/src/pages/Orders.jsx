@@ -63,6 +63,7 @@ import {
   stageForOrder,
   contentBoundKey,
 } from "@/lib/ordersAction";
+import { whatsappHref } from "@/lib/phoneLinks";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
 
@@ -703,7 +704,7 @@ export default function Orders() {
                     utility on the <a> itself in this theme. */}
                 <span className="inline-flex items-center gap-1.5 text-primary-foreground">
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  {isAr ? "طلب جديد" : "New order"}
+                  {isAr ? "طلب من محادثة" : "Order from a conversation"}
                 </span>
               </Link>
             </header>
@@ -976,18 +977,22 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSel
 
 function QueueRow({ order, isAr, stageId, onOpen }) {
   const badge = rowBadge(order, isAr, stageId);
-  const age = ageInfo(order.created_at, isAr);
+  const age = ageInfo(order.created_at, isAr, new Date(), stageId);
   const pieces = order.pieces_count ?? order.items_count;
   const money = (value) => formatCurrency(Number(value), false, order.currency);
+  const itemsText = itemsSummaryText(order.items_summary);
+  // Confirmation is a contact step: the row itself carries the WhatsApp
+  // action when the server sent a phone (it only does with pii:read),
+  // instead of forcing staff into every detail to start the call.
+  const wa = stageId === "confirm" ? whatsappHref(order.customer_phone) : null;
   return (
-    <li>
+    <li className="flex items-stretch">
       <button
         type="button"
         onClick={onOpen}
         data-testid={`order-row-${order.number}`}
-        title={itemsSummaryText(order.items_summary) || undefined}
         className={cn(
-          "block w-full px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
+          "block min-w-0 flex-1 px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
           focusRing,
         )}
       >
@@ -1003,6 +1008,20 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
             <bdi>{money(order.grand_total)}</bdi>
           </span>
         </span>
+        {itemsText && (
+          <span
+            data-testid={`order-row-items-${order.number}`}
+            className="mt-0.5 block truncate text-[13px] leading-5 text-foreground/80"
+            title={itemsText}
+          >
+            <bdi>{itemsText}</bdi>
+            {Number(order.items_count) > (order.items_summary?.length || 0) && (
+              <span className="text-muted-foreground">
+                {" "}+{Number(order.items_count) - (order.items_summary?.length || 0)}
+              </span>
+            )}
+          </span>
+        )}
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
           {pieces !== undefined && pieces !== null && (
             <span>
@@ -1044,6 +1063,22 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
             )}
         </span>
       </button>
+      {wa && (
+        <a
+          href={wa}
+          target="_blank"
+          rel="noreferrer"
+          data-testid={`order-row-whatsapp-${order.number}`}
+          title={isAr ? "تأكيد واتساب مع العميل" : "Confirm with the customer on WhatsApp"}
+          aria-label={isAr ? `واتساب ${order.customer_name || order.number}` : `WhatsApp ${order.customer_name || order.number}`}
+          className={cn(
+            "grid w-12 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary",
+            focusRing,
+          )}
+        >
+          <MessageCircle className="h-5 w-5" aria-hidden="true" />
+        </a>
+      )}
     </li>
   );
 }
@@ -1677,6 +1712,10 @@ function OrderDetailBody({
               {isAr ? "طباعة قائمة التجهيز" : "Print picking list"}
             </button>
           )}
+          <button type="button" onClick={() => onPrint("invoice")} className={btnGhost}>
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {isAr ? "طباعة فاتورة الطلب" : "Print order invoice"}
+          </button>
           {!counterSale && !pickup && (
             <button type="button" onClick={() => onPrint("label")} className={btnGhost}>
               <Printer className="h-4 w-4" aria-hidden="true" />
@@ -3995,16 +4034,20 @@ function PrintableSection({ kind, isAr, stage, rows, detail }) {
           </table>
         </div>
       )}
-      {(kind === "picking" || kind === "label") && detail?.order && (
+      {(kind === "picking" || kind === "label" || kind === "invoice") && detail?.order && (
         <div>
           <h1 className="text-[20px] font-bold leading-[28px]">
             {kind === "picking"
               ? isAr
                 ? "قائمة تجهيز"
                 : "Picking list"
-              : isAr
-                ? "ملصق COD"
-                : "COD label"}{" "}
+              : kind === "invoice"
+                ? isAr
+                  ? "فاتورة طلب"
+                  : "Order invoice"
+                : isAr
+                  ? "ملصق COD"
+                  : "COD label"}{" "}
             · {detail.order.number}
           </h1>
           <p className="mt-1 text-[14px] leading-[22px]">
@@ -4031,6 +4074,41 @@ function PrintableSection({ kind, isAr, stage, rows, detail }) {
                     ),
                   detail.order.currency,
                 )}
+              </p>
+            </>
+          )}
+          {kind === "invoice" && (
+            <>
+              <table className="mt-3 w-full border-collapse text-[14px] leading-[22px]">
+                <tbody>
+                  {(detail.order.items || []).map((item) => {
+                    const variant = parseItemVariant(item);
+                    return (
+                      <tr key={item.id} className="border-b border-border">
+                        <td className="py-2 pe-3 font-semibold">{variant.name}</td>
+                        <td className="py-2 pe-3">{variant.variant || "—"}</td>
+                        <td className="py-2 pe-3 tabular-nums">{item.quantity}×</td>
+                        <td className="py-2 pe-3 tabular-nums">{money(item.unit_price, detail.order.currency)}</td>
+                        <td className="py-2 text-end tabular-nums">{money(item.total, detail.order.currency)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="mt-3 text-[16px] font-bold leading-6 tabular-nums">
+                {isAr ? "الإجمالي: " : "Total: "}
+                {money(detail.order.grand_total, detail.order.currency)}
+                {moneyCents(detail.order.discount_total ?? detail.order.discount) !== 0 &&
+                  ` · ${isAr ? "بعد خصم" : "after discount"} ${money(detail.order.discount_total ?? detail.order.discount, detail.order.currency)}`}
+                {!detail.order.channel?.includes("pos") && moneyCents(detail.order.shipping_total ?? detail.order.shipping) !== 0 &&
+                  ` · ${isAr ? "منه شحن" : "incl. shipping"} ${money(detail.order.shipping_total ?? detail.order.shipping, detail.order.currency)}`}
+              </p>
+              <p className="mt-1 text-[14px] leading-[22px] tabular-nums">
+                {isAr ? "وصل المحل: " : "Received in shop: "}
+                {money(detail.order.received_in_shop ?? detail.order.net_collected ?? "0", detail.order.currency)}
+                {" · "}
+                {isAr ? "المتبقي: " : "Remaining: "}
+                {money(detail.order.remaining ?? "0", detail.order.currency)}
               </p>
             </>
           )}

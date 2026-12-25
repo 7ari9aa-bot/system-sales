@@ -677,7 +677,7 @@ test("an over-cap COD amount is refused before it is sent", async () => {
 test("queue matches the approved model: search + new order only, clean rows", async () => {
   renderPage();
   const row = await screen.findByTestId("order-row-ORD-100");
-  expect(screen.getByRole("link", { name: /طلب جديد/ })).toBeTruthy();
+  expect(screen.getByRole("link", { name: /طلب من محادثة/ })).toBeTruthy();
   expect(screen.getByPlaceholderText(/ابحث برقم الطلب/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "تحديث الطابور" })).toBeNull();
   expect(screen.queryByRole("button", { name: /طباعة المعروض/ })).toBeNull();
@@ -707,8 +707,9 @@ test("B1: counts come from stages.stages; model header subline", async () => {
   };
   renderPage();
   const row = await screen.findByTestId("order-row-ORD-100");
-  expect(row.getAttribute("title")).toContain("عباية سودا مطرزة");
-  expect(row.getAttribute("title")).toContain("×2");
+  // Items are visible in the row now, not hidden in a tooltip.
+  expect(screen.getByTestId("order-row-items-ORD-100").textContent).toContain("عباية سودا مطرزة");
+  expect(screen.getByTestId("order-row-items-ORD-100").textContent).toContain("×2");
   expect(screen.getByTestId("orders-stage-pick").textContent).toContain("3");
   expect(screen.getByText(/طابور شغل اليوم/)).toBeTruthy();
   expect(screen.queryByText(/نقد محصّل عند شركات الشحن/)).toBeNull();

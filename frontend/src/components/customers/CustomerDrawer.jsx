@@ -309,6 +309,8 @@ export default function CustomerDrawer({
   const refunded = Number(payments?.refunded_total || 0);
   const returns = record?.returns || [];
   const preferences = record?.preferences || { sizes: [], colors: [] };
+  const exchanges = record?.exchanges || [];
+  const exchangesTotal = record?.exchanges_total ?? exchanges.length;
   const lastItems = record?.last_items || [];
   const mergePending = Number(record?.merge_pending || 0);
   const lastOrderAt = record?.stats?.last_order_at || null;
@@ -789,8 +791,16 @@ export default function CustomerDrawer({
                     {(preferences.sizes.length > 0 || preferences.colors.length > 0) && (
                       <div className="flex flex-wrap items-center gap-2 text-[14px]">
                         {preferences.sizes.length > 0 && <span className="text-muted-foreground">{isAr ? "مقاساته:" : "Sizes:"}</span>}
-                        {preferences.sizes.map((size) => (
-                          <span key={size} className="rounded-md bg-surface px-2 py-0.5 text-[12px] font-semibold tabular-nums">{size}</span>
+                        {(preferences.sizes_by_category?.length
+                          ? preferences.sizes_by_category.flatMap((group) =>
+                              (group.sizes || []).map((size) => ({
+                                key: `${group.category || ""}-${size}`,
+                                label: group.category ? `${group.category}: ${size}` : size,
+                              })),
+                            )
+                          : preferences.sizes.map((size) => ({ key: size, label: size }))
+                        ).map((entry) => (
+                          <span key={entry.key} className="rounded-md bg-surface px-2 py-0.5 text-[12px] font-semibold tabular-nums">{entry.label}</span>
                         ))}
                         {preferences.colors.length > 0 && <span className="text-muted-foreground">{isAr ? "ألوانه:" : "Colors:"}</span>}
                         {preferences.colors.map((color) => (
@@ -812,6 +822,27 @@ export default function CustomerDrawer({
                         ))}
                       </ul>
                     )}
+                  </div>
+                  )}
+                  {exchanges.length > 0 && (
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-2" data-testid="customer-exchanges">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground">
+                      {isAr ? `استبدالاته (${exchangesTotal})` : `Exchanges (${exchangesTotal})`}
+                    </h4>
+                    <ul className="divide-y divide-border/60">
+                      {exchanges.map((exchange, i) => (
+                        <li key={i} className="flex items-center justify-between gap-3 py-1.5 text-[14px]">
+                          <span className="min-w-0 truncate">
+                            {exchange.order_number || "—"}
+                            {exchange.replacement_number ? ` ← ${exchange.replacement_number}` : ""}
+                          </span>
+                          <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                            {exchange.pieces ? (isAr ? `${exchange.pieces} قطعة` : `${exchange.pieces} pieces`) : ""}
+                            {exchange.at ? ` · ${new Date(exchange.at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short" })}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                   )}
                   {returns.length > 0 && (

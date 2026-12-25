@@ -87,7 +87,7 @@ test("purchases, recency, sizes and channels come from real data; no debt surfac
   renderPage();
   await screen.findAllByText(DEBTOR.name);
   // Sizes + channels columns, purchases count.
-  expect(screen.getByText("مقاساته")).toBeTruthy();
+  expect(screen.getByText("مقاساته وألوانه")).toBeTruthy();
   expect(screen.getAllByText("XL").length).toBeGreaterThan(0);
   expect(screen.getAllByText(/واتساب/).length).toBeGreaterThan(0);
   expect(screen.getByText("47")).toBeTruthy();
