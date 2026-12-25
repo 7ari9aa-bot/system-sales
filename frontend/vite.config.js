@@ -72,6 +72,7 @@ function productionLikeRouting() {
 const ROUTE_CHUNKS = [
   ["/dashboard", "/src/pages/Home.jsx"],
   ["/customers", "/src/pages/Customers.jsx"],
+  ["/orders", "/src/pages/Orders.jsx"],
   ["/notifications", "/src/pages/Notifications.jsx"],
   ["/cashier", "/src/cashier/CashierApp.jsx"],
   ["/inbox", "/src/pages/Inbox.jsx"],

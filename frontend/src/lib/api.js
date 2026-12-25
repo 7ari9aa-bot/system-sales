@@ -663,12 +663,17 @@ export function invalidateCache(prefix) {
   // A pre-mutation GET may still be pending. Invalidate its generation and
   // detach it so the next consumer starts a fresh request instead of reusing
   // the old promise. The older promise may finish, but cannot repopulate cache.
+  // `prefix` may be one path prefix or a list of them (scoped invalidation:
+  // a sale moves analytics/orders/customers/stock, not the AI threads or
+  // the channel settings another screen is holding).
+  const prefixes = prefix == null ? null : Array.isArray(prefix) ? prefix : [prefix];
+  const matches = (key) => !prefixes || prefixes.some((p) => key.startsWith(p));
   cacheGeneration += 1;
   for (const key of cache.keys()) {
-    if (!prefix || key.startsWith(prefix)) cache.delete(key);
+    if (matches(key)) cache.delete(key);
   }
   for (const key of inflight.keys()) {
-    if (!prefix || key.startsWith(prefix)) inflight.delete(key);
+    if (matches(key)) inflight.delete(key);
   }
 }
 
@@ -721,8 +726,13 @@ export function prefetchDashboard() {
   // for idle instead of competing with the KPI reads through the proxy.
   // Their hooks fetch on mount regardless (same apiCached keys), so this
   // only stops the prefetch itself from adding pressure at boot.
-  const critical = ["/analytics/dashboard", OVERVIEW_PATH];
-  const deferred = ["/ai/usage/summary", "/ai/approvals?status=PENDING", "/ai/agents"];
+  // The apparel homepage reads ONE payload (/analytics/homepage); the
+  // generic dashboard+overview pair only feeds the non-apparel fallback,
+  // whose hook fetches on mount when that sector actually renders.
+  // Prefetching all three here taxed every apparel boot with two heavy
+  // analytics reads nobody painted (perf majors 2026-12-25).
+  const critical = ["/analytics/homepage"];
+  const deferred = ["/ai/usage/summary"];
   // NOTE: `/analytics/summary` was prefetched here but nothing reads it —
   // no page, hook or component fetches that path — so it was a request
   // whose response nobody ever used. Dropped, not moved.

@@ -117,6 +117,12 @@ class Order(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
         Index("ix_orders_tenant_status_placed", "tenant_id", "status", "placed_at"),
         Index("ix_orders_tenant_customer", "tenant_id", "customer_id"),
         Index("ix_orders_tenant_conversation", "tenant_id", "conversation_id"),
+        Index(
+            "ix_orders_tenant_customer_created",
+            "tenant_id",
+            "customer_id",
+            text("created_at DESC"),
+        ),
     )
 
 
@@ -156,7 +162,10 @@ class OrderItem(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Base
         nullable=True,
     )
 
-    __table_args__ = (Index("ix_order_items_tenant_order", "tenant_id", "order_id"),)
+    __table_args__ = (
+        Index("ix_order_items_tenant_order", "tenant_id", "order_id"),
+        Index("ix_order_items_tenant_variant_order", "tenant_id", "variant_id", "order_id"),
+    )
 
 
 class OrderStatusHistory(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Base):

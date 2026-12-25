@@ -156,7 +156,13 @@ async def list_customers(
     for customer in page:
         customer._page_extras = extras.get(customer.id)
     next_cursor = _encode_customer_cursor(sort, page[-1]) if len(rows) > limit and page else None
-    summary = await CustomerService.summary_stats(ctx.session, ctx.tenant_id)
+    # Whole-book summary only on the first page: it scans the book
+    # (ledger/installments/orders segments), and a cursor page's caller
+    # already holds it — recomputing it per load-more taxed every scroll
+    # (perf majors 2026-12-25). Schema already allows summary=null.
+    summary = (
+        await CustomerService.summary_stats(ctx.session, ctx.tenant_id) if cursor is None else None
+    )
     return {
         "items": [_customer_summary(c, permission_codes=ctx.permission_codes) for c in page],
         "next_cursor": next_cursor,

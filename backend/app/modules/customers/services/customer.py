@@ -566,6 +566,16 @@ class CustomerService:
             await session.execute(
                 text(
                     f"""
+                    WITH purchase_agg AS (
+                      SELECT o.customer_id, count(*) AS n,
+                             max(o.created_at) AS last_at
+                        FROM orders o
+                        JOIN customers c ON c.id = o.customer_id
+                         AND c.tenant_id = :t AND c.deleted_at IS NULL
+                         AND {live_person}
+                       WHERE o.tenant_id = :t AND {actual}
+                       GROUP BY o.customer_id
+                    )
                     SELECT
                       (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
                          AND c.deleted_at IS NOT NULL
@@ -584,30 +594,20 @@ class CustomerService:
                          WHERE i.tenant_id = :t AND NOT i.cancelled
                            AND i.paid_amount < i.amount
                            AND i.due_date < {_CAIRO_TODAY}) AS overdue,
-                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NULL AND {live_person}
-                         AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual}) >= 3
-                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual})
-                             >= now() - interval '90 days') AS loyal,
-                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NULL AND {live_person}
-                         AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual}) >= 2
-                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual})
-                             < now() - interval '45 days'
-                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual})
-                             >= now() - interval '120 days') AS at_risk,
-                      (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NULL AND {live_person}
-                         AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual}) >= 1
-                         AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND {actual})
-                             < now() - interval '120 days') AS lapsed,
+                      -- One grouped pass over actual purchases for all
+                      -- three recency segments (was 7 correlated
+                      -- count/max subqueries per customer).
+                      (SELECT count(*) FILTER (
+                           WHERE n >= 3 AND last_at >= now() - interval '90 days')
+                         FROM purchase_agg) AS loyal,
+                      (SELECT count(*) FILTER (
+                           WHERE n >= 2
+                             AND last_at < now() - interval '45 days'
+                             AND last_at >= now() - interval '120 days')
+                         FROM purchase_agg) AS at_risk,
+                      (SELECT count(*) FILTER (
+                           WHERE n >= 1 AND last_at < now() - interval '120 days')
+                         FROM purchase_agg) AS lapsed,
                       (SELECT count(*) FROM (
                          SELECT 1 FROM customer_ledger l
                          JOIN customers c ON c.id = l.customer_id
@@ -669,20 +669,15 @@ class CustomerService:
                     text(
                         f"""
                     SELECT c.id,
-                      coalesce((SELECT sum(l.amount) FROM customer_ledger l
-                         WHERE l.tenant_id = :t AND l.customer_id = c.id), 0) AS balance,
+                      coalesce(led.balance, 0) AS balance,
                       EXISTS (SELECT 1 FROM customer_accounts a
                          WHERE a.tenant_id = :t AND a.customer_id = c.id) AS has_account,
                       due.due_date AS nearest_due_date,
                       due.remaining AS nearest_due_remaining,
                       CASE WHEN due.due_date IS NOT NULL AND due.due_date < {_CAIRO_TODAY}
                            THEN ({_CAIRO_TODAY} - due.due_date) END AS overdue_days,
-                      (SELECT max(o.created_at) FROM orders o
-                         WHERE o.tenant_id = :t AND o.customer_id = c.id
-                           AND {actual_purchase_sql("o")}) AS last_purchase_at,
-                      (SELECT count(*) FROM orders o
-                         WHERE o.tenant_id = :t AND o.customer_id = c.id
-                           AND {actual_purchase_sql("o")}) AS orders_count,
+                      ord.last_purchase_at AS last_purchase_at,
+                      coalesce(ord.orders_count, 0) AS orders_count,
                       coalesce((SELECT array_agg(tg.name ORDER BY tg.name)
                          FROM customer_tags ct
                          JOIN tags tg ON tg.id = ct.tag_id AND tg.tenant_id = :t
@@ -735,6 +730,23 @@ class CustomerService:
                         WHERE ci.tenant_id = :t AND ci.customer_id = c.id),
                         '{{}}') AS channels
                     FROM customers c
+                    -- One grouped pass per fact over the PAGE's ids, not a
+                    -- correlated subquery per row (150 rows = 150 ledger
+                    -- sums + 300 order scans before; perf majors).
+                    LEFT JOIN (
+                      SELECT l.customer_id, sum(l.amount) AS balance
+                        FROM customer_ledger l
+                       WHERE l.tenant_id = :t AND l.customer_id = ANY(:ids)
+                       GROUP BY l.customer_id
+                    ) led ON led.customer_id = c.id
+                    LEFT JOIN (
+                      SELECT o.customer_id, max(o.created_at) AS last_purchase_at,
+                             count(*) AS orders_count
+                        FROM orders o
+                       WHERE o.tenant_id = :t AND o.customer_id = ANY(:ids)
+                         AND {actual_purchase_sql("o")}
+                       GROUP BY o.customer_id
+                    ) ord ON ord.customer_id = c.id
                     LEFT JOIN LATERAL (
                       SELECT i.due_date, sum(i.amount - i.paid_amount) AS remaining
                       FROM customer_installments i

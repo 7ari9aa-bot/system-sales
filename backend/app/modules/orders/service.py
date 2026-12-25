@@ -842,16 +842,26 @@ class OrderService:
         single-currency shop, and only a convenience beside the map when
         currencies mix — never a converted figure.
         """
-        counts: dict[str, Any] = {}
-        for stage in ORDER_STAGES:
-            stmt = select(func.count()).select_from(Order).where(Order.tenant_id == tenant_id)
-            if stage != "all":
-                stmt = stmt.where(OrderService._stage_clause(stage))
-                if stage == "problem":
-                    stmt = stmt.where(or_(Order.channel.is_(None), Order.channel != "pos"))
-                else:
-                    stmt = stmt.where(OrderService._not_counter_sale())
-            counts[stage] = int((await session.execute(stmt)).scalar_one())
+
+        # ONE statement, FILTER per stage (was six sequential counts,
+        # each re-scanning the tenant's orders and re-running the money
+        # subqueries; homepage + orders poll both pay this).
+        def _stage_filter(stage: str):
+            clause = OrderService._stage_clause(stage)
+            if stage == "problem":
+                clause = and_(clause, or_(Order.channel.is_(None), Order.channel != "pos"))
+            elif stage != "all":
+                clause = and_(clause, OrderService._not_counter_sale())
+            return func.count().filter(clause) if clause is not None else func.count()
+
+        row = (
+            await session.execute(
+                select(*[_stage_filter(stage).label(stage) for stage in ORDER_STAGES])
+                .select_from(Order)
+                .where(Order.tenant_id == tenant_id)
+            )
+        ).one()
+        counts: dict[str, Any] = {stage: int(getattr(row, stage) or 0) for stage in ORDER_STAGES}
         money_rows = (
             await session.execute(
                 select(

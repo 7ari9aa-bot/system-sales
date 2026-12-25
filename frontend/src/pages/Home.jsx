@@ -1,14 +1,12 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import ApparelDashboard from "@/apparel/dashboard/ApparelDashboard";
-import BusinessPulse from "@/components/dashboard/sections/BusinessPulse";
-import NeedsAttention from "@/components/dashboard/sections/NeedsAttention";
-import SalesPerformance from "@/components/dashboard/sections/SalesPerformance";
-import { InventorySnapshot } from "@/components/dashboard/sections/Snapshots";
-import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
-import useSalesStats from "@/hooks/useSalesStats";
 import { useActiveSector } from "@/hooks/useActiveSector";
 import { useAuth } from "@/lib/AuthContext";
 import { Skeleton } from "@/components/dashboard/ui";
+
+// The generic (non-apparel) dashboard is a lazy chunk: apparel shops —
+// the built vertical — never download its sections or fire its reads.
+const GenericDashboard = lazy(() => import("./GenericDashboard"));
 
 /**
  * الداشبورد الرئيسية — تتكيف وتتحول بالكامل إلى لوحة تحكم التطبيق المفعّل للمتجر.
@@ -17,15 +15,6 @@ import { Skeleton } from "@/components/dashboard/ui";
 export default function Home() {
   const { user, isLoadingAuth } = useAuth();
   const { sector } = useActiveSector();
-  const live = useSalesStats();
-  const isFallback = Boolean(sector) && sector !== "apparel" && sector !== "general";
-
-  // Same single picker state as ApparelDashboard, for the non-apparel
-  // fallback below (its cards read the same hook and would each repeat the
-  // 403). The apparel path checks the flag itself inside ApparelDashboard.
-  if (isFallback && live?.workspaceUnavailable) {
-    return <WorkspaceUnavailableNotice onRetry={live.retryDashboard} />;
-  }
 
   // The active app's vertical decides the dashboard (useActiveSector reads
   // the app entity, never tenants[0]). Apparel is the one vertical
@@ -52,18 +41,8 @@ export default function Home() {
 
   // Fallback لأي قطاع مستقبلي
   return (
-    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-5">
-      <h1 className="sr-only">لوحة التحكم — آخر 30 يومًا</h1>
-      <BusinessPulse />
-      <NeedsAttention />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="xl:col-span-2 min-h-0">
-          <SalesPerformance />
-        </div>
-        <div className="xl:col-span-1 min-h-0">
-          <InventorySnapshot />
-        </div>
-      </div>
-    </div>
+    <Suspense fallback={null}>
+      <GenericDashboard />
+    </Suspense>
   );
 }

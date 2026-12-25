@@ -153,20 +153,33 @@ async def _today(
     show_money: bool,
     show_orders: bool = True,
 ) -> dict:
-    gross, refunded, orders = await _summary_aggregates(
-        session, tenant_id, since=today_start, until=now
-    )
+    # A gated section's queries never run (the module rule): without
+    # finance:read the money aggregates are nulls on the wire, so paying
+    # four window scans to compute them was pure waste on every refresh
+    # for every staff login (perf majors 2026-12-25).
+    if show_money or show_orders:
+        gross, refunded, orders = await _summary_aggregates(
+            session, tenant_id, since=today_start, until=now
+        )
+    else:
+        gross, refunded, orders = ZERO, ZERO, 0
     net, _excess = net_of(gross, refunded)
-    prev_gross, prev_refunded, _prev_orders = await _summary_aggregates(
-        session, tenant_id, since=prev_start, until=prev_until
-    )
-    prev_net, _prev_excess = net_of(prev_gross, prev_refunded)
+    if show_money:
+        prev_gross, prev_refunded, _prev_orders = await _summary_aggregates(
+            session, tenant_id, since=prev_start, until=prev_until
+        )
+        prev_net, _prev_excess = net_of(prev_gross, prev_refunded)
+    else:
+        prev_net = ZERO
 
     params = {"tenant_id": str(tenant_id), "since": today_start, "until": now, "tz": tz_name}
     money_rows = (
-        await session.execute(
-            text(
-                f"""
+        []
+        if not show_money
+        else (
+            await session.execute(
+                text(
+                    f"""
                 SELECT EXTRACT(HOUR FROM money.at AT TIME ZONE CAST(:tz AS text))::int AS hour,
                        COALESCE(SUM(money.amount) FILTER (WHERE money.kind = 'gross'), 0)
                            AS gross,
@@ -179,14 +192,18 @@ async def _today(
                        ) money
                  GROUP BY 1
                 """
-            ),
-            params,
-        )
-    ).all()
+                ),
+                params,
+            )
+        ).all()
+    )
     order_rows = (
-        await session.execute(
-            text(
-                f"""
+        []
+        if not show_orders
+        else (
+            await session.execute(
+                text(
+                    f"""
                 SELECT EXTRACT(HOUR FROM placed_at AT TIME ZONE CAST(:tz AS text))::int AS hour,
                        COUNT(*) AS orders
                   FROM orders
@@ -197,10 +214,11 @@ async def _today(
                    AND placed_at < :until
                  GROUP BY 1
                 """
-            ),
-            params,
-        )
-    ).all()
+                ),
+                params,
+            )
+        ).all()
+    )
     by_hour = {int(row.hour): row for row in money_rows}
     orders_by_hour = {int(row.hour): int(row.orders or 0) for row in order_rows}
     hourly = []
@@ -224,20 +242,27 @@ async def _today(
     # rows). A placed-but-unpaid COD order is work in the queue, not an
     # invoice the average may divide by; dividing net (money taken) by
     # placed orders understated the average invoice on every COD day.
-    paid_orders = int(
-        (
-            await session.execute(
-                text(f"SELECT COUNT(DISTINCT order_id) FROM ({_GROSS_MONEY_SQL}) paid"),
-                params,
-            )
-        ).scalar_one()
-        or 0
+    paid_orders = (
+        0
+        if not (show_money or show_orders)
+        else int(
+            (
+                await session.execute(
+                    text(f"SELECT COUNT(DISTINCT order_id) FROM ({_GROSS_MONEY_SQL}) paid"),
+                    params,
+                )
+            ).scalar_one()
+            or 0
+        )
     )
 
     channel_rows = (
-        await session.execute(
-            text(
-                f"""
+        []
+        if not (show_money or show_orders)
+        else (
+            await session.execute(
+                text(
+                    f"""
                 WITH gross AS (
                     SELECT COALESCE(channel, 'unknown') AS channel, SUM(amount) AS amount
                       FROM ({_GROSS_MONEY_SQL}) g GROUP BY 1
@@ -267,10 +292,11 @@ async def _today(
                   LEFT JOIN placed p ON p.channel = k.channel
                  ORDER BY net DESC, k.channel
                 """
-            ),
-            params,
-        )
-    ).all()
+                ),
+                params,
+            )
+        ).all()
+    )
 
     return {
         "gross": _m(gross) if show_money else None,
@@ -349,9 +375,12 @@ async def _shift(session: AsyncSession, tenant_id: uuid.UUID, *, show_money: boo
         )
     ).all()
     cash_rows = (
-        await session.execute(
-            text(
-                """
+        []
+        if not show_money
+        else (
+            await session.execute(
+                text(
+                    """
                 SELECT m.direction AS direction, COALESCE(SUM(m.amount), 0) AS amount
                   FROM pos_cash_movements m
                   JOIN pos_sessions s
@@ -365,10 +394,11 @@ async def _shift(session: AsyncSession, tenant_id: uuid.UUID, *, show_money: boo
                    AND m.reason NOT IN ('bank_deposit', 'shift_reopen', 'shift_force_close')
                  GROUP BY m.direction
                 """
-            ),
-            {"tenant_id": str(tenant_id)},
-        )
-    ).all()
+                ),
+                {"tenant_id": str(tenant_id)},
+            )
+        ).all()
+    )
     cash = {row.direction: _money(row.amount) for row in cash_rows} if show_money else {}
     return {
         "open_count": len(sessions),
@@ -589,17 +619,6 @@ async def _sizes(
 
     health = await stock_health(session, tenant_id)
     threshold = int(health["low_stock_threshold"])
-    stock_rows: list[dict] = []
-    for status in ("out", "low"):
-        stock_rows.extend(
-            await StockViewService.list_stock(
-                session,
-                tenant_id,
-                status=status,
-                limit=1000,
-                default_reorder_level=threshold,
-            )
-        )
 
     window = {
         "tenant_id": str(tenant_id),
@@ -682,27 +701,69 @@ async def _sizes(
             back_qty,
         )
 
-    incoming_rows = (
-        await session.execute(
-            text(
-                """
-                SELECT l.variant_id AS variant_id,
-                       SUM(l.quantity - l.quantity_received - l.quantity_closed_short)
-                           AS pieces
-                  FROM purchase_order_lines l
-                  JOIN purchase_orders po
-                    ON po.id = l.purchase_order_id AND po.tenant_id = l.tenant_id
-                 WHERE l.tenant_id = :tenant_id
-                   AND l.removed_at IS NULL
-                   AND po.status IN ('sent', 'partially_received')
-                 GROUP BY l.variant_id
-                HAVING SUM(l.quantity - l.quantity_received - l.quantity_closed_short) > 0
-                """
-            ),
-            {"tenant_id": str(tenant_id)},
+    # Candidate-bounded stock read (PERF-06): the old code pulled up to
+    # 1,000 out + 1,000 low rows into Python to keep 10. Ranking is by
+    # net revenue, so the only sellers that can reach the top 10 are the
+    # top sellers — read stock for the top 250 by net revenue in ONE IN
+    # query, keep the low/out among them, and only if fewer than 10
+    # qualify fetch a 10-row out/low fill page (quiet sizes). Bounded at
+    # ~270 stock rows whatever the catalogue size, and MORE correct than
+    # the old title-ordered 1,000 cap, which could drop the best seller.
+    ranked_sellers = sorted(sold.items(), key=lambda item: (-item[1][1], -item[1][0], item[0]))[
+        :250
+    ]
+    stock_rows: list[dict] = []
+    if ranked_sellers:
+        candidates = await StockViewService.list_stock(
+            session,
+            tenant_id,
+            variant_ids=[uuid.UUID(variant_id) for variant_id, _ in ranked_sellers],
+            limit=250,
+            default_reorder_level=threshold,
+            include_barcodes=False,
         )
-    ).all()
-    incoming = {str(row.variant_id): int(row.pieces or 0) for row in incoming_rows}
+        stock_rows = [row for row in candidates if row["status"] in ("out", "low")]
+    if len(stock_rows) < SIZES_LIMIT:
+        seen_ids = {str(row["variant_id"]) for row in stock_rows}
+        for status in ("out", "low"):
+            fill = await StockViewService.list_stock(
+                session,
+                tenant_id,
+                status=status,
+                limit=SIZES_LIMIT,
+                default_reorder_level=threshold,
+                include_barcodes=False,
+            )
+            stock_rows.extend(row for row in fill if str(row["variant_id"]) not in seen_ids)
+            seen_ids.update(str(row["variant_id"]) for row in fill)
+
+    incoming = {}
+    if stock_rows:
+        incoming_rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT l.variant_id AS variant_id,
+                           SUM(l.quantity - l.quantity_received - l.quantity_closed_short)
+                               AS pieces
+                      FROM purchase_order_lines l
+                      JOIN purchase_orders po
+                        ON po.id = l.purchase_order_id AND po.tenant_id = l.tenant_id
+                     WHERE l.tenant_id = :tenant_id
+                       AND l.variant_id = ANY(CAST(:variant_ids AS uuid[]))
+                       AND l.removed_at IS NULL
+                       AND po.status IN ('sent', 'partially_received')
+                     GROUP BY l.variant_id
+                    HAVING SUM(l.quantity - l.quantity_received - l.quantity_closed_short) > 0
+                    """
+                ),
+                {
+                    "tenant_id": str(tenant_id),
+                    "variant_ids": [str(row["variant_id"]) for row in stock_rows],
+                },
+            )
+        ).all()
+        incoming = {str(row.variant_id): int(row.pieces or 0) for row in incoming_rows}
 
     rows = []
     for stock in stock_rows:
@@ -946,6 +1007,14 @@ async def _work(
         "stages": summary["stages"],
         "stuck": summary["stuck"],
         "cod_awaiting_settlement": (_m(summary["cod_awaiting_settlement"]) if show_money else None),
+        "cod_awaiting_settlement_by_currency": (
+            {
+                code: _m(amount)
+                for code, amount in summary["cod_awaiting_settlement_by_currency"].items()
+            }
+            if show_money
+            else {}
+        ),
         "deposit_blocked": summary["deposit_blocked"],
         "deposit_shortfall": _m(summary["deposit_shortfall"]) if show_money else None,
     }

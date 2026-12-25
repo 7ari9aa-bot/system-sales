@@ -17,6 +17,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -82,6 +83,21 @@ class Customer(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, B
             "ix_customers_tenant_merged_into",
             "tenant_id",
             "merged_into_customer_id",
+        ),
+        # Customers page sorts over the live book (fe2026122504).
+        Index(
+            "ix_customers_live_ltv",
+            "tenant_id",
+            text("lifetime_value DESC"),
+            text("id DESC"),
+            postgresql_where=text("deleted_at IS NULL AND merged_into_customer_id IS NULL"),
+        ),
+        Index(
+            "ix_customers_live_newest",
+            "tenant_id",
+            text("created_at DESC"),
+            text("id DESC"),
+            postgresql_where=text("deleted_at IS NULL AND merged_into_customer_id IS NULL"),
         ),
     )
 

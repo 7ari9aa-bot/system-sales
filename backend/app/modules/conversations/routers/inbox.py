@@ -306,9 +306,14 @@ async def list_messages(
     ctx: TenantCtxDep,
     conversation_id: uuid.UUID,
     cursor: str | None = None,
+    after_cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ):
+    # after_cursor = delta read: only messages newer than the boundary
+    # the client already holds (realtime ticks used to re-download the
+    # newest 50 whole). Same cursor encoding as the before page.
     before_created_at, before_id = decode_cursor(cursor) if cursor else (None, None)
+    after_created_at, after_id = decode_cursor(after_cursor) if after_cursor else (None, None)
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
     await _ensure_channel_access(ctx, conversation)
     # The service fetches newest-first (keyset) and returns oldest-first for
@@ -320,9 +325,18 @@ async def list_messages(
         limit=limit + 1,
         before_created_at=before_created_at,
         before_id=before_id,
+        after_created_at=after_created_at,
+        after_id=after_id,
     )
     next_cursor = None
-    if len(rows) > limit:
+    if after_created_at is not None:
+        # Forward page: overflow is the NEWEST row; the boundary for the
+        # next delta is the last displayed row.
+        if len(rows) > limit:
+            rows = rows[:limit]
+        if rows:
+            next_cursor = encode_cursor(rows[-1].created_at, rows[-1].id)
+    elif len(rows) > limit:
         rows = rows[1:]  # drop the overflow row (oldest) from the display page
         boundary = rows[0]  # oldest displayed row = next page's keyset boundary
         next_cursor = encode_cursor(boundary.created_at, boundary.id)

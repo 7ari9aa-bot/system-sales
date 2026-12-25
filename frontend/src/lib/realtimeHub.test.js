@@ -13,9 +13,12 @@ function fakeWorld() {
   };
   let minted = 0;
   const mint = vi.fn(async () => ({ stream_token: `tok${++minted}` }));
-  const hub = createRealtimeHub({ mint, Source, base: "/api/v1", setTimer, clearTimer });
+  let clock = 0;
+  const hub = createRealtimeHub({
+    mint, Source, base: "/api/v1", setTimer, clearTimer, now: () => clock,
+  });
   const frame = (stream, id, payload = {}) => ({ data: JSON.stringify({ stream, id, payload }) });
-  return { hub, made, mint, timers, runTimers, frame };
+  return { hub, made, mint, timers, runTimers, frame, advance: (ms) => { clock += ms; } };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -93,6 +96,26 @@ describe("the shared connection", () => {
     w.runTimers();
     expect(got).toHaveLength(1);
     expect(got[0].id).toBe("19-0");
+  });
+
+  it("floors deliveries at minIntervalMs with one trailing coalesce (PERF-03)", async () => {
+    const w = fakeWorld();
+    const got = [];
+    w.hub.subscribe(["order.events"], (f) => got.push(f.id), { minIntervalMs: 5000 });
+    await tick();
+    w.made[0].onopen();
+    w.made[0].onmessage(w.frame("order.events", "1-0"));
+    expect(w.timers.at(-1).ms).toBe(SETTLE_MS); // first frame is not delayed
+    w.runTimers();
+    expect(got).toEqual(["1-0"]);
+    // A continuous stream right after: one trailing delivery at the floor,
+    // carrying the latest frame — not a refetch per event.
+    w.advance(100);
+    for (let i = 2; i <= 6; i += 1) w.made[0].onmessage(w.frame("order.events", `${i}-0`));
+    expect(w.timers).toHaveLength(1);
+    expect(w.timers[0].ms).toBe(4900);
+    w.runTimers();
+    expect(got).toEqual(["1-0", "6-0"]);
   });
 
   it("reconnects with a FRESH token and the last cursor, then asks subscribers to catch up", async () => {

@@ -505,17 +505,19 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
   const totalChannelOrders = channels.reduce((sum, row) => sum + num(row.orders), 0);
 
   // PM01: the merchant's open order work belongs on the summary screen
-  // (what do I do now), not only inside /orders. Counts come from the
-  // same /orders/stages endpoint the queue uses, so they cannot drift
-  // from the stages they link to. Absent entirely when there is no work
-  // (or no orders:read — the endpoint withholds it), never zero filler.
-  const workStages = ordersWork?.stages || null;
+  // (what do I do now), not only inside /orders. Counts ride the homepage
+  // payload itself (data.work, quoted from orders' own summary) — the
+  // page used to fire a second /orders/stages request for numbers the
+  // payload already carried. Absent entirely when there is no work
+  // (or no orders:read — the section is null), never zero filler.
+  const work = ordersWork || data.work || null;
+  const workStages = work?.stages || null;
   const workEntries = workStages
     ? ["confirm", "pick", "ship", "problem"]
         .map((stage) => ({ stage, n: num(workStages[stage]) }))
         .filter((entry) => entry.n > 0)
     : [];
-  const codAwaiting = Object.entries(ordersWork?.cod_awaiting_settlement_by_currency || {})
+  const codAwaiting = Object.entries(work?.cod_awaiting_settlement_by_currency || {})
     .filter(([, amount]) => num(amount) > 0);
   const ordersWorkStrip = workEntries.length || codAwaiting.length ? (
     <nav className="hp-orders-work" data-testid="homepage-orders-work" aria-label={t("home.command.ordersWork.title")}>
@@ -1159,14 +1161,6 @@ export default function Homepage() {
     };
   }, []);
   const usage = useUsageSummary(mayReadBilling);
-  const [ordersWork, setOrdersWork] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    apiCached("/orders/stages", attempt > 0 ? { ttlMs: 0 } : undefined)
-      .then((payload) => alive && setOrdersWork(payload))
-      .catch(() => alive && setOrdersWork(null));
-    return () => { alive = false; };
-  }, [attempt]);
 
   useEffect(() => {
     let alive = true;
@@ -1201,10 +1195,14 @@ export default function Homepage() {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       apiCached(HOMEPAGE_PATH, { ttlMs: 0 }).catch(() => {});
     };
+    // Money/order frames only: the homepage carries no messages (HAMED's
+    // rule), so a customer message must not recompute the whole summary.
+    // The 5s floor coalesces a busy till's stream into one trailing
+    // refresh instead of a full payload per sale (PERF-03).
     const unsubscribe = subscribeRealtime(
-      ["order.events", "pos_session.events", "message.events", "conversation.events"],
+      ["order.events", "pos_session.events"],
       refresh,
-      { onReconnect: refresh },
+      { onReconnect: refresh, minIntervalMs: 5000 },
     );
     document.addEventListener("visibilitychange", refresh);
     return () => {
@@ -1239,7 +1237,6 @@ export default function Homepage() {
       usage={usage}
       showAssistant={mayReadBilling}
       onRetryUsage={usage?.retry}
-      ordersWork={ordersWork}
     />
   );
 }

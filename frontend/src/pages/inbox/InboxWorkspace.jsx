@@ -160,8 +160,10 @@ export default function InboxWorkspace({ embedded = false }) {
 
       <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_60px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
+      {/* No key={activeChannel}: it remounted list+chat on every channel
+          switch (draft/scroll/local state lost, whole tree re-rendered)
+          only to replay the entry animation. */}
       <div
-        key={activeChannel}
         ref={inboxSplitRef}
         dir="ltr"
         style={{ "--inbox-chat-list-width": `${chatListWidth}px` }}
