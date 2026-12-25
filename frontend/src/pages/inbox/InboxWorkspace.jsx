@@ -545,7 +545,10 @@ function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isM
         ? cn("rounded-full px-3 py-1.5 text-[12px] font-medium", active ? "bg-[var(--ms-selected)] font-semibold text-[var(--ms-accent-text)]" : "text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)]")
         : cn("px-2.5 py-1 rounded-md text-[12px] font-medium", active ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:text-foreground"),
   );
-  const label = (item) => (<>{item.label}{item.count > 0 && <bdi className="ms-1 tabular-nums">{item.count}</bdi>}</>);
+  // Counts always render, zero included (WhatsApp parity; live note after
+  // PR #561: Messenger approvals/mine hid their 0). Server counts are
+  // whole-inbox; undefined only before the first answer lands.
+  const label = (item, counted = false) => (<>{item.label}<bdi data-testid={counted ? `filter-count-${item.id}` : undefined} className="ms-1 tabular-nums">{item.count ?? 0}</bdi></>);
   const overflow = FILTERS.slice(visible);
   const activeOverflow = overflow.find((item) => item.id === filter);
   return (
@@ -557,7 +560,7 @@ function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isM
       </div>
       {FILTERS.slice(0, visible).map((item) => (
         <button key={item.id} type="button" aria-pressed={filter === item.id} data-testid={`filter-${item.id}`}
-          onClick={() => setFilter(item.id)} className={pillClass(filter === item.id)}>{label(item)}</button>
+          onClick={() => setFilter(item.id)} className={pillClass(filter === item.id)}>{label(item, true)}</button>
       ))}
       {overflow.length > 0 && (
         <button ref={moreRef} type="button" data-testid="filter-more" aria-haspopup="menu" aria-expanded={Boolean(morePoint)}
@@ -568,7 +571,7 @@ function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isM
             if (r) setMorePoint({ x: lang === "ar" ? r.right : r.left, y: r.bottom + 6 });
           }}
           className={pillClass(Boolean(activeOverflow))}>
-          {activeOverflow ? label(activeOverflow) : (lang === "ar" ? "فلاتر أخرى" : "More filters")} ▾
+          {activeOverflow ? label(activeOverflow, true) : (lang === "ar" ? "فلاتر أخرى" : "More filters")} ▾
         </button>
       )}
       <ContextMenuPortal point={morePoint} onClose={() => setMorePoint(null)} testId="filter-more-menu"
@@ -579,7 +582,7 @@ function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isM
             onClick={() => { setFilter(item.id); setMorePoint(null); }}
             className={cn("flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start text-[13px] transition-colors hover:bg-black/5 dark:hover:bg-white/10", filter === item.id && "font-semibold")}>
             <span>{item.label}</span>
-            {item.count > 0 && <bdi className="tabular-nums opacity-70">{item.count}</bdi>}
+            <bdi data-testid={`filter-count-${item.id}`} className="tabular-nums opacity-70">{item.count ?? 0}</bdi>
           </button>
         ))}
       </ContextMenuPortal>
@@ -617,7 +620,7 @@ function AssignmentFilterRow({ FILTERS, filter, setFilter, lang, variant }) {
           )}
         >
           {item.label}
-          {item.count > 0 && <bdi className="ms-1 tabular-nums">{item.count}</bdi>}
+          <bdi data-testid={`filter-count-${item.id}`} className="ms-1 tabular-nums">{item.count ?? 0}</bdi>
         </button>
       ))}
     </div>

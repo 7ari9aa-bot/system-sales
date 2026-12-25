@@ -124,7 +124,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
             {[["primary", "/instagram/direct/inbox", isArabic ? "الأساسية" : "Primary"], ["general", "/instagram/direct/general", isArabic ? "العامة" : "General"], ["requests", "/instagram/direct/requests", isArabic ? "الطلبات" : "Requests"]].map(([id, to, name]) => (
               <Link key={id} to={to} aria-current={folder === id ? "page" : undefined}
                 className={cn("-mb-px flex h-11 flex-1 items-center justify-center border-b text-[14px] font-semibold", folder === id ? "border-[var(--ig-text)] text-[var(--ig-text)]" : "border-transparent text-[var(--ig-secondary)] hover:text-[var(--ig-text)]")}>
-                {name}{id === "requests" && requestCount ? ` (${requestCount})` : ""}
+                {name}{id === "requests" ? ` (${requestCount})` : ""}
               </Link>
             ))}
           </nav>
