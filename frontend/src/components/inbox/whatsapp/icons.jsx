@@ -32,6 +32,20 @@ export const PlusIcon = (p) => (
   </Svg>
 );
 
+export const PaperclipIcon = (p) => (
+  <Svg {...p}>
+    <path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+  </Svg>
+);
+
+export const DotsVerticalIcon = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="5" r="1" fill="currentColor" />
+    <circle cx="12" cy="12" r="1" fill="currentColor" />
+    <circle cx="12" cy="19" r="1" fill="currentColor" />
+  </Svg>
+);
+
 export const EmojiIcon = (p) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="9" />

@@ -1,13 +1,13 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import ChatListRow from "./ChatListRow";
-import { ArchiveIcon, BackIcon, SearchIcon } from "./icons";
+import { ArchiveIcon, BackIcon, DotsVerticalIcon, PlusIcon, SearchIcon } from "./icons";
 import { tabCounts, visibleRows } from "./chatListState";
 import { MAX_PINNED } from "./ChatListMenu";
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { search: "ابحث في المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", mine: "المسندة إليّ", unassigned: "غير مسندة", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", emptyMine: "لا توجد محادثات مسندة إليك", emptyUnassigned: "لا توجد محادثات غير مسندة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
-  en: { search: "Search conversations", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", mine: "Mine", unassigned: "Unassigned", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", emptyMine: "No conversations assigned to you", emptyUnassigned: "No unassigned conversations", noMatch: "No matching chats", tabs: "Filter chats" },
+  ar: { search: "ابحث أو ابدأ محادثة جديدة", chats: "المحادثات", newChat: "محادثة جديدة", listMenu: "قائمة المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", mine: "المسندة إليّ", unassigned: "غير مسندة", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", emptyMine: "لا توجد محادثات مسندة إليك", emptyUnassigned: "لا توجد محادثات غير مسندة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
+  en: { search: "Search or start a new chat", chats: "Chats", newChat: "New chat", listMenu: "Chat list menu", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", mine: "Mine", unassigned: "Unassigned", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", emptyMine: "No conversations assigned to you", emptyUnassigned: "No unassigned conversations", noMatch: "No matching chats", tabs: "Filter chats" },
 };
 
 /**
@@ -24,6 +24,8 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
   const query = controlledQuery ?? localQuery;
   const setQuery = onQueryChange ?? setLocalQuery;
   const [archiveView, setArchiveView] = useState(false);
+  const [listMenuOpen, setListMenuOpen] = useState(false);
+  const searchRef = useRef(null);
 
   const localCounts = useMemo(() => tabCounts(rows, currentUserId), [rows, currentUserId]);
   // Server counts over the whole channel win when provided (B-05); the
@@ -47,10 +49,30 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
             </button>
             <h2 className="text-[17px] font-semibold text-[color:var(--wa-text)]">{w.archived}</h2>
           </div>
-        ) : null}
+        ) : (
+          <div className="flex items-center gap-1 pb-1" data-testid="chat-list-header">
+            <h2 className="flex-1 text-[22px] font-semibold text-[color:var(--wa-text)]">{w.chats}</h2>
+            <div className="relative">
+              <button type="button" data-testid="chat-list-menu-button" aria-label={w.listMenu} aria-haspopup="menu" aria-expanded={listMenuOpen} onClick={() => setListMenuOpen((v) => !v)} className="grid h-10 w-10 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
+                <DotsVerticalIcon size={20} />
+              </button>
+              {listMenuOpen && (
+                <div role="menu" className="absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
+                  <button type="button" role="menuitem" data-testid="list-menu-archived" onClick={() => { setListMenuOpen(false); setArchiveView(true); }} className="flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
+                    <ArchiveIcon size={18} className="text-[color:var(--wa-text-icon)]" />{w.archived}
+                  </button>
+                </div>
+              )}
+            </div>
+            <button type="button" data-testid="new-chat" aria-label={w.newChat} title={w.newChat} onClick={() => searchRef.current?.focus()} className="grid h-10 w-10 place-items-center rounded-full bg-[var(--wa-green)] text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
+              <PlusIcon size={20} />
+            </button>
+          </div>
+        )}
         <div className="relative">
           <SearchIcon size={16} className={cn("absolute top-1/2 -translate-y-1/2 text-[color:var(--wa-text-secondary)]", lang === "ar" ? "right-3" : "left-3")} />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ChatListMenu from "./ChatListMenu";
 import MessageStatus from "./MessageStatus";
 import { CameraIcon, ChevronDownIcon, FileIcon, MicIcon, MuteIcon, PushPinIcon } from "./icons";
 import { badgeCount, isMuted, isUnread, listTimestamp } from "./chatListState";
 import { cn } from "@/lib/utils";
+import { contextMenuPosition } from "./contextMenuPosition";
 
 const WORDS = {
   ar: { unread: "غير مقروءة", options: "خيارات المحادثة", pinned: "محادثة مثبتة", muted: "الإشعارات مكتومة", markedUnread: "معلّمة كغير مقروءة" },
@@ -18,8 +19,15 @@ const KIND_GLYPH = { image: CameraIcon, video: CameraIcon, sticker: CameraIcon, 
 
 export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0, onOpen, onChange, ConversationAvatar }) {
   const w = WORDS[lang] || WORDS.en;
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuUp, setMenuUp] = useState(false);
+  const [menuPoint, setMenuPoint] = useState(null);
+  const menuOpen = menuPoint !== null;
+  const menuRef = useRef(null);
+  const [menuPos, setMenuPos] = useState(null);
+  useEffect(() => {
+    if (!menuOpen || !menuRef.current) { setMenuPos(null); return; }
+    const r = menuRef.current.getBoundingClientRect();
+    setMenuPos(contextMenuPosition({ x: menuPoint.x, y: menuPoint.y, width: r.width, height: r.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
+  }, [menuOpen, menuPoint]);
   const unread = isUnread(row);
   const count = badgeCount(row);
   const muted = isMuted(row);
@@ -32,6 +40,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
       data-testid="chat-row"
       data-unread={unread}
       data-pinned={pinned}
+      onContextMenu={(e) => { e.preventDefault(); setMenuPoint({ x: e.clientX, y: e.clientY }); }}
       className={cn("group/row relative flex items-stretch border-b border-[color:var(--wa-bg-chip)] transition-colors hover:bg-[var(--wa-bg-hover)]", active && "bg-[var(--wa-bg-input)]")}
     >
       <button
@@ -85,14 +94,14 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
           aria-label={w.options}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={(event) => { setMenuUp(event.currentTarget.getBoundingClientRect().top > window.innerHeight / 2); setMenuOpen((v) => !v); }}
+          onClick={(event) => { const r = event.currentTarget.getBoundingClientRect(); setMenuPoint(menuOpen ? null : { x: r.left, y: r.bottom + 4 }); }}
           className={cn("grid h-10 w-10 place-items-center rounded-full text-[color:var(--wa-text-icon)] sm:h-8 sm:w-8 hover:bg-[var(--wa-bg-hover)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] group-hover/row:opacity-100", menuOpen ? "opacity-100" : "opacity-0 [@media(hover:none)]:opacity-100")}
         >
           <ChevronDownIcon size={16} />
         </button>
         {menuOpen && (
-          <div className={cn("absolute end-1 z-30", menuUp ? "bottom-full" : "top-full")}>
-            <ChatListMenu row={row} lang={lang} pinnedCount={pinnedCount} onChange={onChange} onClose={() => setMenuOpen(false)} />
+          <div ref={menuRef} className="fixed z-30" style={menuPos ? { left: menuPos.left, top: menuPos.top } : { left: menuPoint.x, top: menuPoint.y, visibility: "hidden" }} data-testid="chat-menu-anchor">
+            <ChatListMenu row={row} lang={lang} pinnedCount={pinnedCount} onChange={onChange} onClose={() => setMenuPoint(null)} />
           </div>
         )}
       </div>

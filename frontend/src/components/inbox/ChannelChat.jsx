@@ -1470,6 +1470,7 @@ export default function ChannelChat({
             onToggleBuyBlock={waCustomerId ? toggleBuyBlock : undefined}
             blockState={waBlockState}
             onBlock={handleWaBlock}
+            onSearch={() => { setContactDrawerOpen(false); setSearchOpen(true); setSearchQuery(""); }}
             onOpenImage={(id) => { setContactDrawerOpen(false); setViewerId(id); }}
             onOpenCustomerProfile={waCustomerId ? () => {
               setContactDrawerOpen(false);
