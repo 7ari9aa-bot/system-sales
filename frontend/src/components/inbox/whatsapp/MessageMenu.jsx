@@ -119,13 +119,13 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
           </div>
         </div>
       )}
-      <div className="w-[248px] overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] py-1.5 text-[14.5px] text-[color:var(--wa-text)] shadow-lg ring-1 ring-[var(--wa-divider)]">
-        <button type="button" role="menuitem" data-testid="menu-reply" onClick={done(() => onReply?.(m))} className="flex h-11 w-full items-center gap-3 px-4 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
+      <div className="min-w-[160px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 text-[14.5px] text-[color:var(--wa-text)] shadow-lg ring-1 ring-[var(--wa-divider)]">
+        <button type="button" role="menuitem" data-testid="menu-reply" onClick={done(() => onReply?.(m))} className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
           <ReplyIcon size={18} />
           <span>{w.reply}</span>
         </button>
         {hasText && (
-          <button type="button" role="menuitem" data-testid="menu-copy" onClick={done(() => onCopy?.(m))} className="flex h-11 w-full items-center gap-3 px-4 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
+          <button type="button" role="menuitem" data-testid="menu-copy" onClick={done(() => onCopy?.(m))} className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
             <CopyIcon size={18} />
             <span>{w.copy}</span>
           </button>

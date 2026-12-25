@@ -55,7 +55,7 @@ export default function AttachPreview({ file, kind, onSend, onCancel, busy = fal
         </div>
       )}
 
-      <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex items-end gap-3 px-3 pb-3">
+      <div dir="ltr" className="flex items-end gap-3 px-3 pb-3">
         <div className="min-w-0 flex-1">
           <input ref={ref} dir="auto" value={caption} onChange={(e) => setCaption(e.target.value)} disabled={!allowed || busy}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }}

@@ -57,10 +57,7 @@ describe("checking a file before upload", () => {
 
   it("a sticker must be a small WebP", () => {
     expect(checkFile(file("s.png", "image/png"), { asSticker: true }).ok).toBe(false);
-    // Animated stickers may reach 500 KB; the server refuses a static one
-    // over 100 KB after reading its chunks, so the browser admits up to 500.
-    expect(checkFile(file("s.webp", "image/webp", 200 * 1024), { asSticker: true }).ok).toBe(true);
-    expect(checkFile(file("s.webp", "image/webp", 501 * 1024), { asSticker: true }).ok).toBe(false);
+    expect(checkFile(file("s.webp", "image/webp", 101 * 1024), { asSticker: true }).ok).toBe(false);
     expect(checkFile(file("s.webp", "image/webp", 50 * 1024), { asSticker: true })).toMatchObject({ ok: true, kind: "sticker" });
   });
 });
