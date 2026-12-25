@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { CameraIcon, FileIcon, ListIcon, PinIcon, UserIcon } from "./icons";
+import { CameraIcon, ClockIcon, FileIcon, ListIcon, PinIcon, UserIcon } from "./icons";
 
 const WORDS = {
   ar: { menu: "إرفاق", document: "مستند", media: "صور وفيديو", sticker: "ملصق", camera: "كاميرا", template: "قالب", interactive: "رسالة تفاعلية", location: "الموقع", contact: "جهة اتصال" },
@@ -37,7 +37,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
     onClose?.();
   };
 
-  const item = "flex h-11 w-full items-center gap-3 px-3 text-[15px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none";
+  const item = "flex h-10 w-full items-center gap-3 px-3 text-[14.5px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none";
   return (
     <>
       <input ref={docRef} type="file" accept={DOCUMENT_ACCEPT} className="hidden" data-testid="attach-input-document" onChange={choose(false)} />
@@ -45,7 +45,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
       <input ref={stickerRef} type="file" accept="image/webp" className="hidden" data-testid="attach-input-sticker" onChange={choose(true)} />
       {open && (
         <div ref={ref} role="menu" aria-label={w.menu} data-testid="attach-menu" dir={lang === "ar" ? "rtl" : "ltr"}
-          className="absolute bottom-full left-0 z-30 mb-2 w-[260px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] py-2 shadow-[0_2px_12px_rgba(11,20,26,0.25)]">
+          className="absolute bottom-full left-0 z-30 mb-2 w-[240px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] py-2 shadow-[0_2px_12px_rgba(11,20,26,0.25)]">
           <button type="button" role="menuitem" className={item} data-testid="attach-document" onClick={() => docRef.current?.click()}>
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-attach-doc)] text-white"><FileIcon size={20} /></span>{w.document}
           </button>
@@ -72,7 +72,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
           )}
           {onOpenTemplates && (
             <button type="button" role="menuitem" className={item} data-testid="attach-template" onClick={() => { onClose?.(); onOpenTemplates(); }}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-green)] text-white"><ListIcon size={20} /></span>{w.template}
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--wa-green)] text-white"><ClockIcon size={20} /></span>{w.template}
             </button>
           )}
         </div>

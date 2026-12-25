@@ -1250,7 +1250,7 @@ export function InboxProvider({ children }) {
         const next = {
           ...previous,
           [channelOfConversation(conversationId)]: (previous[channelOfConversation(conversationId)] || []).map((row) => row.id === conversationId
-            ? { ...row, preview: text, time: formatListTime(createdAt, lang), createdAt, messages: [...(row.messages || []), localMessage] }
+            ? { ...row, preview: text, time: formatListTime(createdAt, lang), createdAt, lastAt: createdAt, lastDirection: "outbound", lastStatus: "sent", lastContentType: "text", messages: [...(row.messages || []), localMessage] }
             : row),
         };
         saveDemoInbox(Object.fromEntries(CHANNELS.map((channel) => [

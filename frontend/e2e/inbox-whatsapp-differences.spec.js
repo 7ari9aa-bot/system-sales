@@ -38,25 +38,25 @@ test("attach menu opens anchored to the + button; filters one row", async ({ pag
   const btnBox = await page.getByTestId("composer-attach").boundingBox();
   expect(Math.abs(menuBox.x - btnBox.x)).toBeLessThan(24);
   expect(menuBox.width).toBeLessThanOrEqual(264);
-  await page.screenshot({ path: "../whatsapp-fixes-shots/attach-anchored-1920x852.png" });
+  await page.screenshot({ path: "../whatsapp-live-defects-shots/attach-anchored-1920x852.png" });
 });
 
-test("emoji panel is large with GIF/sticker tabs; contact panel at edge", async ({ page }) => {
+test("emoji panel is compact with GIF/sticker tabs; contact panel at edge", async ({ page }) => {
   await boot(page);
   await page.getByTestId("composer-emoji").click();
   const panel = page.getByTestId("emoji-panel");
   await expect(panel).toBeVisible();
   const box = await panel.boundingBox();
-  expect(box.width).toBeGreaterThan(600);
-  expect(box.height).toBeGreaterThan(480);
+  expect(box.width).toBeLessThanOrEqual(580);
+  expect(box.height).toBeLessThanOrEqual(440);
   await expect(page.getByTestId("emoji-tab-gif")).toBeVisible();
   await expect(page.getByTestId("emoji-tab-stickers")).toBeVisible();
-  await page.screenshot({ path: "../whatsapp-fixes-shots/emoji-panel-1920x852.png" });
+  await page.screenshot({ path: "../whatsapp-live-defects-shots/emoji-panel-1920x852.png" });
   await page.keyboard.press("Escape");
   await page.getByTestId("header-identity").click();
   const info = page.getByTestId("contact-info");
   await expect(info).toBeVisible();
   const infoBox = await info.boundingBox();
   expect(infoBox.x + infoBox.width).toBeGreaterThan(1700);
-  await page.screenshot({ path: "../whatsapp-fixes-shots/contact-edge-1920x852.png" });
+  await page.screenshot({ path: "../whatsapp-live-defects-shots/contact-edge-1920x852.png" });
 });

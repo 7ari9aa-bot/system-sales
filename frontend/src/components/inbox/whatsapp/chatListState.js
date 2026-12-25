@@ -58,7 +58,7 @@ export function normalizeSearch(value) {
 export function matchesQuery(row, query) {
   const needle = normalizeSearch(query);
   if (!needle) return true;
-  const hay = normalizeSearch(`${row.customer ?? ""} ${row.phone ?? ""} ${row.preview ?? ""}`);
+  const hay = normalizeSearch(`${row.customer ?? ""} ${row.phone ?? ""}`);
   return hay.includes(needle);
 }
 

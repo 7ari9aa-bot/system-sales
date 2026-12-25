@@ -51,14 +51,14 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
       >
         <div className="shrink-0">
           {ConversationAvatar ? (
-            <ConversationAvatar conversation={row} className="h-12 w-12 text-[12px]" />
+            <ConversationAvatar conversation={row} className="h-11 w-11 text-[12px]" />
           ) : (
             <div className="grid h-12 w-12 place-items-center rounded-full text-[12px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: row.color }}>{row.initials}</div>
           )}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
-            <span dir="auto" title={row.customer} className={cn("min-w-0 flex-1 truncate text-start text-[17px] leading-[21px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
+            <span dir="auto" title={row.customer} className={cn("min-w-0 flex-1 truncate text-start text-[16px] leading-[21px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
             <span dir="ltr" className={cn("shrink-0 text-[12px]", unread && !muted ? "font-medium text-[#1fa855]" : "text-[color:var(--wa-text-secondary)]")}>
               {listTimestamp(row.lastAt, lang)}
             </span>
@@ -87,7 +87,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
           </div>
         </div>
       </button>
-      <div className="relative flex shrink-0 items-end pb-2.5 pe-2">
+      <div className="absolute bottom-1.5 end-1 flex shrink-0 items-end">
         <button
           type="button"
           data-testid="row-options"

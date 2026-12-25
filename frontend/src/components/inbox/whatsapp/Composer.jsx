@@ -103,7 +103,7 @@ export default function Composer({
             readOnly={sending || disabled}
             disabled={disabled}
             title={disabled ? disabledReason : undefined}
-            className="block max-h-[122px] w-full resize-none rounded-none border-0 bg-transparent px-1.5 py-[13px] sm:px-2 text-[15px] leading-5 text-[color:var(--wa-text)] placeholder:text-[color:var(--wa-text-secondary)] focus:outline-none"
+            className="block max-h-[122px] w-full resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-none border-0 bg-transparent px-1.5 py-[13px] sm:px-2 text-[15px] leading-5 text-[color:var(--wa-text)] placeholder:text-[color:var(--wa-text-secondary)] focus:outline-none"
           />
           {warn && (
             <div data-testid="composer-count" aria-live="polite" className={cn("px-1 pt-0.5 text-end text-[12px]", warn.over ? "text-[color:var(--wa-danger)]" : "text-[color:var(--wa-text-secondary)]")}>

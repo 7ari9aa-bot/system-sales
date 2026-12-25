@@ -309,7 +309,7 @@ export default function ChannelChat({
     backgroundColor: "var(--wa-bg-chat)",
     backgroundImage: "var(--wa-wallpaper)",
     backgroundRepeat: "repeat",
-    backgroundSize: "160px 176px",
+    backgroundSize: "320px 352px",
   } : isTelegram ? {
     backgroundColor: "var(--tg-bg)",
     backgroundImage: "url('/telegram-chat-wallpaper.png')",
@@ -487,7 +487,7 @@ export default function ChannelChat({
 
   return (
     <div
-      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pr-[360px]") : isInstagram ? "rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
+      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pr-[340px]") : isInstagram ? "rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
       style={isApp ? undefined : { background: th.chatBg }}
     >
       {isWhatsApp ? (
@@ -630,7 +630,7 @@ export default function ChannelChat({
         <div
           dir={lang === "ar" ? "rtl" : "ltr"}
           data-testid="assignment-row"
-          className="scrollbar-thin flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-3 py-1 [&>*]:shrink-0"
+          className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-3 py-1 [&>*]:shrink-0"
         >
           <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
             {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
