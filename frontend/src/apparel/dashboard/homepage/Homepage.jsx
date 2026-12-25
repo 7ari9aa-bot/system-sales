@@ -103,11 +103,15 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
   const hourly = Array.isArray(today.hourly) ? today.hourly : [];
   const currentHour = hourInZone(data.as_of, timeZone);
 
-  const openingFloat = shift
-    ? addMoney((shift.sessions || []).map((session) => session.opening_float ?? "0"))
-    : "0";
+  // Shop money is finance:read server-side: without it today.net (and
+  // every money field) is null, and the money cards are absent — never
+  // zero-filled. Operational counts still show.
+  const showMoney = today.net != null;
+  // "Near" is one definition on both ledgers, computed server-side:
+  // overdue + due within 7 days. Far and dateless balances are named
+  // in their own rows, never folded into this headline.
   const nearDues = dues
-    ? addMoney([dues.supplier?.total ?? "0", dues.customer?.due_next_7_days ?? "0"])
+    ? addMoney([dues.supplier?.near_total ?? "0", dues.customer?.near_total ?? "0"])
     : "0";
   const duesOverdue = dues
     ? num(dues.supplier?.overdue) > 0 || num(dues.customer?.overdue_amount) > 0
@@ -159,12 +163,12 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             ) : null}
           </div>
           {[
+            // The equation reconciles: gross - refunded = net. An
+            // exchange is already a return plus a sale inside those
+            // two sums, and drawer cash-out already contains refund
+            // cash — listing either again double-counted it.
             [t("home.command.hero.gross"), today.gross, ""],
             [t("home.command.hero.refunded"), today.refunded, "is-minus"],
-            ...(today.exchange != null ? [[t("home.command.hero.exchange"), today.exchange, ""]] : []),
-            ...(today.expenses != null || shift?.cash_out != null
-              ? [[t("home.command.hero.expenses"), today.expenses ?? shift.cash_out, "is-minus"]]
-              : []),
           ].map(([label, value, tone]) => (
             <div className="hp-d-water" key={label}>
               <span>{label}</span>
@@ -190,11 +194,13 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         basis: t("home.command.shift.openCount", { n: formatCount(shift.open_count) }),
         body: (
           <div className="hp-d-shift">
-            <div className="hp-d-flow">
-              <span className="is-in"><small>{t("home.command.shift.cashIn")}</small><b className="num">{money(shift.cash_in)}</b></span>
-              <span className="hp-d-flow-arrow" aria-hidden="true">⇄</span>
-              <span className="is-out"><small>{t("home.command.shift.cashOut")}</small><b className="num">{money(shift.cash_out)}</b></span>
-            </div>
+            {shift.cash_in != null ? (
+              <div className="hp-d-flow">
+                <span className="is-in"><small>{t("home.command.shift.cashIn")}</small><b className="num">{money(shift.cash_in)}</b></span>
+                <span className="hp-d-flow-arrow" aria-hidden="true">⇄</span>
+                <span className="is-out"><small>{t("home.command.shift.cashOut")}</small><b className="num">{money(shift.cash_out)}</b></span>
+              </div>
+            ) : null}
             {(shift.sessions || []).map((session, index) => (
               <article className="hp-d-session" key={`${session.register_name}-${index}`}>
                 <span className="hp-d-avatar" aria-hidden="true">{(session.cashier_name || "؟").trim().charAt(0)}</span>
@@ -202,10 +208,6 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                   <strong>{session.cashier_name || "—"}</strong>
                   <small>{session.register_name || "—"} • {t("home.command.shift.openedAt")} <span className="num">{formatTime(session.opened_at, timeZone)}</span></small>
                 </div>
-                <span className="hp-d-session-float">
-                  <small>{t("home.command.shift.openingFloat")}</small>
-                  <b className="num">{money(session.opening_float)}</b>
-                </span>
               </article>
             ))}
             {!(shift.sessions || []).length ? empty(t("home.command.status.shiftClosed")) : null}
@@ -275,7 +277,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                     {row.color ? <span className="hp-d-tag">{row.color}</span> : null}
                     <span>{t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })}</span>
                     {num(row.incoming) > 0 ? <span>{t("home.command.sizes.incoming", { n: formatCount(row.incoming) })}</span> : null}
-                    <b className="num">{money(row.revenue_7d)}</b>
+                    {row.revenue_7d != null ? <b className="num">{money(row.revenue_7d)}</b> : null}
                   </div>
                   <div className="hp-d-stock" role="img" aria-label={t("home.command.sizes.onHand", { n: formatCount(row.on_hand) })}>
                     <i className={isOut ? "is-out" : isLow ? "is-low" : ""} style={{ width: `${pct(num(row.on_hand), num(row.on_hand) + num(row.sold_7d))}%` }} />
@@ -304,6 +306,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                   <h3>{t("home.command.dues.supplierTotal")}</h3>
                   <strong className="num">{money(dues.supplier.total)}</strong>
                   {num(dues.supplier.overdue) > 0 ? <em className="is-bad">{t("home.command.dues.supplierOverdue")} <span className="num">{money(dues.supplier.overdue)}</span></em> : null}
+                  {num(dues.supplier.no_due_date_total) > 0 ? <em>{t("home.command.dues.supplierNoDate")} <span className="num">{money(dues.supplier.no_due_date_total)}</span></em> : null}
                 </header>
                 {(dues.supplier.documents || []).map((doc) => (
                   <div className="hp-d-due" key={doc.id}>
@@ -323,6 +326,8 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                   <h3>{t("home.command.dues.customerOwed")}</h3>
                   <strong className="num">{money(dues.customer.total_owed)}</strong>
                   <em>{t("home.command.dues.customerNext7")} <span className="num">{money(dues.customer.due_next_7_days)}</span></em>
+                  {num(dues.customer.overdue_amount) > 0 ? <em className="is-bad">{t("home.command.dues.customerOverdue")} <span className="num">{money(dues.customer.overdue_amount)}</span></em> : null}
+                  {num(dues.customer.unscheduled_amount) > 0 ? <em>{t("home.command.dues.unscheduled")} <span className="num">{money(dues.customer.unscheduled_amount)}</span></em> : null}
                 </header>
                 {(dues.customer.items || []).map((item) => (
                   <div className="hp-d-due" key={item.customer_id}>
@@ -392,7 +397,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               <span className="hp-d-channel-name">{channelLabel(row.channel)}</span>
               <span className="hp-d-bar"><i style={{ width: `${pct(num(row.orders), channels.reduce((sum, r) => sum + num(r.orders), 0))}%` }} /></span>
               <b className="num">{formatCount(row.orders)}</b>
-              <span className="num">{money(row.net)}</span>
+              {row.net != null ? <span className="num">{money(row.net)}</span> : null}
             </div>
           ))}
         </div>
@@ -474,7 +479,9 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
   const duesEmpty =
     !(dues?.supplier?.documents || []).length &&
     !(dues?.customer?.items || []).length &&
-    num(nearDues) === 0;
+    num(nearDues) === 0 &&
+    num(dues?.supplier?.total) === 0 &&
+    num(dues?.customer?.total_owed) === 0;
   const tokensIn = num(usage?.totals?.tokens_in);
   const tokensOut = num(usage?.totals?.tokens_out);
   // Breakdown only when both sides are real: with one side zero the
@@ -494,10 +501,12 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
           <span className="num">{formatTime(data.as_of, timeZone)}</span>
         </span>
         <span className="hp-head-actions">
-          <Link to={LINKS.purchases} className="hp-btn hp-btn-secondary">
-            <Truck aria-hidden="true" />
-            {t("home.command.registerSupply")}
-          </Link>
+          {incoming ? (
+            <Link to={LINKS.purchases} className="hp-btn hp-btn-secondary">
+              <Truck aria-hidden="true" />
+              {t("home.command.registerSupply")}
+            </Link>
+          ) : null}
           <Link to={LINKS.pos} className="hp-btn hp-btn-primary">
             <Plus aria-hidden="true" />
             {t("home.command.newSale")}
@@ -543,7 +552,8 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         ) : null}
       </div>
 
-      <section className={`hp-grid hp-row-hero ${shift ? "" : "is-single"}`}>
+      <section className={`hp-grid hp-row-hero ${shift && (showMoney || firstDay) ? "" : "is-single"}`}>
+        {showMoney || firstDay ? (
         <Card
           title={t("home.command.hero.title")}
           detail={t("home.command.details")}
@@ -598,25 +608,14 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                   <b className="num">−{abbrevNumber(today.refunded, lang)}</b>
                 </span>
                 <span>
-                  <span>{t("home.command.hero.exchange")}</span>
-                  <b className="num">
-                    {today.exchange != null
-                      ? `${num(today.exchange) < 0 ? "−" : "+"}${abbrevNumber(Math.abs(num(today.exchange)), lang)}`
-                      : "—"}
-                  </b>
-                </span>
-                <span>
-                  <span>{t("home.command.hero.expenses")}</span>
-                  <b className="num">
-                    {today.expenses != null || shift?.cash_out != null
-                      ? `−${abbrevNumber(today.expenses ?? shift.cash_out, lang)}`
-                      : "—"}
-                  </b>
+                  <span>= {t("home.command.hero.net")}</span>
+                  <b className="num">{abbrevNumber(today.net, lang)}</b>
                 </span>
               </span>
             </>
           )}
         </Card>
+        ) : null}
 
         {shift ? (
           <Card
@@ -640,7 +639,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                     ])
                   : null}
               </>
-            ) : (
+            ) : shift.cash_in != null ? (
               <>
                 <span className="hp-value">
                   <span className="num">{shiftAbbrev.value}</span>
@@ -653,22 +652,36 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                     ? t("home.command.shift.basis", {
                         name: shift.sessions[0].cashier_name || "",
                         time: formatTime(shift.sessions[0].opened_at, timeZone),
-                        float: money(openingFloat),
                       })
                     : t("home.command.shift.basisCount", {
                         n: formatCount(shift.open_count),
-                        float: money(openingFloat),
                       })}
                 </span>
                 <span className="hp-rows">
                   <Row
-                    label={t("home.command.shift.openingFloat")}
-                    value={`${abbrev(openingFloat).value}\u00A0${abbrev(openingFloat).unit}`}
-                  />
-                  <Row
                     label={t("home.command.shift.cashOut")}
                     value={`−${abbrev(shift.cash_out).value}\u00A0${abbrev(shift.cash_out).unit}`}
                   />
+                </span>
+              </>
+            ) : (
+              <>
+                {/* No finance:read: who is on which till since when —
+                    operational, and nothing a blind count can price. */}
+                <span className="hp-value">
+                  {shift.sessions?.length === 1
+                    ? shift.sessions[0].cashier_name || shift.sessions[0].register_name || "—"
+                    : t("home.command.shift.basisCount", { n: formatCount(shift.open_count) })}
+                </span>
+                <span className="hp-rows">
+                  {(shift.sessions || []).slice(0, 3).map((session, index) => (
+                    <Row
+                      key={`${session.register_name}-${index}`}
+                      label={session.register_name || "—"}
+                      sub={`${t("home.command.shift.openedAt")} ${formatTime(session.opened_at, timeZone)}`}
+                      value={session.cashier_name || undefined}
+                    />
+                  ))}
                 </span>
               </>
             )}
@@ -676,6 +689,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         ) : null}
       </section>
 
+      {showMoney || firstDay ? (
       <Card
         icon={BarChart3}
         className="hp-chart-card"
@@ -709,6 +723,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             </span>
         </>
       </Card>
+      ) : null}
 
       <section className="hp-grid hp-row-3">
         {sizes ? (
@@ -788,13 +803,29 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       value={`${abbrev(doc.balance).value}\u00A0${abbrev(doc.balance).unit}`}
                     />
                   ))}
-                  {num(dues.customer?.due_next_7_days) > 0 ? (
+                  {num(dues.customer?.near_total) > 0 ? (
                     <Row
-                      label={t("home.command.dues.customerWeek")}
-                      value={`${abbrev(dues.customer.due_next_7_days).value}\u00A0${abbrev(dues.customer.due_next_7_days).unit}`}
+                      badge={num(dues.customer?.overdue_amount) > 0 ? t("home.command.dues.overdue") : undefined}
+                      badgeTone="bad"
+                      label={t("home.command.dues.customerNear")}
+                      value={`${abbrev(dues.customer.near_total).value}\u00A0${abbrev(dues.customer.near_total).unit}`}
                     />
                   ) : null}
-                  {(dues.supplier?.documents || []).slice(1, 2).map((doc) => (
+                  {num(dues.customer?.unscheduled_amount) > 0 ? (
+                    <Row
+                      label={t("home.command.dues.unscheduled")}
+                      value={`${abbrev(dues.customer.unscheduled_amount).value}\u00A0${abbrev(dues.customer.unscheduled_amount).unit}`}
+                    />
+                  ) : num(dues.supplier?.no_due_date_total) > 0 ? (
+                    <Row
+                      label={t("home.command.dues.supplierNoDate")}
+                      value={`${abbrev(dues.supplier.no_due_date_total).value}\u00A0${abbrev(dues.supplier.no_due_date_total).unit}`}
+                    />
+                  ) : null}
+                  {num(dues.customer?.unscheduled_amount) > 0 ||
+                  num(dues.supplier?.no_due_date_total) > 0
+                    ? null
+                    : (dues.supplier?.documents || []).slice(1, 2).map((doc) => (
                     <Row
                       key={doc.id}
                       badge={num(doc.days_overdue) > 0 ? t("home.command.dues.overdueDays", { n: formatCount(doc.days_overdue) }) : undefined}
@@ -803,8 +834,11 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                       sub={doc.due_date ? t("home.command.dues.due", { date: formatDay(doc.due_date, lang, timeZone) }) : doc.number}
                       value={`${abbrev(doc.balance).value}\u00A0${abbrev(doc.balance).unit}`}
                     />
-                  ))}
-                  {!(dues.supplier?.documents || [])[1]
+                      ))}
+                  {num(dues.customer?.unscheduled_amount) > 0 ||
+                  num(dues.supplier?.no_due_date_total) > 0
+                    ? null
+                    : !(dues.supplier?.documents || [])[1]
                     ? (dues.customer?.items || []).slice(0, 1).map((item) => (
                         <Row
                           key={item.customer_id}

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 937,
-    "sha256": "e9a0445888a11ae5dd7e9f3be848dbf55dc67a74ae2829839ca9646e472fa04b",
+    "sha256": "23b8d7683ca3be6f4a6c7e742a5a5c7a9b5f48b72b7de09f18689c3943956b4b",
     "typed_operations": 485
   },
   "spec": {
@@ -16821,10 +16821,17 @@
               "type": "string"
             },
             "net": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Net",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Net"
             },
             "orders": {
               "title": "Orders",
@@ -16891,6 +16898,12 @@
               "title": "Items",
               "type": "array"
             },
+            "near_total": {
+              "description": "Overdue + due within 7 days.",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Near Total",
+              "type": "string"
+            },
             "overdue_amount": {
               "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
               "pattern": "^-?\\d+\\.\\d{2}$",
@@ -16902,12 +16915,20 @@
               "pattern": "^-?\\d+\\.\\d{2}$",
               "title": "Total Owed",
               "type": "string"
+            },
+            "unscheduled_amount": {
+              "description": "Owed beyond any installment plan: no due date, named not hidden.",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Unscheduled Amount",
+              "type": "string"
             }
           },
           "required": [
             "total_owed",
             "overdue_amount",
             "due_next_7_days",
+            "near_total",
+            "unscheduled_amount",
             "items"
           ],
           "title": "HomepageCustomerDuesOut",
@@ -16948,10 +16969,17 @@
           "description": "One elapsed merchant-local hour of today (0..current hour).",
           "properties": {
             "gross": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Gross",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gross"
             },
             "hour": {
               "description": "Merchant-local hour the bucket starts at.",
@@ -16961,20 +16989,34 @@
               "type": "integer"
             },
             "net": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Net",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Net"
             },
             "orders": {
               "title": "Orders",
               "type": "integer"
             },
             "refunded": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Refunded",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Refunded"
             }
           },
           "required": [
@@ -17077,7 +17119,7 @@
           "type": "object"
         },
         "HomepageOut": {
-          "description": "``GET /analytics/homepage`` — the command centre in one call.\n\n``business_date`` is today in the tenant's timezone. A section is null\nwhen the caller lacks the permission that section answers to (shift:\norders:read; supplier dues + incoming: purchasing:read or\ninventory:write; customer dues: customers:read; sizes:\ninventory:read) — null is \"not yours to see\", never \"nothing there\".\n``first_day`` is true when the shop has never sold and has no active\nproduct.",
+          "description": "``GET /analytics/homepage`` — the command centre in one call.\n\n``business_date`` is today in the tenant's timezone. A section is null\nwhen the caller lacks the permission that section answers to (shop\nmoney fields: finance:read; shift: orders:read; supplier dues +\nincoming: purchasing:read; customer dues: customers:read; sizes:\ninventory:read) — null is \"not yours to see\", never \"nothing there\".\n``first_day`` is true when the shop has never sold and has no active\nproduct.",
           "properties": {
             "as_of": {
               "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
@@ -17169,19 +17211,33 @@
           "type": "object"
         },
         "HomepageShiftOut": {
-          "description": "Open shifts and drawer cash crossed. No expected-cash figure, ever:\na blind count stays blind.",
+          "description": "Open shifts; drawer cash crossed only under finance:read (null\nwithout it). No opening float or expected-cash figure, ever.",
           "properties": {
             "cash_in": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Cash In",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cash In"
             },
             "cash_out": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Cash Out",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cash Out"
             },
             "open_count": {
               "title": "Open Count",
@@ -17226,12 +17282,6 @@
               "title": "Opened At",
               "type": "string"
             },
-            "opening_float": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Opening Float",
-              "type": "string"
-            },
             "register_name": {
               "title": "Register Name",
               "type": "string"
@@ -17240,7 +17290,6 @@
           "required": [
             "id",
             "opened_at",
-            "opening_float",
             "cashier_name",
             "register_name"
           ],
@@ -17275,10 +17324,17 @@
               "type": "string"
             },
             "revenue_7d": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Revenue 7D",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revenue 7D"
             },
             "size": {
               "anyOf": [
@@ -17418,6 +17474,18 @@
               "title": "Documents",
               "type": "array"
             },
+            "near_total": {
+              "description": "Overdue + due within 7 days: the 'near dues' definition.",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Near Total",
+              "type": "string"
+            },
+            "no_due_date_total": {
+              "description": "Owed on documents with no agreed due date (not near, not hidden).",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "No Due Date Total",
+              "type": "string"
+            },
             "overdue": {
               "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
               "pattern": "^-?\\d+\\.\\d{2}$",
@@ -17434,6 +17502,8 @@
           "required": [
             "total",
             "overdue",
+            "near_total",
+            "no_due_date_total",
             "documents"
           ],
           "title": "HomepageSupplierDuesOut",
@@ -17442,10 +17512,18 @@
         "HomepageTimelineEventOut": {
           "properties": {
             "amount": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Amount",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Null for sale/return without finance:read; receipts are purchasing-gated.",
+              "title": "Amount"
             },
             "at": {
               "description": "ISO 8601 instant, offset-carrying (the exact text the query bound).",
@@ -17475,10 +17553,17 @@
           "description": "Today so far in the tenant's day, against yesterday at the same time.\n\n``aov`` is net/orders, matching the net hero. ``delta_pct`` is a\none-decimal string, or null when yesterday's same-time net was not\npositive. Gross/refunded/net are the analytics revenue definitions.",
           "properties": {
             "aov": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Aov",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aov"
             },
             "channels": {
               "items": {
@@ -17501,10 +17586,17 @@
               "title": "Delta Pct"
             },
             "gross": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Gross",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gross"
             },
             "hourly": {
               "items": {
@@ -17514,26 +17606,47 @@
               "type": "array"
             },
             "net": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Net",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Net"
             },
             "orders": {
               "title": "Orders",
               "type": "integer"
             },
             "previous_same_time_net": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Previous Same Time Net",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Previous Same Time Net"
             },
             "refunded": {
-              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
-              "pattern": "^-?\\d+\\.\\d{2}$",
-              "title": "Refunded",
-              "type": "string"
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Refunded"
             }
           },
           "required": [

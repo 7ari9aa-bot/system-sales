@@ -49,7 +49,12 @@ export default function DashboardLayout() {
   // pre-void-fix shell geometry (voice gutter + bottom reserve);
   // the fill-screen shell stays scoped to the approved pages.
   const isProductsPage = pathname === "/cashier/products";
-  const isNoScrollFill = isDashboardHome || pathname === "/customers" || pathname === "/orders";
+  // Customers/orders distribute inside the viewport; the homepage is
+  // taller than a short laptop window (1366x768 populated), and inside
+  // the overflow-hidden shell its last row was clipped with no way to
+  // reach it. It scrolls internally (thin) only when content actually
+  // overflows — the fill rule's own terms.
+  const isNoScrollFill = pathname === "/customers" || pathname === "/orders";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
   useEffect(() => {
@@ -174,9 +179,10 @@ export default function DashboardLayout() {
                 isProductsPage
                   ? "flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1"
                   : "flex min-h-0 w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:w-full [&>*]:min-w-0 [&>*]:flex-1",
-                // Long pages scroll inside the filled white screen
-                // instead of stretching the shell past the viewport;
-                // the three command pages distribute without scroll.
+                // Long pages (and the homepage on short viewports)
+                // scroll inside the filled white screen instead of
+                // stretching the shell past the viewport or clipping;
+                // customers/orders distribute without scroll.
                 isFillPage && !isNoScrollFill && "scrollbar-thin min-h-0 overflow-y-auto [&>*]:min-h-full",
               )}>
                 <Outlet />
