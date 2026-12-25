@@ -299,6 +299,14 @@ export default function ChannelChat({
   }, [text, isWhatsApp, isInstagram, conversation?.id, conversation?.lastCustomerMessageAt]);
   // A different chat starts its own 20s clock.
   useEffect(() => { typingSentAtRef.current = null; setNotesOpen(false); }, [conversation?.id]);
+  // Cleared the box after signalling typing: tell Messenger/Instagram to drop
+  // the indicator now instead of leaving it on the customer's phone.
+  useEffect(() => {
+    if (text.trim() || !typingSentAtRef.current) return;
+    if (!(isInstagram || channel.id === "messenger") || !conversation?.id) return;
+    typingSentAtRef.current = null;
+    api(`/conversations/${conversation.id}/read-signal`, { method: "POST", body: readSignalBody(false, true) }).catch(() => {});
+  }, [text, isInstagram, channel.id, conversation?.id]);
   const isMessenger = channel.id === "messenger";
   const isTelegram = channel.id === "telegram";
   const messengerTheme = MESSENGER_CHAT_THEMES.find((theme) => theme.id === messengerThemeId) || MESSENGER_CHAT_THEMES[0];
@@ -405,8 +413,8 @@ export default function ChannelChat({
   async function submitMessage(overrideBody) {
     const body = String(overrideBody ?? text).trim();
     if (!body || sending || !conversation) return;
-    const buttons = isInstagram ? quickReplies.map((t) => t.trim()).filter(Boolean) : [];
-    if (isInstagram && quickReplies.length && quickReplyProblem(quickReplies, lang)) return;
+    const buttons = (isInstagram || channel.id === "messenger") ? quickReplies.map((t) => t.trim()).filter(Boolean) : [];
+    if ((isInstagram || channel.id === "messenger") && quickReplies.length && quickReplyProblem(quickReplies, lang)) return;
     const opts = { ...(replyingTo ? { replyTo: replyingTo } : {}), ...(buttons.length ? { quickReplies: buttons } : {}) };
     const sent = await onSend?.(conversation.id, body, Object.keys(opts).length ? opts : undefined);
     if (sent !== false) {
@@ -1334,6 +1342,7 @@ export default function ChannelChat({
               <button type="button" data-testid="messenger-reply-cancel" onClick={() => setReplyingTo(null)} aria-label={lang === "ar" ? "إلغاء الرد" : "Cancel reply"} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--ms-divider)]"><X className="h-4 w-4" /></button>
             </div>
           )}
+          {quickOpen && <IgQuickReplies items={quickReplies} onChange={setQuickReplies} onClose={() => setQuickOpen(false)} lang={lang} channel="messenger" />}
           {isRecordingVoice ? (
             <MessengerVoiceRecorder
               lang={lang}
@@ -1430,17 +1439,28 @@ export default function ChannelChat({
               </button>
             </div>
             {text.trim() ? (
+              <>
+              <button
+                type="button"
+                data-testid="messenger-quick-toggle"
+                aria-pressed={quickOpen}
+                onClick={() => { if (!quickOpen && !quickReplies.length) setQuickReplies([""]); setQuickOpen((v) => !v); }}
+                className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--ms-hover)]", quickReplies.some((q) => q.trim()) ? "text-[var(--ms-accent)]" : "text-[var(--ms-secondary)]")}
+              >
+                {lang === "ar" ? "أزرار" : "Buttons"}{quickReplies.filter((q) => q.trim()).length ? ` (${quickReplies.filter((q) => q.trim()).length})` : ""}
+              </button>
               <button
                 type="button"
                 onClick={() => { void submitMessage(); }}
-                disabled={sending}
+                disabled={sending || Boolean(quickReplyProblem(quickReplies, lang))}
                 aria-label={t("inbox.send")}
-                title={t("inbox.send")}
+                title={quickReplyProblem(quickReplies, lang) || t("inbox.send")}
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-opacity hover:bg-[var(--ms-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{ color: messengerTheme.accent }}
               >
                 <Send className="h-5 w-5" />
               </button>
+              </>
             ) : (
               // Messenger keeps a thumbs-up in the send slot while the box is empty.
               <button

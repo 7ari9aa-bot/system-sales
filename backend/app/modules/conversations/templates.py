@@ -99,6 +99,16 @@ def _validate(data: TemplateInput) -> None:
     for var in data.variables:
         if not var or not var.replace("_", "").isalnum():
             raise ValidationError(f"invalid template variable name: {var!r}")
+    if data.provider == "messenger":
+        # Messenger templates that bypass the window are UTILITY only; a
+        # marketing one would be refused by policy at send time, so refuse it
+        # while the owner is still editing.
+        if (data.category or "").upper() != "UTILITY":
+            raise ValidationError(
+                "a Messenger template must be category UTILITY "
+                "(marketing belongs to the paid Marketing Messages API)"
+            )
+        wa.check_name(data.name)
     if data.provider == "whatsapp" and data.category:
         # Fail while the owner is still editing, not after a round trip to Meta.
         wa.check_name(data.name)

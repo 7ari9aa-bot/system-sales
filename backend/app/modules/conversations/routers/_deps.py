@@ -74,6 +74,9 @@ class ReadSignalRequest(BaseModel):
     """Opening a chat sends the read receipt; typing adds the "typing…" indicator."""
 
     typing: bool = False
+    # The agent stopped / sent: Messenger & Instagram clear the indicator only
+    # on typing_off (Meta otherwise leaves it up to ~25s).
+    typing_off: bool = False
 
 
 class ReactionRequest(BaseModel):

@@ -254,6 +254,9 @@ def outbound_meta(message: Message, *, media_meta: dict, reply_to_provider_id: s
         meta["location"] = stored["location"]
     if stored.get("contacts"):
         meta["contacts"] = stored["contacts"]
+    for key in ("utility_template", "customer_feedback", "generic_template", "attachment_id"):
+        if stored.get(key):
+            meta[key] = stored[key]
     if reply_to_provider_id:
         key = (
             "reaction_to_provider_id"

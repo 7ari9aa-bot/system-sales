@@ -18,6 +18,8 @@ The split is deliberate and matches the rest of the module:
 
 from __future__ import annotations
 
+import uuid
+
 import httpx
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -25,6 +27,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.core.errors import (
     ConflictError,
+    NotFoundError,
     PermissionDeniedError,
     ValidationError,
 )
@@ -175,6 +178,208 @@ async def clear_profile(
     token, _page_id = page_token_and_id(config)
     await MessengerProfile().delete_fields(_http(request), token=token, fields=[setting])
     return {"setting": setting, "cleared": True}
+
+
+
+
+class LabelBody(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class LabelAssignBody(BaseModel):
+    label_id: str = Field(min_length=1, max_length=64)
+
+
+class HandoverBody(BaseModel):
+    action: str = Field(pattern="^(pass|take|request)$")
+    target_app_id: str | None = Field(default=None, max_length=64)
+    metadata: str | None = Field(default=None, max_length=1000)
+
+
+class FeedbackBody(BaseModel):
+    title: str = Field(default="قيّم تجربتك معنا", min_length=1, max_length=100)
+    subtitle: str = Field(default="", max_length=200)
+    button_title: str = Field(default="قيّم", min_length=1, max_length=30)
+    question: str = Field(default="إزاي كانت تجربتك؟", min_length=1, max_length=200)
+    privacy_url: str = Field(default="", max_length=500)
+    expires_in_days: int = Field(default=7, ge=1, le=30)
+
+
+async def _conversation_psid(ctx: TenantContext, conversation_id: uuid.UUID) -> str:
+    """The PSID of a Messenger conversation, or a refusal naming why not."""
+    from app.modules.conversations.customer_profile import customers
+    from app.modules.conversations.service import ConversationService
+
+    conversation = await ConversationService.resolve_live_conversation(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    if conversation.channel != _PROVIDER:
+        raise ValidationError("هذا الإجراء لمحادثات ماسنجر فقط")
+    identity = await customers().channel_identity(
+        ctx.session, ctx.tenant_id, conversation.customer_id, _PROVIDER
+    )
+    psid = str(identity.external_id) if identity is not None and identity.external_id else ""
+    if not psid:
+        raise NotFoundError("لا توجد هوية ماسنجر لهذا العميل")
+    return psid
+
+
+@router.get("/messenger/labels")
+async def list_labels(
+    request: Request, ctx: TenantContext = Depends(require_permission("conversations:read"))
+):
+    """Custom labels as Meta holds them — the capability that used to report
+    available while no code existed behind it."""
+    config = await _credentials(ctx, send=False)
+    token, _page_id = page_token_and_id(config)
+    return {"labels": await MessengerProfile().list_labels(_http(request), token=token)}
+
+
+@router.post("/messenger/labels")
+async def create_label(
+    body: LabelBody,
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    config = await _credentials(ctx, send=True)
+    token, _page_id = page_token_and_id(config)
+    return await MessengerProfile().create_label(_http(request), token=token, name=body.name)
+
+
+@router.delete("/messenger/labels/{label_id}")
+async def delete_label(
+    label_id: str,
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    config = await _credentials(ctx, send=True)
+    token, _page_id = page_token_and_id(config)
+    await MessengerProfile().delete_label(_http(request), token=token, label_id=label_id)
+    return {"deleted": True}
+
+
+@router.get("/conversations/{conversation_id}/messenger/labels")
+async def conversation_labels(
+    conversation_id: uuid.UUID,
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:read")),
+):
+    psid = await _conversation_psid(ctx, conversation_id)
+    config = await _credentials(ctx, send=False)
+    token, _page_id = page_token_and_id(config)
+    labels = await MessengerProfile().labels_for_user(_http(request), token=token, psid=psid)
+    return {"labels": labels}
+
+
+@router.post("/conversations/{conversation_id}/messenger/labels")
+async def assign_label(
+    conversation_id: uuid.UUID,
+    body: LabelAssignBody,
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    psid = await _conversation_psid(ctx, conversation_id)
+    config = await _credentials(ctx, send=True)
+    token, _page_id = page_token_and_id(config)
+    await MessengerProfile().assign_label(
+        _http(request), token=token, label_id=body.label_id, psid=psid
+    )
+    return {"assigned": True}
+
+
+@router.delete("/conversations/{conversation_id}/messenger/labels/{label_id}")
+async def unassign_label(
+    conversation_id: uuid.UUID,
+    label_id: str,
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    psid = await _conversation_psid(ctx, conversation_id)
+    config = await _credentials(ctx, send=True)
+    token, _page_id = page_token_and_id(config)
+    await MessengerProfile().unassign_label(
+        _http(request), token=token, label_id=label_id, psid=psid
+    )
+    return {"assigned": False}
+
+
+@router.post("/conversations/{conversation_id}/messenger/handover")
+async def handover(
+    conversation_id: uuid.UUID,
+    body: HandoverBody,
+    request: Request,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Pass / take / request thread control — outbound, not only receiving it."""
+    psid = await _conversation_psid(ctx, conversation_id)
+    config = await _credentials(ctx, send=True)
+    token, _page_id = page_token_and_id(config)
+    profile = MessengerProfile()
+    if body.action == "pass":
+        if not body.target_app_id:
+            raise ValidationError("تسليم المحادثة يحتاج معرّف التطبيق المستلم")
+        await profile.pass_thread_control(
+            _http(request),
+            token=token,
+            psid=psid,
+            target_app_id=body.target_app_id,
+            metadata=body.metadata,
+        )
+    elif body.action == "take":
+        await profile.take_thread_control(
+            _http(request), token=token, psid=psid, metadata=body.metadata
+        )
+    else:
+        await profile.request_thread_control(
+            _http(request), token=token, psid=psid, metadata=body.metadata
+        )
+    return {"action": body.action, "done": True}
+
+
+@router.post("/conversations/{conversation_id}/messenger/feedback")
+async def send_feedback(
+    conversation_id: uuid.UUID,
+    body: FeedbackBody,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Send the CUSTOMER_FEEDBACK template; the rating returns on
+    messaging_feedback and lands in the thread (ingest.apply_feedback)."""
+    from app.modules.conversations.service import ConversationService
+
+    conversation = await ConversationService.resolve_live_conversation(
+        ctx.session, ctx.tenant_id, conversation_id
+    )
+    if conversation.channel != _PROVIDER:
+        raise ValidationError("تقييم العميل لمحادثات ماسنجر فقط")
+    message = await ConversationService.add_message(
+        ctx.session,
+        ctx.tenant_id,
+        conversation_id=conversation.id,
+        direction="outbound",
+        sender_type="agent",
+        body=body.title,
+        content_type="template",
+        provider_metadata={
+            "customer_feedback": {
+                "title": body.title,
+                "subtitle": body.subtitle,
+                "button_title": body.button_title,
+                "privacy_url": body.privacy_url,
+                "expires_in_days": body.expires_in_days,
+                "questions": [
+                    {
+                        "id": "overall",
+                        "type": "csat",
+                        "title": body.question,
+                        "score_label": "neg_pos",
+                        "score_option": "five_stars",
+                        "follow_up": {"type": "free_form", "placeholder": "قولنا أكتر"},
+                    }
+                ],
+            }
+        },
+    )
+    return {"message_id": str(message.id), "queued": message.status == "queued"}
 
 
 __all__ = ["router", "SETTINGS"]

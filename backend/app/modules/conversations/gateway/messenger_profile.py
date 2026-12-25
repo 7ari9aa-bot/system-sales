@@ -209,4 +209,116 @@ class MessengerProfile:
         )
 
 
+    # ---- inbox labels (custom labels) ----
+    async def list_labels(self, http: httpx.AsyncClient, *, token: str) -> list[dict[str, Any]]:
+        """The Page's custom labels as Meta holds them (id + name)."""
+        payload = await self._call(http, "GET", "me/custom_labels", token)
+        data = payload.get("data") or []
+        return [
+            {"id": str(row.get("id")), "name": row.get("name")}
+            for row in data
+            if isinstance(row, dict) and row.get("id")
+        ]
+
+    async def create_label(
+        self, http: httpx.AsyncClient, *, token: str, name: str
+    ) -> dict[str, Any]:
+        name = (name or "").strip()
+        if not name or len(name) > 100:
+            raise ValidationError("اسم التصنيف مطلوب وبحد أقصى 100 حرف.")
+        payload = await self._call(
+            http, "POST", "me/custom_labels", token, json={"name": name}
+        )
+        return {"id": str(payload.get("id")), "name": name}
+
+    async def delete_label(
+        self, http: httpx.AsyncClient, *, token: str, label_id: str
+    ) -> dict[str, Any]:
+        return await self._call(http, "DELETE", str(label_id), token)
+
+    async def labels_for_user(
+        self, http: httpx.AsyncClient, *, token: str, psid: str
+    ) -> list[dict[str, Any]]:
+        payload = await self._call(http, "GET", f"{psid}/custom_labels", token)
+        data = payload.get("data") or []
+        return [
+            {"id": str(row.get("id")), "name": row.get("name")}
+            for row in data
+            if isinstance(row, dict) and row.get("id")
+        ]
+
+    async def assign_label(
+        self, http: httpx.AsyncClient, *, token: str, label_id: str, psid: str
+    ) -> dict[str, Any]:
+        return await self._call(
+            http, "POST", f"{label_id}/label", token, json={"user": psid}
+        )
+
+    async def unassign_label(
+        self, http: httpx.AsyncClient, *, token: str, label_id: str, psid: str
+    ) -> dict[str, Any]:
+        return await self._call(
+            http, "DELETE", f"{label_id}/label", token, params={"user": psid}
+        )
+
+    # ---- thread control (handover, outbound) ----
+    async def pass_thread_control(
+        self,
+        http: httpx.AsyncClient,
+        *,
+        token: str,
+        psid: str,
+        target_app_id: str,
+        metadata: str | None = None,
+    ) -> dict[str, Any]:
+        """Hand the thread to another app (e.g. Meta's inbox / a human tool)."""
+        body: dict[str, Any] = {"recipient": {"id": psid}, "target_app_id": target_app_id}
+        if metadata:
+            body["metadata"] = metadata[:1000]
+        return await self._call(http, "POST", "me/pass_thread_control", token, json=body)
+
+    async def take_thread_control(
+        self, http: httpx.AsyncClient, *, token: str, psid: str, metadata: str | None = None
+    ) -> dict[str, Any]:
+        """Take the thread back: we become the primary receiver again."""
+        body: dict[str, Any] = {"recipient": {"id": psid}}
+        if metadata:
+            body["metadata"] = metadata[:1000]
+        return await self._call(http, "POST", "me/take_thread_control", token, json=body)
+
+    async def request_thread_control(
+        self, http: httpx.AsyncClient, *, token: str, psid: str, metadata: str | None = None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"recipient": {"id": psid}}
+        if metadata:
+            body["metadata"] = metadata[:1000]
+        return await self._call(http, "POST", "me/request_thread_control", token, json=body)
+
+    # ---- reusable attachment ----
+    async def upload_reusable_attachment(
+        self, http: httpx.AsyncClient, *, token: str, kind: str, url: str
+    ) -> str:
+        """Upload once, send many times: returns Meta's attachment_id."""
+        if kind not in ("image", "audio", "video", "file"):
+            raise ValidationError("نوع مرفق غير معروف.")
+        payload = await self._call(
+            http,
+            "POST",
+            "me/message_attachments",
+            token,
+            json={
+                "message": {
+                    "attachment": {
+                        "type": kind,
+                        "payload": {"url": url, "is_reusable": True},
+                    }
+                }
+            },
+        )
+        attachment_id = str(payload.get("attachment_id") or "")
+        if not attachment_id:
+            raise ExternalProviderError("messenger attachment upload: no attachment_id")
+        return attachment_id
+
+
 messenger_profile = MessengerProfile()

@@ -19,7 +19,10 @@ export function shouldSignalTyping({ text, lastSentAt, now = Date.now(), lastCus
 }
 
 /** The request body for the server route. */
-export const readSignalBody = (typing) => ({ typing: Boolean(typing) });
+export const readSignalBody = (typing, typingOff = false) => ({
+  typing: Boolean(typing),
+  ...(typingOff ? { typing_off: true } : {}),
+});
 
 const SIGNAL_CHANNELS = ["whatsapp", "instagram", "messenger"];
 
