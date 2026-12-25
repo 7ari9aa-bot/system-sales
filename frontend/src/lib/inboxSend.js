@@ -106,7 +106,7 @@ export function appendLocalMessage(convMap, channelId, conversationId, message, 
   return {
     ...convMap,
     [channelId]: (convMap[channelId] || []).map((row) => row.id === conversationId
-      ? { ...row, preview, messages: [...(row.messages || []), message] }
+      ? { ...row, preview, lastAt: message.createdAt || row.lastAt, lastDirection: "outbound", lastStatus: message.status || row.lastStatus, lastContentType: message.contentType || "text", messages: [...(row.messages || []), message] }
       : row),
   };
 }

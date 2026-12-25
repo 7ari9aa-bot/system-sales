@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 const WORDS = {
   ar: {
-    title: "معلومات جهة الاتصال", close: "إغلاق", aboutPhone: "رقم الهاتف", windowOpen: "يمكنك الرد مجانًا. تتبقى", windowClosing: "تنتهي نافذة الرد بعد", windowClosed: "انتهت نافذة الرد. الرد بقالب معتمد فقط", windowNever: "لم يراسلنا العميل بعد", media: "الوسائط", docs: "المستندات", links: "الروابط",
+    title: "معلومات جهة الاتصال", close: "إغلاق", about: "نبذة", aboutPhone: "رقم الهاتف", windowOpen: "يمكنك الرد مجانًا. تتبقى", windowClosing: "تنتهي نافذة الرد بعد", windowClosed: "انتهت نافذة الرد. الرد بقالب معتمد فقط", windowNever: "لم يراسلنا العميل بعد", media: "الوسائط", docs: "المستندات", links: "الروابط",
     mediaLinksDocs: "الوسائط والروابط والمستندات في الرسائل المحمّلة", none: "لا يوجد شيء مشترك بعد",
     noMedia: "لا توجد وسائط مشتركة", noDocs: "لا توجد مستندات", noLinks: "لا توجد روابط",
     chatSettings: "إعدادات المحادثة", mute: "كتم الإشعارات", unmute: "إلغاء كتم الإشعارات", mutedForever: "مكتومة دائمًا",
@@ -29,7 +29,7 @@ const WORDS = {
     working: "جارٍ التنفيذ…",
   },
   en: {
-    title: "Contact info", aboutPhone: "Phone number", windowOpen: "You can reply freely. Left:", windowClosing: "Reply window ends in", windowClosed: "Reply window closed. Approved templates only", windowNever: "The customer has not written yet", close: "Close", media: "Media", docs: "Docs", links: "Links",
+    title: "Contact info", about: "About", aboutPhone: "Phone number", windowOpen: "You can reply freely. Left:", windowClosing: "Reply window ends in", windowClosed: "Reply window closed. Approved templates only", windowNever: "The customer has not written yet", close: "Close", media: "Media", docs: "Docs", links: "Links",
     mediaLinksDocs: "Media, links and docs in loaded messages", none: "Nothing shared yet",
     noMedia: "No shared media", noDocs: "No documents", noLinks: "No links",
     chatSettings: "Chat settings", mute: "Mute notifications", unmute: "Unmute notifications", mutedForever: "Muted always",
@@ -107,6 +107,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
   const links = sharedLinksOf(messages);
   const phone = displayPhone(conversation.phone || customer?.phone);
   const email = customer?.email || "";
+  const about = customer?.about || customer?.extra?.about || conversation.about || "";
   const muted = isMuted(conversation);
   const pinned = Boolean(conversation.pinnedAt);
   const archived = Boolean(conversation.archivedAt);
@@ -124,7 +125,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
       aria-label={w.title}
       data-testid="contact-info"
       dir={lang === "ar" ? "rtl" : "ltr"}
-      className="absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[360px] sm:border-l sm:border-[color:var(--wa-divider)]"
+      className="absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[340px] sm:border-l sm:border-[color:var(--wa-divider)]"
     >
       <header className="flex h-[59px] shrink-0 items-center gap-3 bg-[var(--wa-bg-panel)] px-4 text-[color:var(--wa-text)]">
         <button type="button" onClick={onClose} aria-label={w.close} data-testid="contact-close" className="grid h-9 w-9 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
@@ -135,9 +136,13 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
 
       <div className="flex-1 overflow-y-auto scrollbar-thin pb-4">
         <Section className="flex flex-col items-center gap-1 py-7">
-          <div data-testid="contact-avatar" className="grid h-[200px] w-[200px] max-w-full place-items-center rounded-full text-[color:#c2185b]" style={{ background: "#ffdae7" }} aria-hidden="true">
-            <UserIcon size={110} />
-          </div>
+          {conversation.avatarUrl ? (
+            <img data-testid="contact-avatar" src={conversation.avatarUrl} alt="" className="h-[160px] w-[160px] max-w-full rounded-full object-cover" />
+          ) : (
+            <div data-testid="contact-avatar" className="grid h-[160px] w-[160px] max-w-full place-items-center rounded-full text-[44px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: conversation.color || "var(--wa-bg-hover)" }} aria-hidden="true">
+              {conversation.initials || <UserIcon size={72} />}
+            </div>
+          )}
           <h4 dir="auto" data-testid="contact-name" className="mt-4 text-center text-[24px] leading-7 text-[color:var(--wa-text)]">{conversation.customer}</h4>
           {phone && <div dir="ltr" data-testid="contact-phone" className="text-[16px] text-[color:var(--wa-text-secondary)]">{phone}</div>}
           {email && <div dir="ltr" className="text-[14px] text-[color:var(--wa-text-secondary)]">{email}</div>}
@@ -159,10 +164,10 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
           )}
         </Section>
 
-        {(phone || windowLine) && (
+        {(phone || about || windowLine) && (
           <Section data-testid="info-about">
-            <p className="pb-1 text-[13px] text-[color:var(--wa-text-secondary)]">{w.aboutPhone}</p>
-            {phone && <div dir="ltr" data-testid="info-about-phone" className="py-1 text-start text-[16px] text-[color:var(--wa-text)]">{phone}</div>}
+            {about && <><p className="pb-1 text-[13px] text-[color:var(--wa-text-secondary)]">{w.about}</p><div dir="auto" data-testid="info-about-text" className="py-1 text-[16px] text-[color:var(--wa-text)]">{about}</div></>}
+            {phone && <><p className="pb-1 pt-2 text-[13px] text-[color:var(--wa-text-secondary)]">{w.aboutPhone}</p><div dir="ltr" data-testid="info-about-phone" className="py-1 text-start text-[16px] text-[color:var(--wa-text)]">{phone}</div></>}
             {windowLine && (
               <div data-testid="info-window" data-window={windowInfo.state} className={cn("flex items-center gap-3 py-1 text-[14px]", windowInfo.state === "closed" ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-green)]")}>
                 <ClockIcon size={16} aria-hidden="true" />

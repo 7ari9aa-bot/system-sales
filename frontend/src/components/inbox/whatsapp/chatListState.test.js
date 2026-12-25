@@ -47,11 +47,11 @@ describe("search", () => {
     expect(normalizeSearch("مُحَمَّد")).toBe(normalizeSearch("محمد"));
     expect(normalizeSearch("٠١٠٠١٢٣")).toBe("0100123");
   });
-  test("finds a chat by name, phone or preview", () => {
+  test("finds a chat by name or phone, not preview text", () => {
     const r = row({ id: 1, customer: "أحمد علي", phone: "+20100123", preview: "السعر كام" });
     expect(matchesQuery(r, "احمد")).toBe(true);
     expect(matchesQuery(r, "٠١٠٠١٢٣")).toBe(true);
-    expect(matchesQuery(r, "سعر")).toBe(true);
+    expect(matchesQuery(r, "سعر")).toBe(false);
     expect(matchesQuery(r, "zzz")).toBe(false);
     expect(matchesQuery(r, "   ")).toBe(true);
   });

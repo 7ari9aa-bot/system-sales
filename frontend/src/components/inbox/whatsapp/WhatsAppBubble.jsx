@@ -91,7 +91,7 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
   const hasReactions = !m.deleted && m.reactions?.length > 0;
 
   return (
-    <div className={cn("group/bubble flex w-full items-center gap-1", out ? "flex-row-reverse justify-start" : "justify-start", hasReactions && "mb-3")}>
+    <div onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuPoint({ x: e.clientX, y: e.clientY }); } : undefined} className={cn("group/bubble flex w-full items-center gap-1", out ? "flex-row-reverse justify-start" : "justify-start", hasReactions && "mb-3")}>
       <div
         data-testid="whatsapp-bubble"
         data-direction={out ? "out" : "in"}

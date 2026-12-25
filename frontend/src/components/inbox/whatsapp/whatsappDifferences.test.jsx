@@ -16,7 +16,7 @@ describe("WhatsApp differences fixes (2026-12-25 comparison)", () => {
     const out = html(React.createElement(AttachMenu, { open: true, lang: "ar", onClose() {}, onPick() {} }));
     expect(out).toContain("bottom-full left-0");
     expect(out).not.toContain("start-2");
-    expect(out).toContain("h-11");
+    expect(out).toContain("h-10");
     const composer = html(React.createElement(Composer, {
       value: "", onChange() {}, onSend() {}, onToggleEmoji() {}, lang: "ar",
       lastCustomerMessageAt: new Date().toISOString(),
@@ -52,7 +52,7 @@ describe("WhatsApp differences fixes (2026-12-25 comparison)", () => {
     expect(plain).not.toContain("menu-retry");
   });
 
-  test("emoji panel is large with full categories and honest GIF/sticker tabs", () => {
+  test("emoji panel is compact with full categories and honest GIF/sticker tabs", () => {
     expect(EMOJI_CATEGORIES.length).toBeGreaterThanOrEqual(9);
     const out = html(React.createElement(ChannelEmojiStickerPicker, {
       isOpen: true, lang: "ar", isWhatsApp: true, onClose() {}, onSelectEmoji() {}, onPickSticker() {},
@@ -61,6 +61,6 @@ describe("WhatsApp differences fixes (2026-12-25 comparison)", () => {
     expect(out).toContain('data-testid="emoji-tab-gif"');
     expect(out).toContain('data-testid="emoji-tab-stickers"');
     expect(out).toContain("grid-cols-12");
-    expect(out).toContain("43.5rem");
+    expect(out).toContain("560px");
   });
 });
