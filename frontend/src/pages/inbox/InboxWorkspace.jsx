@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessagesSquare, Search, SlidersHorizontal, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
@@ -267,27 +267,9 @@ export default function InboxWorkspace({ embedded = false }) {
               </>
             ) : isTelegram ? (
               <AssignmentFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} variant="telegram" />
-            ) : <div className={cn("no-scrollbar flex flex-nowrap gap-1 overflow-x-auto", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
-              {FILTERS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={filter === item.id}
-                  onClick={() => setFilter(item.id)}
-                  className={cn(
-                    "inbox-pill shrink-0 whitespace-nowrap transition-colors",
-                    isWhatsApp
-                      ? cn("px-2.5 py-2 text-[12px]", filter === item.id ? "border-b-2 border-[var(--wa-green)] font-semibold text-[var(--wa-green-text)]" : "border-b-2 border-transparent text-[var(--wa-text-secondary)] hover:text-[var(--wa-text)]")
-                      : isMessenger
-                        ? cn("rounded-full px-3 py-1.5 text-[12px] font-medium", filter === item.id ? "bg-[var(--ms-selected)] font-semibold text-[var(--ms-accent-text)]" : "text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)]")
-                      : cn("px-2.5 py-1 rounded-md text-[12px] font-medium", filter === item.id ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:text-foreground")
-                  )}
-                >
-                  {item.label}
-                  {item.count > 0 && <bdi className="ms-1 tabular-nums">{item.count}</bdi>}
-                </button>
-              ))}
-            </div>}
+            ) : (
+              <ResponsiveFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} isWhatsApp={isWhatsApp} isMessenger={isMessenger} />
+            )}
           </div>
           <div
             dir={lang === "ar" ? "rtl" : "ltr"}
@@ -512,6 +494,95 @@ export default function InboxWorkspace({ embedded = false }) {
           </ContextMenuPortal>
         );
       })()}
+    </div>
+  );
+}
+
+
+/**
+ * Filter pills that fit the flexible list width (WhatsApp-desktop
+ * behaviour, live note after PR #559: Messenger's row overflowed the
+ * list, clipped at the edge with horizontal scroll). As many pills as
+ * fit stay visible; the rest overflow into a dropdown. Measured from
+ * real pill widths, one row, never wrapped/clipped/scrolled.
+ */
+function ResponsiveFilterRow({ FILTERS, filter, setFilter, lang, isWhatsApp, isMessenger }) {
+  const rowRef = useRef(null);
+  const measureRef = useRef(null);
+  const moreRef = useRef(null);
+  const [visible, setVisible] = useState(2);
+  const [morePoint, setMorePoint] = useState(null);
+  const countsKey = FILTERS.map((f) => f.count ?? 0).join(",");
+  useEffect(() => {
+    const row = rowRef.current;
+    const measure = measureRef.current;
+    if (!row || !measure || typeof ResizeObserver === "undefined") return undefined;
+    const fit = () => {
+      const widths = [...measure.children].map((el) => el.getBoundingClientRect().width);
+      const moreWidth = widths[FILTERS.length] || 0;
+      const gap = 4;
+      let used = 0;
+      let count = 0;
+      for (let i = 0; i < FILTERS.length; i += 1) {
+        const need = widths[i] + (count ? gap : 0);
+        const reserve = i < FILTERS.length - 1 ? gap + moreWidth : 0;
+        if (count >= 2 && used + need + reserve > row.clientWidth) break;
+        used += need;
+        count += 1;
+      }
+      setVisible(Math.max(2, count));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [countsKey, lang, filter, FILTERS.length]);
+  const pillClass = (active) => cn(
+    "inbox-pill shrink-0 whitespace-nowrap transition-colors",
+    isWhatsApp
+      ? cn("px-2.5 py-2 text-[12px]", active ? "border-b-2 border-[var(--wa-green)] font-semibold text-[var(--wa-green-text)]" : "border-b-2 border-transparent text-[var(--wa-text-secondary)] hover:text-[var(--wa-text)]")
+      : isMessenger
+        ? cn("rounded-full px-3 py-1.5 text-[12px] font-medium", active ? "bg-[var(--ms-selected)] font-semibold text-[var(--ms-accent-text)]" : "text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)]")
+        : cn("px-2.5 py-1 rounded-md text-[12px] font-medium", active ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:text-foreground"),
+  );
+  const label = (item) => (<>{item.label}{item.count > 0 && <bdi className="ms-1 tabular-nums">{item.count}</bdi>}</>);
+  const overflow = FILTERS.slice(visible);
+  const activeOverflow = overflow.find((item) => item.id === filter);
+  return (
+    <div ref={rowRef} dir={lang === "ar" ? "rtl" : "ltr"} data-testid="responsive-filters"
+      className={cn("relative flex flex-nowrap gap-1 overflow-hidden", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
+      <div ref={measureRef} aria-hidden="true" className="pointer-events-none absolute -top-40 flex gap-1 opacity-0">
+        {FILTERS.map((item) => <button key={item.id} type="button" tabIndex={-1} className={pillClass(filter === item.id)}>{label(item)}</button>)}
+        <button type="button" tabIndex={-1} className={pillClass(Boolean(activeOverflow))}>{activeOverflow ? label(activeOverflow) : (lang === "ar" ? "فلاتر أخرى" : "More filters")} ▾</button>
+      </div>
+      {FILTERS.slice(0, visible).map((item) => (
+        <button key={item.id} type="button" aria-pressed={filter === item.id} data-testid={`filter-${item.id}`}
+          onClick={() => setFilter(item.id)} className={pillClass(filter === item.id)}>{label(item)}</button>
+      ))}
+      {overflow.length > 0 && (
+        <button ref={moreRef} type="button" data-testid="filter-more" aria-haspopup="menu" aria-expanded={Boolean(morePoint)}
+          aria-label={lang === "ar" ? "فلاتر أخرى" : "More filters"}
+          onClick={() => {
+            if (morePoint) { setMorePoint(null); return; }
+            const r = moreRef.current?.getBoundingClientRect();
+            if (r) setMorePoint({ x: lang === "ar" ? r.right : r.left, y: r.bottom + 6 });
+          }}
+          className={pillClass(Boolean(activeOverflow))}>
+          {activeOverflow ? label(activeOverflow) : (lang === "ar" ? "فلاتر أخرى" : "More filters")} ▾
+        </button>
+      )}
+      <ContextMenuPortal point={morePoint} onClose={() => setMorePoint(null)} testId="filter-more-menu"
+        dir={lang === "ar" ? "rtl" : "ltr"}
+        className="inbox-menu-in min-w-[190px] overflow-hidden rounded-xl bg-white py-1.5 shadow-lg ring-1 ring-black/10 dark:bg-neutral-900">
+        {overflow.map((item) => (
+          <button key={item.id} type="button" role="menuitem" data-testid={`filter-more-${item.id}`}
+            onClick={() => { setFilter(item.id); setMorePoint(null); }}
+            className={cn("flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start text-[13px] transition-colors hover:bg-black/5 dark:hover:bg-white/10", filter === item.id && "font-semibold")}>
+            <span>{item.label}</span>
+            {item.count > 0 && <bdi className="tabular-nums opacity-70">{item.count}</bdi>}
+          </button>
+        ))}
+      </ContextMenuPortal>
     </div>
   );
 }
