@@ -20,12 +20,13 @@ const STATE_LABELS = {
   cancelled: { ar: "ملغي", en: "Cancelled", tone: "text-muted-foreground" },
 };
 
-export default function CustomerInstallments({ customerId, owesCents, canManage, reloadTick }) {
+export default function CustomerInstallments({ customerId, owesCents, canManage, canRemind = false, reloadTick }) {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const [plans, setPlans] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [reminderUrl, setReminderUrl] = useState(null);
   const [busy, setBusy] = useState(false);
   const [total, setTotal] = useState("");
   const [count, setCount] = useState("3");
@@ -93,14 +94,34 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
   }, [cancellingPlan, busy]);
 
   async function remind(row) {
-    if (busy) return;
-    setBusy(true); setError(null); setNotice(null);
+    if (busy || !canRemind) return;
+    setBusy(true); setError(null); setNotice(null); setReminderUrl(null);
     try {
       const answer = await api(`/customer-accounts/installments/${row.id}/remind?lang=${lang}`, {
         method: "POST",
       });
-      setNotice(isAr ? "تم تسجيل التذكير — سيُفتح واتساب لترسله بنفسك" : "Reminder logged — WhatsApp opens for you to send it");
-      window.open(answer.whatsapp_url, "_blank", "noreferrer");
+      // Success is claimed only after WhatsApp actually opened. The
+      // reminder is logged server-side either way, so a blocked popup
+      // gets an honest error plus the link to open by hand — never a
+      // green "done" over a window that never appeared.
+      setReminderUrl(answer.whatsapp_url || null);
+      const opened = answer.whatsapp_url
+        ? window.open(answer.whatsapp_url, "_blank", "noreferrer")
+        : null;
+      if (opened) {
+        setNotice(isAr ? "تم تسجيل التذكير وفتح واتساب — راجع الرسالة وأرسلها بنفسك" : "Reminder logged and WhatsApp opened — review and send it yourself");
+      } else {
+        setError(isAr
+          ? "تم تسجيل التذكير لكن المتصفح منع فتح واتساب — افتحه من الرابط تحت."
+          : "Reminder logged, but the browser blocked WhatsApp from opening — use the link below.");
+      }
+      // last_reminder_at moved server-side; show it without a reload.
+      setPlans((prev) => (prev || []).map((plan) => ({
+        ...plan,
+        installments: plan.installments.map((r) => (
+          r.id === row.id ? { ...r, last_reminder_at: new Date().toISOString() } : r
+        )),
+      })));
     } catch (err) {
       setError(err?.message || (isAr ? "تعذر التذكير" : "Could not prepare the reminder"));
     } finally { setBusy(false); }
@@ -115,6 +136,13 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
       </h5>
       {notice && <p role="status" className="mt-2 text-[14px] text-success">{notice}</p>}
       {error && <p role="alert" className="mt-2 text-[14px] text-destructive">{error}</p>}
+      {reminderUrl && (
+        <p className="mt-1 text-[14px]">
+          <a href={reminderUrl} target="_blank" rel="noreferrer" className="font-semibold text-success underline hover:opacity-80">
+            {isAr ? "فتح واتساب بالرسالة الجاهزة" : "Open WhatsApp with the prepared message"}
+          </a>
+        </p>
+      )}
       {plans === null && !error && (
         <p role="status" className="mt-2 flex items-center gap-2 text-[14px] text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />{isAr ? "جارٍ التحميل…" : "Loading…"}
@@ -169,7 +197,7 @@ export default function CustomerInstallments({ customerId, owesCents, canManage,
                       </span>
                     </span>
                   )}
-                  {["overdue", "due_today", "upcoming", "partial"].includes(row.state) && (
+                  {canRemind && ["overdue", "due_today", "upcoming", "partial"].includes(row.state) && (
                     <button type="button" disabled={busy} onClick={() => remind(row)}
                       className="ms-auto inline-flex min-h-8 items-center gap-1 rounded-lg bg-success/10 px-2.5 font-semibold text-success hover:bg-success/20 disabled:opacity-50">
                       <MessageCircle className="h-3.5 w-3.5" />

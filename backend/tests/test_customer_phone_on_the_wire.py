@@ -77,6 +77,9 @@ class _Result:
     def all(self) -> list[Any]:
         return list(self._rows)
 
+    def mappings(self) -> _Result:
+        return self
+
     def scalars(self) -> _Result:
         return self
 
@@ -97,6 +100,31 @@ class _Session:
         self._rows = list(rows or [])
 
     async def execute(self, _stmt: Any, *_a: Any, **_k: Any) -> _Result:
+        # page_extras (list/lookup/patch row facts) reads mapping rows
+        # keyed by customer id; answer one settled row per asked id.
+        if "AS archived" in str(_stmt):
+            # summary_stats' second aggregate: 8 counts.
+            return _Result([(0, 0, 0, 0, 0, 0, 0, 0)])
+        if "customer_ledger" in str(_stmt):
+            ids = (_a[0] if _a else {}).get("ids") or [CUSTOMER_ID]
+            return _Result(
+                [
+                    {
+                        "id": cid,
+                        "balance": Decimal("0"),
+                        "has_account": False,
+                        "nearest_due_date": None,
+                        "nearest_due_remaining": None,
+                        "overdue_days": None,
+                        "last_purchase_at": None,
+                        "orders_count": 0,
+                        "tags": [],
+                        "sizes": [],
+                        "channels": [],
+                    }
+                    for cid in ids
+                ]
+            )
         # The list route also reads whole-book summary aggregates (one row
         # of counts); answer that shape from the same rows.
         if "customer_installments" in str(_stmt):

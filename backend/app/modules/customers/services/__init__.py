@@ -4,6 +4,7 @@ from app.modules.customers.services._common import (
     _RESOLVE_ATTEMPTS,
     _canonical_or_raw,
     _now,
+    redacted_customer_extra,
 )
 from app.modules.customers.services.customer import CustomerService
 from app.modules.customers.services.merge import IdentityMergeService
@@ -17,4 +18,5 @@ __all__ = [
     "_RESOLVE_ATTEMPTS",
     "_canonical_or_raw",
     "_now",
+    "redacted_customer_extra",
 ]

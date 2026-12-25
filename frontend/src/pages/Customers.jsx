@@ -273,6 +273,22 @@ export default function Customers() {
   }, [reloadAttempt, isAr, debouncedQuery, filterSegment, sortBy]);
 
   function handleCustomerUpdated(updated) {
+    if (updated.moneyChanged) {
+      // A collection inside the profile moved balances: re-read the
+      // list + whole-book summary so the money counters and the row
+      // stop showing pre-collection numbers. The profile stays open;
+      // the list underneath refreshes for the return trip.
+      setCustomers((prev) =>
+        (prev || []).map((c) => (c.id === updated.id && updated.account_balance != null
+          ? { ...c, account_balance: updated.account_balance }
+          : c))
+      );
+      if (selected?.id === updated.id && updated.account_balance != null) {
+        setSelected((prev) => ({ ...prev, account_balance: updated.account_balance }));
+      }
+      setReloadAttempt((a) => a + 1);
+      return;
+    }
     if (updated.archived) {
       setCustomers((prev) => (prev || []).filter((c) => c.id !== updated.id));
       setReloadAttempt((a) => a + 1);
@@ -418,7 +434,7 @@ export default function Customers() {
         ) : (
           <span
             aria-hidden="true"
-            title={customer.phone ? (isAr ? "محظور" : "Blocked") : (isAr ? "لا يوجد رقم هاتف" : "No phone number")}
+            title={customer.phone ? (isAr ? "محظور" : "Blocked") : customer.pii_redacted ? (isAr ? "الرقم مخفي — بدون صلاحية" : "Number hidden — no permission") : (isAr ? "لا يوجد رقم هاتف" : "No phone number")}
             className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground/40"
           >
             <MessageCircle className="h-4 w-4" />
@@ -728,7 +744,7 @@ export default function Customers() {
                           {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
                         </span>
                         <span className="block text-[12px] text-muted-foreground">
-                          {customer.phone ? <bdi className="tabular-nums">{customer.phone}</bdi> : isAr ? "بدون رقم هاتف" : "No phone"}
+                          {customer.phone ? <bdi className="tabular-nums">{customer.phone}</bdi> : customer.pii_redacted ? (isAr ? "الرقم مخفي" : "Number hidden") : isAr ? "بدون رقم هاتف" : "No phone"}
                         </span>
                       </span>
                       <span className="shrink-0 text-end">{statusCell(customer)}</span>
@@ -815,6 +831,8 @@ export default function Customers() {
                             <span className="block text-[12px] leading-[18px] text-muted-foreground">
                               {customer.phone ? (
                                 <bdi className="tabular-nums">{customer.phone}</bdi>
+                              ) : customer.pii_redacted ? (
+                                isAr ? "الرقم مخفي — بدون صلاحية" : "Number hidden — no permission"
                               ) : (
                                 isAr ? "بدون رقم هاتف" : "No phone number"
                               )}

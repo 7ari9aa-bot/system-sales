@@ -18,6 +18,7 @@ from app.modules.customers.services._common import (  # noqa: F401
     _RESOLVE_ATTEMPTS,
     _canonical_or_raw,
     _now,
+    redacted_customer_extra,  # noqa: F401
 )
 from app.modules.customers.services.customer import CustomerService  # noqa: F401
 from app.modules.customers.services.merge import IdentityMergeService  # noqa: F401

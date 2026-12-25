@@ -654,3 +654,82 @@ async def test_360_returns_belong_to_this_customer_only(db: AsyncSession, tenant
 
     assert record["returns"] == []
     assert record["orders"] == []
+
+
+async def test_360_redacts_pii_without_the_grant_and_reveals_with_it(db: AsyncSession, tenant_ctx):
+    """§146 on the composed record: phone/email, identity handles,
+    addresses and internal notes are withheld without pii:read — the
+    profile/360 route was the bypass around list/export/merge."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+    customer.phone = "+201001234567"
+    customer.email = "nour@example.test"
+    customer.extra = {"profile": {"birthday": "1990-05-01", "sizes": ["L"]}}
+    await CustomerService.add_address(
+        db, tenant_id, customer.id, line1="12 Tahrir St", city="Cairo", is_default=True
+    )
+    await CustomerService.add_note(db, tenant_id, customer.id, None, "بيحب الخصم")
+    await db.flush()
+
+    redacted = await Customer360Service.build(db, tenant_id, customer.id)
+    assert redacted["customer"]["pii_redacted"] is True
+    assert redacted["customer"]["phone"] is None
+    assert redacted["customer"]["email"] is None
+    assert redacted["customer"]["extra"]["profile"] == {"sizes": ["L"]}
+    assert redacted["identities"], "the channel stays visible"
+    assert all(i["external_id"] is None for i in redacted["identities"])
+    assert redacted["addresses"] == []
+    assert redacted["notes"] == []
+    assert all(e["kind"] != "note" for e in redacted["timeline"])
+
+    revealed = await Customer360Service.build(db, tenant_id, customer.id, reveal_pii=True)
+    assert revealed["customer"]["pii_redacted"] is False
+    assert revealed["customer"]["phone"] == "+201001234567"
+    assert revealed["customer"]["email"] == "nour@example.test"
+    assert revealed["customer"]["extra"]["profile"]["birthday"] == "1990-05-01"
+    assert all(i["external_id"] for i in revealed["identities"])
+    assert revealed["addresses"][0]["line1"] == "12 Tahrir St"
+    assert revealed["notes"][0]["body"] == "بيحب الخصم"
+
+
+async def test_360_pages_older_orders_and_returns_by_offset(db: AsyncSession, tenant_ctx):
+    """Load-older walks past the first page: offsets return the NEXT
+    rows (no repeats), and returns_total names the whole count so the
+    page cap never reads as the total."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+    session = await _till(db, tenant_id)
+    orders = []
+    for minutes in (10, 20, 30):
+        order, _receipt = await _pos_sale(
+            db,
+            tenant_id,
+            session,
+            customer.id,
+            minutes=minutes,
+            pos_number=f"POS-2026-000{minutes // 10}",
+        )
+        orders.append(order)
+        await _pos_return(
+            db,
+            tenant_id,
+            session,
+            order,
+            minutes=minutes + 1,
+            ret_number=f"POS-RET-2026-000{minutes // 10}",
+        )
+
+    first = await Customer360Service.build(db, tenant_id, customer.id, limit=2)
+    assert len(first["orders"]) == 2
+    assert len(first["returns"]) == 2
+    assert first["stats"]["orders_total"] == 3
+    assert first["stats"]["returns_total"] == 3
+    assert first["stats"]["returns_shown"] == 2
+
+    older = await Customer360Service.build(
+        db, tenant_id, customer.id, limit=2, orders_offset=2, returns_offset=2
+    )
+    assert [o["id"] for o in older["orders"]] == [str(orders[0].id)]
+    assert [r["number"] for r in older["returns"]] == ["POS-RET-2026-0001"]
+    first_ids = {o["id"] for o in first["orders"]}
+    assert not first_ids & {o["id"] for o in older["orders"]}

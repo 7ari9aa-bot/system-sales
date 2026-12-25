@@ -28,7 +28,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.customers.models import CustomerEvent
-from app.modules.customers.service import CustomerService
+from app.modules.customers.service import CustomerService, redacted_customer_extra
 
 # Per-section caps. The 360 page shows a preview of each section; the full
 # lists live behind their own paginated endpoints.
@@ -90,7 +90,18 @@ class Customer360Service:
         *,
         limit: int = DEFAULT_LIMIT,
         timeline_limit: int = DEFAULT_TIMELINE_LIMIT,
+        reveal_pii: bool = False,
+        orders_offset: int = 0,
+        returns_offset: int = 0,
     ) -> dict:
+        # §146: the composed record is a customer read like the list,
+        # export and merge review — without pii:read the phone/email,
+        # identity handles, addresses and internal notes are withheld,
+        # never shipped raw because this route forgot to ask. Default
+        # is redacted (fail closed); the router passes the grant.
+        # orders/returns page by offset so "load older" walks past the
+        # first page instead of re-asking for a bigger limit the route
+        # caps at 100.
         # Raises NotFoundError when the customer does not exist in this tenant.
         customer = await CustomerService.get(session, tenant_id, customer_id)
         extras = await CustomerService.page_extras(session, tenant_id, [customer_id])
@@ -104,9 +115,14 @@ class Customer360Service:
             session, tenant_id, customer_id, limit=timeline_limit
         )
 
-        orders = await Customer360Service._orders(session, tenant_id, customer_id, limit)
+        orders = await Customer360Service._orders(
+            session, tenant_id, customer_id, limit, orders_offset
+        )
         orders_total = await Customer360Service._orders_count(session, tenant_id, customer_id)
-        returns = await Customer360Service._returns(session, tenant_id, customer_id, limit)
+        returns = await Customer360Service._returns(
+            session, tenant_id, customer_id, limit, returns_offset
+        )
+        returns_total = await Customer360Service._returns_count(session, tenant_id, customer_id)
         conversations = await Customer360Service._conversations(
             session, tenant_id, customer_id, limit
         )
@@ -118,29 +134,39 @@ class Customer360Service:
             events=events,
             orders=orders,
             conversations=conversations,
-            notes=notes,
+            # Internal notes are staff writing about the person; without
+            # pii:read they leave neither as a list nor as timeline meta.
+            notes=notes if reveal_pii else [],
             tasks=tasks,
             limit=timeline_limit,
+            reveal_pii=reveal_pii,
         )
 
         return {
             "customer": {
                 "id": str(customer.id),
                 "name": customer.name,
-                "phone": customer.phone,
-                "email": customer.email,
+                "phone": customer.phone if reveal_pii else None,
+                "email": customer.email if reveal_pii else None,
+                "pii_redacted": not reveal_pii,
                 "locale": customer.locale,
                 "lifetime_value": str(_dec(customer.lifetime_value)),
                 "account_balance": account_balance,
                 "is_blocked": customer.is_blocked,
-                "extra": customer.extra or {},
+                "extra": (customer.extra or {})
+                if reveal_pii
+                else redacted_customer_extra(customer.extra),
                 "deleted_at": _iso(customer.deleted_at),
                 "created_at": _iso(customer.created_at),
                 "updated_at": _iso(customer.updated_at),
             },
             "tags": [{"id": str(t.id), "name": t.name, "color": t.color} for t in tags],
             "identities": [
-                {"id": str(i.id), "channel": i.channel, "external_id": i.external_id}
+                {
+                    "id": str(i.id),
+                    "channel": i.channel,
+                    "external_id": i.external_id if reveal_pii else None,
+                }
                 for i in identities
             ],
             "addresses": [
@@ -156,7 +182,9 @@ class Customer360Service:
                     "is_default": a.is_default,
                 }
                 for a in addresses
-            ],
+            ]
+            if reveal_pii
+            else [],
             "notes": [
                 {
                     "id": str(n.id),
@@ -165,7 +193,9 @@ class Customer360Service:
                     "created_at": _iso(n.created_at),
                 }
                 for n in notes
-            ],
+            ]
+            if reveal_pii
+            else [],
             "orders": orders,
             "returns": returns,
             "preferences": apparel["preferences"],
@@ -177,6 +207,8 @@ class Customer360Service:
             "stats": Customer360Service._stats(
                 orders=orders,
                 orders_total=orders_total,
+                returns=returns,
+                returns_total=returns_total,
                 conversations=conversations,
                 tasks=tasks,
                 payments=payments,
@@ -302,7 +334,7 @@ class Customer360Service:
 
     @staticmethod
     async def _orders(
-        session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int
+        session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int, offset: int = 0
     ) -> list[dict]:
         # The display number is the TILL receipt number (POS-2026-0001) when the
         # order went through the POS: that is the number on the receipt and the
@@ -323,9 +355,14 @@ class Customer360Service:
                     "FROM orders AS o "
                     "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
                     "ORDER BY o.created_at DESC, o.id DESC "
-                    "LIMIT :limit"
+                    "LIMIT :limit OFFSET :offset"
                 ),
-                {"tenant_id": tenant_id, "customer_id": customer_id, "limit": limit},
+                {
+                    "tenant_id": tenant_id,
+                    "customer_id": customer_id,
+                    "limit": limit,
+                    "offset": offset,
+                },
             )
         ).all()
         return [
@@ -343,8 +380,26 @@ class Customer360Service:
         ]
 
     @staticmethod
+    async def _returns_count(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> int:
+        """Every return receipt on this customer's orders — the page cap
+        must never read as the total (returns were silently truncated)."""
+        return int(
+            (
+                await session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM pos_receipts AS r "
+                        "JOIN orders AS o ON o.id = r.order_id "
+                        "WHERE r.tenant_id = :tenant_id AND r.kind = 'return' "
+                        "AND o.tenant_id = :tenant_id AND o.customer_id = :customer_id"
+                    ),
+                    {"tenant_id": tenant_id, "customer_id": customer_id},
+                )
+            ).scalar_one()
+        )
+
+    @staticmethod
     async def _returns(
-        session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int
+        session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int, offset: int = 0
     ) -> list[dict]:
         """POS return receipts (``POS-RET-…``) on this customer's orders.
 
@@ -375,9 +430,14 @@ class Customer360Service:
                     "GROUP BY r.id, r.number, r.order_id, r.issued_at, r.created_at, "
                     "o.number "
                     "ORDER BY r.issued_at DESC, r.id DESC "
-                    "LIMIT :limit"
+                    "LIMIT :limit OFFSET :offset"
                 ),
-                {"tenant_id": tenant_id, "customer_id": customer_id, "limit": limit},
+                {
+                    "tenant_id": tenant_id,
+                    "customer_id": customer_id,
+                    "limit": limit,
+                    "offset": offset,
+                },
             )
         ).all()
         return [
@@ -554,6 +614,7 @@ class Customer360Service:
         notes: list,
         tasks: list[dict],
         limit: int,
+        reveal_pii: bool = False,
     ) -> list[dict]:
         """One newest-first stream of everything that happened to a customer."""
         entries: list[dict] = []
@@ -566,7 +627,9 @@ class Customer360Service:
                     "title": e.event_type,
                     "subtitle": None,
                     "ref_id": str(e.id),
-                    "meta": e.payload or {},
+                    # Event payloads are free-form; without pii:read the
+                    # stream keeps the fact, not whatever rode along.
+                    "meta": (e.payload or {}) if reveal_pii else {},
                 }
             )
 
@@ -638,6 +701,8 @@ class Customer360Service:
         *,
         orders: list[dict],
         orders_total: int,
+        returns: list[dict] | None = None,
+        returns_total: int = 0,
         conversations: list[dict],
         tasks: list[dict],
         payments: dict,
@@ -656,6 +721,8 @@ class Customer360Service:
         return {
             "orders_shown": len(orders),
             "orders_total": orders_total,
+            "returns_shown": len(returns or []),
+            "returns_total": returns_total,
             "conversations_shown": len(conversations),
             "tasks_shown": len(tasks),
             "open_tasks": open_tasks,
