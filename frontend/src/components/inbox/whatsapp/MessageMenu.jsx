@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { CopyIcon, PlusIcon, ReplyIcon } from "./icons";
+import { CopyIcon, DownloadIcon, PlusIcon, ReplyIcon } from "./icons";
 import { EMOJI_CATEGORIES, emojiMatchesSearch } from "../ChannelEmojiStickerPicker";
 import { cn } from "@/lib/utils";
 
@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 const WORDS = {
-  ar: { reply: "رد", copy: "نسخ", menu: "خيارات الرسالة", react: "تفاعل بـ", remove: "إزالة التفاعل", more: "المزيد من الرموز", search: "ابحث في الرموز…", none: "لا رموز مطابقة" },
-  en: { reply: "Reply", copy: "Copy", menu: "Message options", react: "React with", remove: "Remove reaction", more: "More emoji", search: "Search emoji…", none: "No matching emoji" },
+  ar: { reply: "رد", copy: "نسخ", download: "تنزيل", retry: "إعادة الإرسال", menu: "خيارات الرسالة", react: "تفاعل بـ", remove: "إزالة التفاعل", more: "المزيد من الرموز", search: "ابحث في الرموز…", none: "لا رموز مطابقة" },
+  en: { reply: "Reply", copy: "Copy", download: "Download", retry: "Retry send", menu: "Message options", react: "React with", remove: "Remove reaction", more: "More emoji", search: "Search emoji…", none: "No matching emoji" },
 };
 
 /**
@@ -19,7 +19,7 @@ const WORDS = {
  * `mine` is the emoji we already reacted with; choosing it again withdraws it,
  * as in WhatsApp.
  */
-export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true, onReply, onCopy, onReact, onClose }) {
+export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true, onReply, onCopy, onReact, onRetry, onDownload, onClose }) {
   const w = WORDS[lang] || WORDS.en;
   const ref = useRef(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -119,7 +119,7 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
           </div>
         </div>
       )}
-      <div className="min-w-[160px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 text-[14.5px] text-[color:var(--wa-text)] shadow-lg ring-1 ring-[var(--wa-divider)]">
+      <div className="min-w-[220px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 text-[14.5px] text-[color:var(--wa-text)] shadow-lg ring-1 ring-[var(--wa-divider)]">
         <button type="button" role="menuitem" data-testid="menu-reply" onClick={done(() => onReply?.(m))} className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
           <ReplyIcon size={18} />
           <span>{w.reply}</span>
@@ -128,6 +128,18 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
           <button type="button" role="menuitem" data-testid="menu-copy" onClick={done(() => onCopy?.(m))} className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
             <CopyIcon size={18} />
             <span>{w.copy}</span>
+          </button>
+        )}
+        {onDownload && (
+          <button type="button" role="menuitem" data-testid="menu-download" onClick={done(() => onDownload?.(m))} className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
+            <DownloadIcon size={18} />
+            <span>{w.download}</span>
+          </button>
+        )}
+        {onRetry && m.status === "failed" && (
+          <button type="button" role="menuitem" data-testid="menu-retry" onClick={done(() => onRetry?.(m))} className="flex w-full items-center gap-3 px-4 py-2 text-start hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none">
+            <span aria-hidden="true" className="grid w-[18px] place-items-center">↻</span>
+            <span>{w.retry}</span>
           </button>
         )}
       </div>

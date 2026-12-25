@@ -74,20 +74,20 @@ function Meta({ m, out, lang }) {
 
 // One WhatsApp bubble. `children` carries media rendered by the caller (voice
 // player, image) so existing players are reused rather than duplicated.
-export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "", media = false }) {
+export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, onRetry, onDownload, mine = "", media = false }) {
   const out = m.side === "out";
   const [menuOpen, setMenuOpen] = useState(false);
-  const hasMenu = Boolean(onReply || onCopy || onReact) && !m.deleted;
+  const hasMenu = Boolean(onReply || onCopy || onReact || onRetry || onDownload) && !m.deleted;
   const w = WORDS[lang] || WORDS.en;
   const hasReactions = !m.deleted && m.reactions?.length > 0;
 
   return (
-    <div className={cn("group/bubble flex items-center gap-1", out ? "flex-row-reverse justify-start" : "justify-start", hasReactions && "mb-3")}>
+    <div className={cn("group/bubble flex w-full items-center gap-1", out ? "flex-row-reverse justify-start" : "justify-start", hasReactions && "mb-3")}>
       <div
         data-testid="whatsapp-bubble"
         data-direction={out ? "out" : "in"}
         onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuOpen(true); } : undefined}
-        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[72%] lg:max-w-[65%]", media ? "p-[3px]" : "px-[9px] py-[6px]")}
+        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[65%]", media ? "p-[3px]" : "px-[9px] py-[6px]")}
         style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
       >
         {th.tail && (
@@ -134,8 +134,8 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
             <ChevronDownIcon size={16} />
           </button>
           {menuOpen && (
-            <div className={cn("absolute top-8 z-30", out ? "end-0" : "start-0")}>
-              <MessageMenu m={m} lang={lang} mine={mine} canReact={Boolean(onReact)} onReply={onReply} onCopy={onCopy} onReact={onReact} onClose={() => setMenuOpen(false)} />
+            <div className={cn("absolute bottom-8 z-40", out ? "end-0" : "start-0")} data-testid="message-menu-anchor">
+              <MessageMenu m={m} lang={lang} mine={mine} canReact={Boolean(onReact)} onReply={onReply} onCopy={onCopy} onReact={onReact} onRetry={onRetry} onDownload={onDownload} onClose={() => setMenuOpen(false)} />
             </div>
           )}
         </div>

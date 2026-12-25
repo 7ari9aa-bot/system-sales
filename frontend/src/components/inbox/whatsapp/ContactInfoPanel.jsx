@@ -124,7 +124,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
       aria-label={w.title}
       data-testid="contact-info"
       dir={lang === "ar" ? "rtl" : "ltr"}
-      className="absolute inset-y-0 end-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[308px] sm:border-s sm:border-[color:var(--wa-divider)]"
+      className="absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[360px] sm:border-l sm:border-[color:var(--wa-divider)]"
     >
       <header className="flex h-[59px] shrink-0 items-center gap-3 bg-[var(--wa-bg-panel)] px-4 text-[color:var(--wa-text)]">
         <button type="button" onClick={onClose} aria-label={w.close} data-testid="contact-close" className="grid h-9 w-9 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">

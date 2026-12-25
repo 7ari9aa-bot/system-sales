@@ -34,6 +34,30 @@ export const EMOJI_CATEGORIES = [
       "👔", "👠", "👟", "👜", "🎒", "💼", "🕶️", "⌚", "💍", "💎", "💯", "✅", "❌", "⚡", "📢", "💬",
     ],
   },
+  {
+    id: "animals", name: "Animals & Nature", icon: "🐶",
+    emojis: ["🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐨","🐯","🦁","🐮","🐷","🐸","🐵","🐔","🐧","🐦","🦆","🦅","🦉","🐴","🦄","🐝","🐛","🦋","🐌","🐞","🐢","🐍","🦎","🐙","🦑","🦐","🐠","🐟","🐬","🐳","🦈","🌸","🌹","🌻","🌷","🌱","🌲","🌳","🌴","🍀","🍁","🍂","🌍","🌙","⭐","☀️","🌈","☁️","❄️","🔥","💧","🌊"],
+  },
+  {
+    id: "food", name: "Food & Drink", icon: "🍎",
+    emojis: ["🍎","🍐","🍊","🍋","🍌","🍉","🍇","🍓","🫐","🍒","🍑","🥭","🍍","🥥","🥝","🍅","🥑","🍆","🥔","🥕","🌽","🌶️","🥒","🥬","🧄","🧅","🍄","🥜","🍞","🥐","🥖","🧀","🥚","🍳","🥞","🧇","🥓","🍔","🍟","🍕","🌭","🥪","🌮","🌯","🥗","🍿","🧈","🧂","🍱","🍜","🍝","🍣","🍦","🍩","🍪","🎂","🍰","🧁","🍫","🍬","☕","🍵","🧃","🥤","🍺","🍷"],
+  },
+  {
+    id: "activities", name: "Activities", icon: "⚽",
+    emojis: ["⚽","🏀","🏈","⚾","🎾","🏐","🏉","🎱","🏓","🏸","🥅","🏒","🏑","🥍","🏏","⛳","🏹","🎣","🤿","🥊","🥋","🎽","🛹","🛼","🛷","⛸️","🥌","🎿","⛷️","🏂","🏋️","🤼","🤸","⛹️","🤾","🏌️","🏇","🧘","🏄","🏊","🤽","🚣","🧗","🚵","🚴","🏆","🥇","🥈","🥉","🏅","🎖️","🎗️","🎫","🎟️","🎭","🎨","🎬","🎤","🎧","🎼","🎹","🥁","🎷","🎺","🎸","🎻","🎲","♟️","🎯","🎳","🎮","🎰","🧩"],
+  },
+  {
+    id: "travel", name: "Travel & Places", icon: "🚗",
+    emojis: ["🚗","🚕","🚙","🚌","🚎","🏎️","🚓","🚑","🚒","🚐","🛻","🚚","🚛","🚜","🏍️","🛵","🚲","🛴","🛺","🚨","🚔","🚍","🚘","🚖","🚡","🚠","🚟","🚃","🚋","🚞","🚝","🚄","🚅","🚈","🚂","🚆","🚇","🚊","🚉","✈️","🛫","🛬","🛩️","💺","🚀","🛸","🚁","🛶","⛵","🚤","🛥️","🛳️","⛴️","🚢","⚓","⛽","🚧","🚦","🚥","🗺️","🗿","🗽","🗼","🏰","🏯","🏟️","🎡","🎢","🎠","⛲","⛱️","🏖️","🏝️","🏜️","🌋","⛰️","🏔️","🗻","🏕️","⛺","🏠","🏡","🏘️","🏚️","🏗️","🏭","🏢","🏬","🏣","🏤","🏥","🏦","🏨","🏪","🏫","🏩","💒","🏛️","⛪","🕌","🕍","🛕","🕋","⛩️"],
+  },
+  {
+    id: "objects", name: "Objects", icon: "💡",
+    emojis: ["⌚","📱","📲","💻","⌨️","🖥️","🖨️","🖱️","🖲️","🕹️","🗜️","💽","💾","💿","📀","📼","📷","📸","📹","🎥","📽️","🎞️","📞","☎️","📟","📠","📺","📻","🎙️","🎚️","🎛️","🧭","⏱️","⏲️","⏰","🕰️","⌛","⏳","📡","🔋","🔌","💡","🔦","🕯️","🪔","🧯","🛢️","💸","💵","💴","💶","💷","🪙","💰","💳","💎","⚖️","🪜","🧰","🔧","🔨","⚒️","🛠️","⛏️","🪚","🔩","⚙️","🧱","⛓️","🧲","🔫","💣","🧨","🪓","🔪","🗡️","⚔️","🛡️","🚬","⚰️","⚱️","🏺","🔮","📿","🧿","💈","⚗️","🔭","🔬","🕳️","🩹","🩺","💊","💉","🩸","🧬","🦠","🧫","🧪","🌡️","🧹","🧺","🧻","🚽","🚰","🚿","🛁","🪥","🧼","🪒","🧽","🧴","🛎️","🔑","🗝️","🚪","🪑","🛏️","🛋️","🧸","🪆","🖼️","🪞","🪟","🛍️","🛒","🎁","🎈","🎏","🎀","🪄","🪅","🎊","🎉","🎎","🏮","🎐","🧧","✉️","📩","📨","📧","💌","📥","📤","📦","🏷️","📪","📫","📬","📭","📮","📯","📜","📃","📄","📑","🧾","📊","📈","📉","🗒️","🗓️","📆","📅","🗑️","📇","🗃️","🗳️","🗄️","📋","📁","📂","🗂️","🗞️","📰","📓","📔","📒","📕","📗","📘","📙","📚","📖","🔖","🧷","🔗","📎","🖇️","📐","📏","🧮","📌","📍","✂️","🖊️","🖋️","✒️","🖌️","🖍️","📝","✏️","🔍","🔎","🔏","🔐","🔒","🔓"],
+  },
+  {
+    id: "symbols", name: "Symbols", icon: "❤️",
+    emojis: ["❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❣️","💕","💞","💓","💗","💖","💘","💝","💟","☮️","✝️","☪️","🕉️","☸️","✡️","🔯","🕎","☯️","☦️","🛐","⛎","♈","♉","♊","♋","♌","♍","♎","♏","♐","♑","♒","♓","🆔","⚛️","🉑","☢️","☣️","📴","📳","🈶","🈚","🈸","🈺","🈷️","✴️","🆚","💮","🉐","㊙️","㊗️","🈴","🈵","🈹","🈲","🅰️","🅱️","🆎","🆑","🅾️","🆘","❌","⭕","🛑","⛔","📛","🚫","💯","💢","♨️","🚷","🚯","🚳","🚱","🔞","📵","🚭","❗","❕","❓","❔","‼️","⁉️","🔅","🔆","〽️","⚠️","🚸","🔱","⚜️","🔰","♻️","✅","🈯","💹","❇️","✳️","❎","🌐","💠","Ⓜ️","🌀","💤","🏧","🚾","♿","🅿️","🈳","🈂️","🛂","🛃","🛄","🛅","🚹","🚺","🚼","🚻","🚮","🎦","📶","🈁","🔣","ℹ️","🔤","🔡","🔠","🆖","🆗","🆙","🆒","🆕","🆓","0️⃣","1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","🔟","🔢","#️⃣","*️⃣","⏏️","▶️","⏸️","⏯️","⏹️","⏺️","⏭️","⏮️","⏩","⏪","⏫","⏬","◀️","🔼","🔽","➡️","⬅️","⬆️","⬇️","↗️","↘️","↙️","↖️","↕️","↔️","↪️","↩️","⤴️","⤵️","🔀","🔁","🔂","🔄","🔃","🎵","🎶","➕","➖","➗","✖️","♾️","💲","💱","™️","©️","®️","〰️","➰","➿","🔚","🔙","🔛","🔝","🔜","✔️","☑️","🔘","🔴","🟠","🟡","🟢","🔵","🟣","⚫","⚪","🟤","🔺","🔻","🔸","🔹","🔶","🔷","🔳","🔲","▪️","▫️","◾","◽","◼️","◻️","🟥","🟧","🟨","🟩","🟦","🟪","⬛","⬜","🟫","🔈","🔇","🔉","🔊","🔔","🔕","📣","📢","💬","💭","🗯️","♠️","♣️","♥️","♦️","🃏","🎴","🀄","🕐","🕑","🕒","🕓","🕔","🕕","🕖","🕗","🕘","🕙","🕚","🕛"],
+  },
 ];
 
 // B-18: search matches NAMES (Arabic + English), not the emoji character
@@ -73,6 +97,7 @@ export default function ChannelEmojiStickerPicker({
   isOpen,
   onClose,
   onSelectEmoji,
+  onPickSticker,
   lang = "ar",
   isWhatsApp = false,
 }) {
@@ -91,19 +116,24 @@ export default function ChannelEmojiStickerPicker({
   const isAr = lang === "ar";
 
   const currentCategoryEmojis = EMOJI_CATEGORIES.find((c) => c.id === activeCategory)?.emojis || [];
+  // WhatsApp's large panel scrolls through every category; a single
+  // category left most of the 560px panel empty.
   const filteredEmojis = search.trim()
     ? EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e) => emojiMatchesSearch(e, search))
-    : currentCategoryEmojis;
+    : isWhatsApp
+      ? EMOJI_CATEGORIES.flatMap((c) => c.emojis)
+      : currentCategoryEmojis;
 
   return (
     <div
       role="dialog"
       aria-label={isAr ? "لوحة الرموز" : "Emoji picker"}
       className={cn(
-        "absolute bottom-16 start-3 z-40 w-[min(20rem,calc(100%-1.5rem))] sm:w-96 rounded-2xl shadow-2xl border flex flex-col overflow-hidden animate-in fade-in-50 zoom-in-95",
+        "absolute bottom-16 start-3 z-40 rounded-2xl shadow-2xl border flex flex-col overflow-hidden animate-in fade-in-50 zoom-in-95",
+        isWhatsApp ? "w-[min(43.5rem,calc(100%-1.5rem))]" : "w-[min(20rem,calc(100%-1.5rem))] sm:w-96",
         isWhatsApp ? "bg-[var(--wa-bg-panel)] border-[color:var(--wa-divider)] text-[color:var(--wa-text)]" : "bg-card border-border"
       )}
-      style={{ height: 320 }}
+      style={{ height: isWhatsApp ? "min(560px, 72dvh)" : 320 }} data-testid="emoji-panel"
     >
       {/* Top Header Tabs */}
       <div className={cn("flex items-center justify-between border-b px-2 py-1.5", isWhatsApp ? "border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)]" : "border-border/80 bg-surface/50")}>
@@ -147,7 +177,7 @@ export default function ChannelEmojiStickerPicker({
       {/* Content */}
       <div className="flex-1 overflow-y-auto scrollbar-thin p-3">
         {activeTab === "emoji" && (
-          <div className="grid grid-cols-8 gap-3 text-[22px] select-none">
+          <div className={cn("grid gap-1 text-[22px] select-none", isWhatsApp ? "grid-cols-12" : "grid-cols-8 gap-3")} data-testid="emoji-grid">
             {filteredEmojis.map((emoji, idx) => (
               <button
                 key={idx}
@@ -159,14 +189,43 @@ export default function ChannelEmojiStickerPicker({
               </button>
             ))}
             {filteredEmojis.length === 0 && (
-              <p className={cn("col-span-8 py-6 text-center text-[12.5px]", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : "text-muted-foreground")}>
+              <p className={cn("col-span-full py-6 text-center text-[12.5px]", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : "text-muted-foreground")}>
                 {isAr ? "لا رموز مطابقة — جرّب كلمة مثل «قلب» أو «هدية»" : "No matching emoji — try “heart” or “gift”"}
               </p>
             )}
           </div>
         )}
 
+        {isWhatsApp && activeTab === "gif" && (
+          <p data-testid="gif-unavailable" className="py-10 text-center text-[13px] text-[color:var(--wa-text-secondary)]">
+            {isAr ? "صور GIF غير متاحة للإرسال عبر واجهة واتساب للأعمال." : "GIFs cannot be sent through the WhatsApp Business API."}
+          </p>
+        )}
+        {isWhatsApp && activeTab === "stickers" && (
+          <div data-testid="sticker-tab" className="py-8 text-center">
+            <p className="mb-4 text-[13px] text-[color:var(--wa-text-secondary)]">
+              {isAr ? "لا توجد حزم ملصقات عبر الواجهة — ارفع ملصق WebP من جهازك." : "No sticker packs via the API — upload a WebP sticker from your device."}
+            </p>
+            {onPickSticker && (
+              <label className="inline-block cursor-pointer rounded-full bg-[var(--wa-green)] px-5 py-2 text-[13.5px] font-medium text-white">
+                {isAr ? "رفع ملصق WebP" : "Upload WebP sticker"}
+                <input type="file" accept="image/webp" className="hidden" data-testid="sticker-upload" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPickSticker(f); }} />
+              </label>
+            )}
+          </div>
+        )}
       </div>
+
+      {isWhatsApp && (
+        <div role="tablist" aria-label={isAr ? "لوحة الرموز" : "Emoji panel"} className="flex items-center justify-center gap-2 border-t border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] p-1.5" data-testid="emoji-panel-tabs">
+          {[["emoji", isAr ? "الرموز" : "Emoji"], ["gif", "GIF"], ["stickers", isAr ? "الملصقات" : "Stickers"]].map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={activeTab === id} data-testid={`emoji-tab-${id}`} onClick={() => setActiveTab(id)}
+              className={cn("rounded-full px-4 py-1.5 text-[13px] font-medium", activeTab === id ? "bg-[var(--wa-pill-active)] text-[color:var(--wa-green-text)]" : "text-[color:var(--wa-text-secondary)] hover:text-[color:var(--wa-text)]")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Category Icons Bottom Bar (WhatsApp style) */}
       {activeTab === "emoji" && (

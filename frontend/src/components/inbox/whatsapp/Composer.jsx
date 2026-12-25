@@ -80,7 +80,9 @@ export default function Composer({
 
       <div className="px-2 pb-2.5 pt-1.5 sm:px-3 sm:pb-3">
       <div dir="ltr" data-testid="composer-capsule" className="flex min-h-[52px] items-end gap-0 rounded-[28px] bg-[var(--wa-bg-capsule)] px-1 py-1 sm:gap-0.5 sm:px-2 shadow-[0_1px_3px_rgba(11,20,26,0.13)]">
-        <button type="button" disabled={disabled} onClick={() => setMenuOpen((v) => !v)} aria-label={w.attach} aria-haspopup="menu" aria-expanded={menuOpen} title={w.attach} data-testid="composer-attach" className={iconBtn}><PlusIcon size={26} className={menuOpen ? "rotate-45 transition-transform" : "transition-transform"} /></button>
+        <span className="relative shrink-0">
+          <button type="button" disabled={disabled} onClick={() => setMenuOpen((v) => !v)} aria-label={w.attach} aria-haspopup="menu" aria-expanded={menuOpen} title={w.attach} data-testid="composer-attach" className={iconBtn}><PlusIcon size={26} className={menuOpen ? "rotate-45 transition-transform" : "transition-transform"} /></button>
+          </span>
         <button type="button" disabled={disabled} onClick={onToggleEmoji} aria-label={w.emoji} title={w.emoji} data-testid="composer-emoji" className={iconBtn}><EmojiIcon size={26} /></button>
         <AttachMenu open={menuOpen} onClose={() => setMenuOpen(false)} onPick={(file, opts) => onPickFile?.(file, opts)} onOpenTemplates={onOpenTemplates} onOpenInteractive={onOpenInteractive} onOpenLocation={onOpenLocation} onOpenContact={onOpenContact} lang={lang} />
         <div className="mx-1 min-w-0 flex-1">
