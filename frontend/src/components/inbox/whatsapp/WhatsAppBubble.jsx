@@ -3,7 +3,7 @@ import { Sparkles } from "lucide-react";
 import MessageMenu from "./MessageMenu";
 import MessageStatus from "./MessageStatus";
 import MessageSource from "./MessageSource";
-import { BlockedIcon, CameraIcon, EmojiIcon, FileIcon, MicIcon, ChevronDownIcon, PinIcon, UserIcon } from "./icons";
+import { BlockedIcon, CameraIcon, FileIcon, MicIcon, ChevronDownIcon, PinIcon, UserIcon } from "./icons";
 import { cn } from "@/lib/utils";
 
 // WhatsApp's own text stack. These are the fonts the operating system already
@@ -12,8 +12,8 @@ export const WHATSAPP_FONT =
   '"Segoe UI", "Helvetica Neue", Helvetica, "Lucida Grande", Arial, Ubuntu, Cantarell, "Fira Sans", sans-serif';
 
 const WORDS = {
-  ar: { react: "تفاعل", deleted: "تم حذف هذه الرسالة", reply: "رد", options: "خيارات الرسالة", edited: "معدّلة", photo: "صورة", voice: "رسالة صوتية", video: "فيديو", file: "مستند", location: "الموقع", contact: "جهة اتصال", you: "أنت", unavailable: "الرسالة غير متاحة", unsupported: "رسالة غير مدعومة" },
-  en: { react: "React", deleted: "This message was deleted", reply: "Reply", options: "Message options", edited: "Edited", photo: "Photo", voice: "Voice message", video: "Video", file: "Document", location: "Location", contact: "Contact", you: "You", unavailable: "Message unavailable", unsupported: "Unsupported message" },
+  ar: { deleted: "تم حذف هذه الرسالة", reply: "رد", options: "خيارات الرسالة", edited: "معدّلة", photo: "صورة", voice: "رسالة صوتية", video: "فيديو", file: "مستند", location: "الموقع", contact: "جهة اتصال", you: "أنت", unavailable: "الرسالة غير متاحة", unsupported: "رسالة غير مدعومة" },
+  en: { deleted: "This message was deleted", reply: "Reply", options: "Message options", edited: "Edited", photo: "Photo", voice: "Voice message", video: "Video", file: "Document", location: "Location", contact: "Contact", you: "You", unavailable: "Message unavailable", unsupported: "Unsupported message" },
 };
 
 // What a quoted message shows when it has no text of its own.
@@ -48,14 +48,12 @@ function QuotedReply({ quote, lang, out }) {
 
 function Reactions({ reactions }) {
   if (!reactions?.length) return null;
-  const unique = [...new Set(reactions)];
   return (
     <span
       data-testid="reactions"
       className="absolute -bottom-3 end-2 z-10 flex items-center gap-0.5 rounded-full bg-[var(--wa-bg-panel)] px-1.5 py-px text-[14px] leading-5 shadow-[0_1px_2px_rgba(11,20,26,0.25)]"
     >
-      {unique.join("")}
-      {reactions.length > 1 && <span className="text-[11px] text-[color:var(--wa-text-secondary)]">{reactions.length}</span>}
+      {reactions.join("")}
     </span>
   );
 }
@@ -76,7 +74,7 @@ function Meta({ m, out, lang }) {
 
 // One WhatsApp bubble. `children` carries media rendered by the caller (voice
 // player, image) so existing players are reused rather than duplicated.
-export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "", media = false, bare = false, grouped = false }) {
+export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, onCopy, onReact, mine = "", media = false }) {
   const out = m.side === "out";
   const [menuOpen, setMenuOpen] = useState(false);
   const hasMenu = Boolean(onReply || onCopy || onReact) && !m.deleted;
@@ -89,15 +87,13 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
         data-testid="whatsapp-bubble"
         data-direction={out ? "out" : "in"}
         onContextMenu={hasMenu ? (e) => { e.preventDefault(); setMenuOpen(true); } : undefined}
-        // A sticker stands bare on the wallpaper in WhatsApp: no bubble, no
-        // tail, no shadow; only its time pill (rendered by the caller).
-        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] sm:max-w-[72%] lg:max-w-[65%]", !bare && "shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]", bare ? "p-0" : media ? "p-[3px]" : "px-[9px] py-[6px]")}
-        style={{ background: bare ? "transparent" : out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
+        className={cn("relative max-w-[82%] rounded-lg text-[14.2px] leading-[19px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] sm:max-w-[72%] lg:max-w-[65%]", media ? "p-[3px]" : "px-[9px] py-[6px]")}
+        style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText, fontFamily: WHATSAPP_FONT }}
       >
-        {th.tail && !bare && !grouped && (
+        {th.tail && (
           <span
             aria-hidden="true"
-            className={cn("absolute top-0 h-[13px] w-2 rtl:-scale-x-100", out ? "-end-2" : "-start-2")}
+            className={cn("absolute top-0 h-[13px] w-2", out ? "-end-2" : "-start-2")}
             style={{ background: out ? th.out : th.in, clipPath: out ? "polygon(0 0, 100% 0, 0 100%)" : "polygon(0 0, 100% 0, 100% 100%)" }}
           />
         )}
@@ -121,24 +117,7 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
         <Reactions reactions={hasReactions ? m.reactions : null} />
       </div>
       {hasMenu && (
-        <div className="relative flex shrink-0 items-center gap-1">
-          {onReact && (
-            <button
-              type="button"
-              data-testid="bubble-react"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label={w.react}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              title={w.react}
-              className={cn(
-                "grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[color:var(--wa-text-icon)] shadow-sm transition-opacity hover:bg-[var(--wa-bg-panel)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] group-hover/bubble:opacity-100",
-                menuOpen ? "opacity-100" : "opacity-0",
-              )}
-            >
-              <EmojiIcon size={16} />
-            </button>
-          )}
+        <div className="relative shrink-0">
           <button
             type="button"
             data-testid="bubble-options"

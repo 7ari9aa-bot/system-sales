@@ -165,7 +165,6 @@ export default function ChannelChat({
   const [searchOpen, setSearchOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [telegramMessagesScrolling, setTelegramMessagesScrolling] = useState(false);
 
@@ -181,7 +180,6 @@ export default function ChannelChat({
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [interactiveOpen, setInteractiveOpen] = useState(false);
-  const [interactiveKind, setInteractiveKind] = useState("buttons");
   const [shareLocationOpen, setShareLocationOpen] = useState(false);
   const [shareContactOpen, setShareContactOpen] = useState(false);
   // A send refusal belongs to the surface that sent it. Opening a send dialog
@@ -191,7 +189,7 @@ export default function ChannelChat({
   // text error once the dialog is gone.
   const openTemplates = () => { onDismissSendError?.(); setTemplatesOpen(true); };
   const closeTemplates = () => { onDismissSendError?.(); setTemplatesOpen(false); };
-  const openInteractive = (kind = "buttons") => { onDismissSendError?.(); setInteractiveKind(kind); setInteractiveOpen(true); };
+  const openInteractive = () => { onDismissSendError?.(); setInteractiveOpen(true); };
   const closeInteractive = () => { onDismissSendError?.(); setInteractiveOpen(false); };
   const openShareLocation = () => { onDismissSendError?.(); setShareLocationOpen(true); };
   const closeShareLocation = () => { onDismissSendError?.(); setShareLocationOpen(false); };
@@ -316,24 +314,9 @@ export default function ChannelChat({
   } : undefined;
 
   const searchNeedle = searchQuery.trim().toLocaleLowerCase();
-  // WhatsApp search jumps between matches in the full thread; it never
-  // filters the thread down to matches. Other channels keep their filter.
-  const searchMatches = isWhatsApp && searchNeedle
-    ? allMessages.filter((message) => String(message.text || "").toLocaleLowerCase().includes(searchNeedle))
-    : [];
-  const visibleMessages = searchNeedle && !isWhatsApp
+  const visibleMessages = searchNeedle
     ? allMessages.filter((message) => String(message.text || "").toLocaleLowerCase().includes(searchNeedle))
     : allMessages;
-  const currentMatchId = searchMatches.length
-    ? searchMatches[Math.min(searchMatchIndex, searchMatches.length - 1)]?.id
-    : null;
-  useEffect(() => { setSearchMatchIndex(0); }, [searchNeedle, conversation?.id]);
-  useEffect(() => {
-    if (!currentMatchId || !scrollRef.current) return;
-    scrollRef.current
-      .querySelector(`[data-message-id="${CSS.escape(String(currentMatchId))}"]`)
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [currentMatchId]);
   // Instagram marks only the newest message WE sent as "Seen"; a search never changes which one it is.
   const lastSentId = (() => {
     for (let i = allMessages.length - 1; i >= 0; i -= 1) {
@@ -486,8 +469,8 @@ export default function ChannelChat({
 
   if (!conversation) {
     return (
-      <div className={cn("flex-1 grid h-full w-full min-w-0 place-items-center border bg-card text-center p-8", isWhatsApp ? "wa-scope rounded-xl border-[color:var(--wa-divider)] bg-[var(--wa-bg-chat)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-[var(--ig-bg)]" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
-        <div className="w-full max-w-sm">
+      <div className={cn("flex-1 grid place-items-center border bg-card text-center p-8", isWhatsApp ? "rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-[var(--ig-bg)]" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
+        <div>
           <div className="h-12 w-12 rounded-full bg-surface grid place-items-center mx-auto mb-3">
             <MessagesSquare aria-hidden="true" data-testid="chat-empty-icon" className="h-5 w-5 text-muted-foreground" />
           </div>
@@ -499,8 +482,7 @@ export default function ChannelChat({
 
   return (
     <div
-      dir={isWhatsApp ? (lang === "ar" ? "rtl" : "ltr") : undefined}
-      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pe-[570px]") : isInstagram ? "rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
+      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pe-[308px]") : isInstagram ? "rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
       style={isApp ? undefined : { background: th.chatBg }}
     >
       {isWhatsApp ? (
@@ -636,6 +618,55 @@ export default function ChannelChat({
       </>
       )}
 
+      {isWhatsApp && (
+        // Assignment is FIHRIST's, not WhatsApp's: it lives in this thin
+        // row OUTSIDE the platform header, whose buttons stay exactly
+        // identity/search/more (the fidelity contract).
+        <div
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          data-testid="assignment-row"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1.5"
+        >
+          <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
+            {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
+          </span>
+          <AssignmentMenu
+            conversation={conversation}
+            assignees={assignees}
+            assigneesError={assigneesError}
+            currentUserId={currentUserId}
+            lang={lang}
+            assigning={assigning}
+            onAssign={onAssign}
+            onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
+          />
+          <button
+            type="button"
+            data-testid="conversation-notes-button"
+            aria-expanded={notesOpen}
+            onClick={() => setNotesOpen((value) => !value)}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
+          </button>
+          {onToggleConversationClosed && (
+            <CloseConversationButton
+              conversation={conversation}
+              lang={lang}
+              busy={conversationStatusBusy}
+              onToggle={onToggleConversationClosed}
+            />
+          )}
+          <InboxToolsRow
+            conversation={conversation}
+            channel={conversation.channel || channel?.id}
+            lang={lang}
+            onInsert={(body) => setText((prev) => (prev ? `${prev}\n${body}` : body))}
+          />
+          <span className="ms-auto">{headerAction}</span>
+        </div>
+      )}
+
       {!isWhatsApp && (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border/60 bg-card px-3 py-1.5">
           <InboxToolsRow
@@ -715,38 +746,17 @@ export default function ChannelChat({
             autoFocus
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (!isWhatsApp) return;
-              if (event.key === "Enter" && searchMatches.length) {
-                event.preventDefault();
-                setSearchMatchIndex((i) => (i + (event.shiftKey ? -1 : 1) + searchMatches.length) % searchMatches.length);
-              } else if (event.key === "Escape") {
-                setSearchOpen(false); setSearchQuery("");
-              }
-            }}
             dir={lang === "ar" ? "rtl" : "ltr"}
             aria-label={t("inbox.searchMessages", "Search messages")}
             placeholder={t("inbox.searchMessages", "Search messages")}
             className={cn("min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--wa-text-faint)]", isWhatsApp ? "text-[color:var(--wa-text)]" : "text-[var(--tg-ink)]", lang === "ar" ? "text-right" : "text-left")}
           />
           {searchQuery.trim() && (
-            <span role="status" data-testid="search-count" className="shrink-0 text-[11.5px] tabular-nums text-[var(--wa-text-secondary)]">
-              {isWhatsApp
-                ? (searchMatches.length ? `${Math.min(searchMatchIndex, searchMatches.length - 1) + 1} / ${searchMatches.length}` : (lang === "ar" ? "لا نتائج" : "No results"))
-                : lang === "ar"
-                  ? `${visibleMessages.length} من ${allMessages.length} رسالة محمّلة`
-                  : `${visibleMessages.length} of ${allMessages.length} loaded messages`}
+            <span role="status" className="shrink-0 text-[11.5px] tabular-nums text-[var(--wa-text-secondary)]">
+              {lang === "ar"
+                ? `${visibleMessages.length} من ${allMessages.length} رسالة محمّلة`
+                : `${visibleMessages.length} of ${allMessages.length} loaded messages`}
             </span>
-          )}
-          {isWhatsApp && searchMatches.length > 0 && (
-            <>
-              <button type="button" data-testid="search-prev" aria-label={lang === "ar" ? "النتيجة السابقة" : "Previous match"} onClick={() => setSearchMatchIndex((i) => (i - 1 + searchMatches.length) % searchMatches.length)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--wa-text-secondary)] hover:bg-[var(--wa-bg-hover)]">
-                <ChevronDownIcon size={18} className="rotate-180" />
-              </button>
-              <button type="button" data-testid="search-next" aria-label={lang === "ar" ? "النتيجة التالية" : "Next match"} onClick={() => setSearchMatchIndex((i) => (i + 1) % searchMatches.length)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--wa-text-secondary)] hover:bg-[var(--wa-bg-hover)]">
-                <ChevronDownIcon size={18} />
-              </button>
-            </>
           )}
           {searchQuery && (
             <button type="button" onClick={() => setSearchQuery("")} aria-label={t("common.clear", "Clear search")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--wa-text-secondary)] hover:bg-[var(--wa-bg-hover)]">
@@ -767,8 +777,8 @@ export default function ChannelChat({
         className={cn(
           "flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 py-3",
           // Messenger spaces its own bubbles (2px inside a run, 8px between runs), so it takes no blanket gap.
-          !isMessenger && !isInstagram && !isWhatsApp && "space-y-4",
-          isWhatsApp && "px-5 py-4",
+          !isMessenger && !isInstagram && "space-y-4",
+          isWhatsApp && "px-5 py-4 space-y-4",
           isTelegram && "px-4 py-3 space-y-4 sm:px-6 sm:py-4 telegram-transient-scrollbar",
           isTelegram && telegramMessagesScrolling && "is-scrolling"
         )}
@@ -806,7 +816,7 @@ export default function ChannelChat({
             {t("inbox.noMessages", "No messages are available for this conversation yet.")}
           </div>
         )}
-        {searchQuery.trim() && !isWhatsApp && visibleMessages.length === 0 && (
+        {searchQuery.trim() && visibleMessages.length === 0 && (
           <div className="py-8 text-center text-[12.5px] text-[var(--wa-text-secondary)]">{t("inbox.noMessageMatches", "No matching messages")}</div>
         )}
 
@@ -815,10 +825,6 @@ export default function ChannelChat({
           const previousDayKey = (isWhatsApp || isInstagram || isMessenger || isTelegram) && index > 0 ? getMessageDayKey(visibleMessages[index - 1].createdAt) : "";
           // A run of bubbles from one person is one visual group in Messenger.
           const messengerRow = isMessenger ? messengerGroup(visibleMessages, index) : null;
-          const waGrouped = isWhatsApp && index > 0 && m.senderType !== "system"
-            && visibleMessages[index - 1].side === m.side
-            && visibleMessages[index - 1].senderType !== "system"
-            && dayKey === previousDayKey;
           // Instagram stacks a run of bubbles from one person 2px apart, like its own thread.
           const instagramRow = isInstagram ? instagramGroup(visibleMessages, index) : null;
           return (
@@ -839,14 +845,8 @@ export default function ChannelChat({
                   </span>
                 </div>
               )}
-              <div
-                data-message-id={isWhatsApp ? m.id : undefined}
-                data-search-current={isWhatsApp && currentMatchId === m.id ? "true" : undefined}
-                className={isWhatsApp ? cn(index === 0 ? "mt-0" : waGrouped ? "mt-[2px]" : "mt-3", currentMatchId === m.id && "rounded-lg ring-2 ring-[color:var(--wa-green)]") : undefined}
-              >
               <Bubble
                 m={m}
-                waGrouped={waGrouped}
                 isApp={isApp}
                 isWhatsApp={isWhatsApp}
                 isInstagram={isInstagram}
@@ -867,7 +867,6 @@ export default function ChannelChat({
                 showSeenAvatar={isMessenger && m.id === messengerSeenId}
                 showIncomingAvatar={isMessenger && m.side !== "out" && (index === visibleMessages.length - 1 || visibleMessages[index + 1]?.side === "out")}
               />
-              </div>
               {m.side === "out" && m.status === "failed" && !isMessenger && (
                 <FailedSendRow m={m} lang={lang} t={t} onRetry={onRetryMessage ? handleRetryFailed : undefined} />
               )}
@@ -909,7 +908,6 @@ export default function ChannelChat({
         isOpen={emojiPickerOpen}
         onClose={() => setEmojiPickerOpen(false)}
         onSelectEmoji={(emoji) => setText((prev) => prev + emoji)}
-        onPickSticker={isWhatsApp ? (file) => pickFile(file, { asSticker: true }) : undefined}
         lang={lang}
         isWhatsApp={isWhatsApp}
       />
@@ -937,7 +935,6 @@ export default function ChannelChat({
       {isWhatsApp && (
         <InteractiveComposer
           open={interactiveOpen}
-          initialKind={interactiveKind}
           lang={lang}
           fontFamily={WHATSAPP_FONT}
           windowOpen={composerAvailability({ lastCustomerMessageAt: conversation.lastCustomerMessageAt, now: new Date() }).canType}
@@ -1091,7 +1088,7 @@ export default function ChannelChat({
       {/* Input Bar */}
       <div
         className={cn("shrink-0 p-2 relative z-20", isWhatsApp && "px-0 py-0", isInstagram && "px-3 py-2", isMessenger && "px-4 py-3", isTelegram && "px-2 py-1 sm:px-3 sm:py-1.5")}
-        style={isWhatsApp ? messageBackgroundStyle : isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isTelegram ? "var(--tg-input-bg)" : isInstagram ? "var(--ig-bg)" : isMessenger ? "var(--ms-bg)" : th.inputBg, borderTop: "1px solid " + th.inputBorder }}
+        style={isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isWhatsApp ? "transparent" : isTelegram ? "var(--tg-input-bg)" : isInstagram ? "var(--ig-bg)" : isMessenger ? "var(--ms-bg)" : th.inputBg, borderTop: isWhatsApp ? "none" : "1px solid " + th.inputBorder }}
       >
         {isWhatsApp && isRecordingVoice ? (
           <VoiceRecorder
@@ -1440,56 +1437,6 @@ export default function ChannelChat({
         )}
       </div>
 
-      {isWhatsApp && (
-        // Assignment is FIHRIST's, not WhatsApp's: it lives in this thin
-        // row OUTSIDE the platform header, whose buttons stay exactly
-        // identity/search/more (the fidelity contract).
-        <div
-          dir={lang === "ar" ? "rtl" : "ltr"}
-          data-testid="assignment-row"
-          className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-1"
-        >
-          <span className="text-[12px] font-medium text-[color:var(--wa-text-secondary)]">
-            {lang === "ar" ? "المسؤول عن المحادثة" : "Conversation owner"}
-          </span>
-          <AssignmentMenu
-            conversation={conversation}
-            assignees={assignees}
-            assigneesError={assigneesError}
-            currentUserId={currentUserId}
-            lang={lang}
-            assigning={assigning}
-            onAssign={onAssign}
-            onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
-          />
-          <button
-            type="button"
-            data-testid="conversation-notes-button"
-            aria-expanded={notesOpen}
-            onClick={() => setNotesOpen((value) => !value)}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
-          </button>
-          {onToggleConversationClosed && (
-            <CloseConversationButton
-              conversation={conversation}
-              lang={lang}
-              busy={conversationStatusBusy}
-              onToggle={onToggleConversationClosed}
-            />
-          )}
-          <InboxToolsRow
-            conversation={conversation}
-            channel={conversation.channel || channel?.id}
-            lang={lang}
-            onInsert={(body) => setText((prev) => (prev ? `${prev}\n${body}` : body))}
-          />
-          <span className="ms-auto">{headerAction}</span>
-        </div>
-      )}
-
-
       {/* Contact details: WhatsApp has its own panel built from real data only. */}
       {isWhatsApp ? (
         contactDrawerOpen && (
@@ -1770,7 +1717,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   );
 }
 
-function Bubble({ m, waGrouped = false, showSeen = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
+function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
   const out = m.side === "out";
   const isAudio = m.mediaType === "audio" || String(m.text || "").startsWith("🎤");
   // F22: same allowlist as the Messenger branch — an unsafe stored URL
@@ -1783,7 +1730,7 @@ function Bubble({ m, waGrouped = false, showSeen = false, messengerRow = null, i
       // A call sits in the thread as WhatsApp's own call bubble on the
       // caller's side, never as a centred system pill.
       return (
-        <WhatsAppBubble m={m} th={th} lang={_lang} grouped={waGrouped}>
+        <WhatsAppBubble m={m} th={th} lang={_lang}>
           <div>
             <CallBody call={m.call} lang={_lang} />
             <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-[var(--wa-text-secondary)]" dir="ltr">
@@ -1886,8 +1833,6 @@ function Bubble({ m, waGrouped = false, showSeen = false, messengerRow = null, i
         onCopy={(msg) => { void navigator.clipboard?.writeText(msg.text || ""); }}
         onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined}
         media={["image", "video", "document"].includes(kind)}
-        bare={kind === "sticker"}
-        grouped={waGrouped}
       >{media}</WhatsAppBubble>;
   }
 
@@ -2050,7 +1995,11 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
           <span data-testid="voice-duration" dir={failed ? "auto" : "ltr"}>{shown}</span>
           <span dir="ltr" className="flex items-center gap-1">
             <span>{time}</span>
-{out && checkmarks && <MessageStatus status={status} lang="ar" />}
+            {out && checkmarks && (
+              status === "read"
+                ? <CheckCheck className="h-3 w-3 text-[var(--wa-ticks-read)]" />
+                : <Check className="h-3 w-3" />
+            )}
           </span>
         </div>
       </div>

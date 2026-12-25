@@ -5,7 +5,7 @@ import WhatsAppBubble, { quotePreview, WHATSAPP_FONT } from "./WhatsAppBubble";
 
 const th = { out: "#d9fdd3", outText: "#111", in: "#fff", inText: "#111", tail: true };
 const base = { id: "1", side: "in", text: "مرحبا", time: "٠٨:٣١ م", status: "received", reactions: [] };
-const render = (m, lang = "ar", extra = {}) => renderToStaticMarkup(React.createElement(WhatsAppBubble, { m: { ...base, ...m }, th, lang, ...extra }));
+const render = (m, lang = "ar") => renderToStaticMarkup(React.createElement(WhatsAppBubble, { m: { ...base, ...m }, th, lang }));
 
 describe("WhatsAppBubble", () => {
   test("uses the WhatsApp text stack, not the app font", () => {
@@ -102,13 +102,5 @@ describe("WhatsAppBubble reply button", () => {
   test("an outgoing bubble keeps its own side", () => {
     expect(withReply({ side: "out", status: "sent" })).toContain("flex-row-reverse");
     expect(withReply({ side: "in" })).not.toContain("flex-row-reverse");
-  });
-});
-
-describe("bare sticker", () => {
-  test("a sticker stands bare: no bubble background or tail", () => {
-    const html = render({ side: "out", status: "read" }, "ar", { bare: true });
-    expect(html).toContain("background:transparent");
-    expect(html).not.toContain("#d9fdd3");
   });
 });

@@ -6,10 +6,7 @@
 
 const MB = 1024 * 1024;
 
-// Sticker: Meta allows 100 KB static / 500 KB animated. The browser cannot
-// cheaply tell them apart here, so it admits up to the animated ceiling and
-// the server (which reads the ANIM chunk) refuses a static one over 100 KB.
-export const MAX_BYTES = { image: 5 * MB, sticker: 500 * 1024, audio: 16 * MB, video: 16 * MB, document: 25 * MB };
+export const MAX_BYTES = { image: 5 * MB, sticker: 100 * 1024, audio: 16 * MB, video: 16 * MB, document: 25 * MB };
 export const CAPTION_MAX = 1024;
 export const ABSOLUTE_MAX_BYTES = 25 * MB;
 

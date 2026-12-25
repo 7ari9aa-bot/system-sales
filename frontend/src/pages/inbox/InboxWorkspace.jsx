@@ -120,12 +120,12 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       )}
 
-      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_64px] overflow-hidden"}>
+      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_60px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div
         ref={inboxSplitRef}
-        dir={isWhatsApp && lang === "ar" ? "rtl" : "ltr"}
-        style={{ "--inbox-chat-list-width": isWhatsApp ? "clamp(380px, 30vw, 575px)" : `${chatListWidth}px` }}
+        dir="ltr"
+        style={{ "--inbox-chat-list-width": `${chatListWidth}px` }}
         className={cn(
           "grid min-h-0 flex-1 grid-cols-1",
           isWhatsApp
@@ -350,7 +350,7 @@ export default function InboxWorkspace({ embedded = false }) {
           )}
         </div>
 
-        {!isFacebook && !isWhatsApp && (
+        {!isFacebook && (
           <div
             role="separator"
             aria-label={lang === "ar" ? "تغيير عرض قائمة المحادثات" : "Resize conversation list"}
@@ -376,12 +376,7 @@ export default function InboxWorkspace({ embedded = false }) {
           </div>
         )}
 
-        {/* WhatsApp's grid reserves a 1px divider track; without this item
-            the chat auto-placed into that 1px column and the 1fr track sat
-            empty as a dead void beside it. */}
-        {isWhatsApp && <div aria-hidden="true" data-testid="wa-list-divider" className="hidden bg-[var(--wa-divider)] lg:block" />}
-
-        <div className={cn("flex min-h-0 min-w-0 w-full flex-1 flex-col", !mobileChatOpen && "hidden lg:flex")}>
+        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !mobileChatOpen && "hidden lg:flex")}>
           <ChannelChat
           headerAction={current ? (
             <CreateOrderFromConversation

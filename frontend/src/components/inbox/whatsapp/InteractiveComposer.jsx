@@ -18,7 +18,7 @@ const WORDS = {
     atLeastOne: "أضف واحدًا على الأقل", tooMany: "الحد الأقصى {max}", tooManyRows: "الحد الأقصى {max} صفوف في القائمة كلها",
     badUrl: "رابط كامل يبدأ بـ https://", outside: "خارج نافذة الـ24 ساعة: أرسل قالبًا معتمدًا بدلًا من ذلك.",
     hintButtons: "حتى 3 أزرار. العميل يضغط فيصلك ردّه.", hintList: "حتى 10 صفوف إجمالًا. العميل يختار صفًا واحدًا.", hintCta: "زر واحد يفتح رابطًا.",
-    hintProduct: "بطاقة منتج من كتالوج ميتا. اكتب معرّف المنتج كما هو في الكتالوج.",
+    hintProduct: "بطاقة منتج من كتالوج ميتا. اكتب معرّف المنتج كما هو في الكتالوج — منتجات فهرست لا تُزامَن إلى كتالوج ميتا بعد.",
     hintProductList: "حتى 30 منتجًا من كتالوج ميتا في أقسام. المعرّفات من الكتالوج نفسه، لا من فهرست.",
     hintCatalog: "يرسل كتالوج ميتا كاملًا للعميل ليتصفح ويطلب منه.",
     hintLocation: "يطلب من العميل مشاركة موقعه؛ واتساب يفتح له منتقي الموقع.",
@@ -41,7 +41,7 @@ const WORDS = {
     atLeastOne: "Add at least one", tooMany: "At most {max}", tooManyRows: "At most {max} rows in the whole list",
     badUrl: "A full link starting with https://", outside: "Outside the 24-hour window: send an approved template instead.",
     hintButtons: "Up to 3 buttons. The customer taps one and you get their choice.", hintList: "Up to 10 rows in total. The customer picks one.", hintCta: "One button that opens a link.",
-    hintProduct: "A product card from the Meta catalog. Use the product id as it is in the catalog.",
+    hintProduct: "A product card from the Meta catalog. Use the product id as it is in the catalog — FIHRIST products are not synced to the Meta catalog yet.",
     hintProductList: "Up to 30 products from the Meta catalog, in sections. Ids come from the catalog itself, not FIHRIST.",
     hintCatalog: "Sends the whole Meta catalog for the customer to browse and order from.",
     hintLocation: "Asks the customer to share their location; WhatsApp opens its own picker.",
@@ -63,7 +63,7 @@ const fill = (s, vars) => Object.entries(vars || {}).reduce((out, [k, v]) => out
  * sent until every field passes the same limits the server enforces; each wrong field says why, and
  * every Add button stops at its limit. The preview is the real bubble, drawn from the real shape.
  */
-export default function InteractiveComposer({ open, onClose, onSend, lang = "ar", fontFamily, windowOpen = true, sendError = "", initialKind = "buttons" }) {
+export default function InteractiveComposer({ open, onClose, onSend, lang = "ar", fontFamily, windowOpen = true, sendError = "" }) {
   const w = WORDS[lang] || WORDS.en;
   const [form, setForm] = useState(() => emptyForm("buttons"));
   const [touched, setTouched] = useState(false);
@@ -71,8 +71,8 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
 
   useEffect(() => {
     if (!open) return;
-    setForm(emptyForm(initialKind)); setTouched(false); setBusy(false);
-  }, [open, initialKind]);
+    setForm(emptyForm("buttons")); setTouched(false); setBusy(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -120,7 +120,7 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
   return (
     <div role="dialog" aria-modal="true" aria-label={w.title} data-testid="interactive-composer" dir={lang === "ar" ? "rtl" : "ltr"} style={{ fontFamily }}
       className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose?.(); }}>
-      <div className="flex max-h-[90vh] w-[540px] max-w-full flex-col overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] text-[color:var(--wa-text-primary)] shadow-xl">
+      <div className="flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] text-[color:var(--wa-text-primary)] shadow-xl">
         <div className="flex items-center gap-3 px-4 py-3">
           <h2 className="flex-1 text-[16px] font-medium">{w.title}</h2>
           <button type="button" data-testid="interactive-close" aria-label={w.close} title={w.close} disabled={busy} onClick={() => onClose?.()} className="grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--wa-bg-hover)]"><CloseIcon size={20} /></button>
