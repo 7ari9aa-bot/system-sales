@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   FileText,
   Image as ImageIcon,
@@ -15,6 +15,18 @@ export default function ChannelAttachmentMenu({
 }) {
   const fileInputRef = useRef(null);
   const docInputRef = useRef(null);
+  const menuRef = useRef(null);
+
+  // Escape and an outside press close it, like Instagram's menu (live defect:
+  // Messenger's attachment menu only closed by toggling its button).
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose?.(); } };
+    const onDown = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) onClose?.(); };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("mousedown", onDown, true);
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
   const isAr = lang === "ar";
@@ -64,7 +76,9 @@ export default function ChannelAttachmentMenu({
 
       {/* Popover */}
       <div
+        ref={menuRef}
         role="menu"
+        data-testid="channel-attachment-menu"
         aria-label={isAr ? "خيارات المرفقات" : "Attachment options"}
         className="absolute bottom-16 left-3 sm:left-6 z-40 p-2.5 rounded-2xl bg-white dark:bg-card border border-[var(--wa-bg-chip)] dark:border-border shadow-2xl flex flex-col gap-3 animate-in fade-in-50 slide-in-from-bottom-2 duration-150"
       >

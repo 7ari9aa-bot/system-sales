@@ -83,7 +83,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="no-scrollbar flex flex-wrap items-center gap-1.5 pb-2.5" data-testid="chat-filters">
+          <div role="tablist" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={w.tabs} className="no-scrollbar flex flex-wrap items-center gap-1 pb-2" data-testid="chat-filters">
             {tabs.map((id) => (
               <button
                 key={id}
@@ -94,7 +94,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
                 data-pill={tab === id ? "active" : "idle"}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-[11px] text-[13px] leading-[18px] sm:py-[5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
+                  "shrink-0 whitespace-nowrap rounded-full border px-2 py-[3px] text-[12px] leading-[16px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
                   tab === id
                     ? "border-[color:var(--wa-pill-active-rule)] font-medium text-[color:var(--wa-green-text)]"
                     : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]",

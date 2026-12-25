@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { IgDefaultAvatar } from "@/components/instagram/IgAvatar";
+import { customerInitials } from "@/lib/customerIdentity";
 
-// WhatsApp's default avatar is a grey disc with a person, never a coloured tile with
-// initials (those read as bright patches in dark mode and as white-on-pastel in light).
+// No photo: initials on the channel disc (live defect: WhatsApp rows were
+// identical generic glyphs, unlike Messenger/Instagram). The person glyph is
+// only the fallback when a name yields no initials.
 function PersonGlyph() {
   return (
     <svg viewBox="0 0 24 24" className="h-[62%] w-[62%]" fill="currentColor" aria-hidden="true">
@@ -29,7 +31,7 @@ export default function ConversationAvatar({ conversation, className, initialsCl
       className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold", className)}
       style={isWhatsApp ? { background: "var(--wa-avatar-bg)", color: "var(--wa-avatar-fg)" } : { background: conversation?.color || "hsl(var(--primary))", color: isWebChat || !conversation?.color ? "hsl(var(--primary-foreground))" : "#fff" }}
     >
-      {isInstagram ? <IgDefaultAvatar className="h-full w-full" /> : isWhatsApp ? <PersonGlyph /> : <span className={initialsClassName}>{conversation?.initials || "—"}</span>}
+      {isInstagram ? <IgDefaultAvatar className="h-full w-full" /> : isWhatsApp && !(conversation?.initials || customerInitials(conversation?.customer || conversation?.name) !== "—") ? <PersonGlyph /> : <span data-testid="avatar-initials" className={initialsClassName}>{conversation?.initials || customerInitials(conversation?.customer || conversation?.name)}</span>}
       {imageUrl && !imageFailed && (
         <img
           src={imageUrl}

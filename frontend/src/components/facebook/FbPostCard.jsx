@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import FbAvatar from "@/components/facebook/FbAvatar";
 import FbComment from "@/components/facebook/FbComment";
 import { FB } from "@/components/facebook/fbTheme";
@@ -39,6 +39,18 @@ export default function FbPostCard({ post, pageName, pageAvatar, lang, actions, 
   const [steps, setSteps] = useState(0);
   const [sort, setSort] = useState("relevant");
   const [sortOpen, setSortOpen] = useState(false);
+  // One pin action, matching the post's actual state (live defect: pin and
+  // unpin were both offered). Local state flips only after the API confirms.
+  const [pinned, setPinned] = useState(Boolean(post.isPinned ?? post.pinned));
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!menu && !sortOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") { setMenu(false); setSortOpen(false); } };
+    const onDown = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) { setMenu(false); setSortOpen(false); } };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("mousedown", onDown, true);
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("mousedown", onDown, true); };
+  }, [menu, sortOpen]);
   const total = Math.max(post.commentsCount || 0, countAll(post.comments));
   const ordered = sortComments(post.comments, sort);
   const win = commentWindow(ordered, steps);
@@ -77,13 +89,14 @@ export default function FbPostCard({ post, pageName, pageAvatar, lang, actions, 
             <span aria-hidden="true">·</span><FbGlobe size={12} />
           </p>
         </div>
-        <div className="relative">
+        <div className="relative" ref={menuRef}>
           <button type="button" onClick={() => setMenu((v) => !v)} aria-haspopup="menu" aria-expanded={menu} aria-label={ar ? "خيارات المنشور" : "Post options"} className="grid h-9 w-9 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--fb-hover)]"><span className="text-[20px] leading-none">⋯</span></button>
           {menu && (
             <div role="menu" className="absolute end-0 top-10 z-20 w-56 rounded-lg bg-white p-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.2),0_2px_4px_rgba(0,0,0,0.1)]">
               <button role="menuitem" type="button" className={item} onClick={() => { setMenu(false); setEditing(true); setText(post.text); }}>{ar ? "تعديل المنشور" : "Edit post"}</button>
-              <button role="menuitem" type="button" data-testid="fb-post-pin" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostPinned(post.id, true)); }}>{ar ? "تثبيت المنشور" : "Pin post"}</button>
-              <button role="menuitem" type="button" data-testid="fb-post-unpin" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostPinned(post.id, false)); }}>{ar ? "إلغاء التثبيت" : "Unpin post"}</button>
+              {pinned
+                ? <button role="menuitem" type="button" data-testid="fb-post-unpin" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostPinned(post.id, false), () => setPinned(false)); }}>{ar ? "إلغاء التثبيت" : "Unpin post"}</button>
+                : <button role="menuitem" type="button" data-testid="fb-post-pin" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostPinned(post.id, true), () => setPinned(true)); }}>{ar ? "تثبيت المنشور" : "Pin post"}</button>}
               <button role="menuitem" type="button" data-testid="fb-post-hide" className={item} onClick={() => { setMenu(false); run(() => setFacebookPostHidden(post.id, true), onDeleted); }}>{ar ? "إخفاء المنشور" : "Hide post"}</button>
               <button role="menuitem" type="button" className={item} onClick={() => { setMenu(false); onOpenInsights?.(post); }}>{ar ? "عرض الإحصاءات" : "View insights"}</button>
               <button role="menuitem" type="button" className={cn(item, "text-[var(--ms-danger)]")} onClick={remove}>{ar ? "حذف المنشور" : "Delete post"}</button>
