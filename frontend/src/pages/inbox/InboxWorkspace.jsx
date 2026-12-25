@@ -16,6 +16,7 @@ export default function InboxWorkspace({ embedded = false }) {
   const {
     FILTERS,
     activeChannel,
+    activeChannelReadOnly,
     approvalLoadError,
     assignees,
     assigneesError,
@@ -103,7 +104,7 @@ export default function InboxWorkspace({ embedded = false }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {isWhatsApp && <IncomingCall />}
+      {isWhatsApp && !activeChannelReadOnly && <IncomingCall />}
       {/* With a chat open, ChannelChat (or its send dialog) shows the error
           once; this banner is only for when no chat is on screen. */}
       {!embedded && error && !current && (
@@ -113,6 +114,18 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       )}
       <h1 className="sr-only">{t("inbox.title")}</h1>
+      {/* Unconnected WhatsApp/Telegram opened on seeded demo data:
+          say so plainly, above everything, for as long as it is open. */}
+      {activeChannelReadOnly && (
+        <p
+          role="status"
+          data-testid="channel-preview-notice"
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          className="mb-2 shrink-0 rounded-lg border border-[var(--warm-warning-dot)]/40 bg-[var(--warm-warning-dot)]/10 px-3 py-2 text-[12.5px] font-medium text-foreground"
+        >
+          {t("inbox.previewOnlyNotice", { name: channel?.name || activeChannel })}
+        </p>
+      )}
       {!embedded && approvalLoadError && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{approvalLoadError}</span>
@@ -404,6 +417,7 @@ export default function InboxWorkspace({ embedded = false }) {
           messagesError={messagesError?.conversationId === current?.id && messagesError?.channelId === activeChannel ? messagesError.message : ""}
           onRetryMessages={() => setMessageRetryAttempt((attempt) => attempt + 1)}
           sending={sending}
+          readOnlyReason={activeChannelReadOnly ? t("inbox.sendDisabledNotConnected") : ""}
           pendingDecision={pendingDecision}
           error={null}
           sendError={error || ""}

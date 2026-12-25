@@ -40,17 +40,31 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
         // Status still loading is unknown, never disconnected: no lock,
         // no click until the answer lands (provider marks statusLoading).
         const statusLoading = Boolean(ch.statusLoading);
-        const locked = !statusLoading && !ch.connected;
+        // Unconnected but carrying demo conversations (WhatsApp/
+        // Telegram, HAMED 2026-12-25): the tile opens a read-only
+        // preview. It is not locked, and it is not connected either —
+        // amber dot, honest label, no green claim.
+        const previewOnly = !statusLoading && !ch.connected && Boolean(ch.readOnlyPreview);
+        const locked = !statusLoading && !ch.connected && !previewOnly;
         const unread = Number(unreadByChannel[ch.id]) || 0;
+        const tileLabel = statusLoading
+          ? `${ch.name} — ${t("common.loading")}`
+          : locked
+            ? t("inbox.lockedChannel", { name: ch.name })
+            : previewOnly
+              ? t("inbox.previewOnlyChannel", { name: ch.name })
+              : ch.name;
         return (
           <button
             key={ch.id}
             type="button"
+            data-testid={`channel-tile-${ch.id}`}
+            data-preview-only={previewOnly || undefined}
             onClick={() => !locked && !statusLoading && onSelect(ch.id)}
             disabled={statusLoading || locked}
             aria-pressed={isActive}
-            aria-label={statusLoading ? `${ch.name} — ${t("common.loading")}` : locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
-            title={statusLoading ? `${ch.name} — ${t("common.loading")}` : locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
+            aria-label={tileLabel}
+            title={tileLabel}
             className={cn(
               "group relative grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               locked
@@ -71,6 +85,8 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
               <Loader2 aria-hidden="true" data-testid="channel-status-loading" className="absolute bottom-1 right-1 h-2.5 w-2.5 animate-spin rounded-full bg-background p-px opacity-75" />
             ) : locked ? (
               <Lock aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />
+            ) : previewOnly ? (
+              <span aria-hidden="true" data-testid={`channel-preview-${ch.id}`} className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[var(--warm-warning-dot)] ring-2 ring-card dark:ring-card" />
             ) : (
               <span aria-hidden="true" data-testid={`channel-status-${ch.id}`} className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[var(--warm-success-dot)] ring-2 ring-card dark:ring-card" />
             )}

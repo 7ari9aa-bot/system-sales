@@ -136,3 +136,39 @@ test("channel rail shows status, unread, connected count, open-now and tools doo
   expect(screen.getByTestId("channel-rail").className).toContain("bg-card");
   expect(screen.getByTestId("channel-rail").className).not.toContain("warm-bg");
 });
+
+test("unconnected WhatsApp/Telegram with demo data open as preview; connected count stays honest", async () => {
+  const channels = [
+    { id: "whatsapp", name: "WhatsApp", icon: "MessageCircle", connected: false, readOnlyPreview: true, accent: "#25d366" },
+    { id: "telegram", name: "Telegram", icon: "Send", connected: false, readOnlyPreview: true, accent: "#229ed9" },
+    { id: "instagram", name: "Instagram", icon: "Instagram", connected: false, accent: "#e1306c" },
+    { id: "messenger", name: "Messenger", icon: "MessagesSquare", connected: true, accent: "#0084ff" },
+  ];
+  const onSelect = vi.fn();
+  render(
+    <I18nProvider>
+      <MemoryRouter>
+        <ChannelSwitcher channels={channels} active="messenger" unreadByChannel={{ whatsapp: 6, telegram: 6 }} onSelect={onSelect} />
+      </MemoryRouter>
+    </I18nProvider>
+  );
+  const wa = screen.getByTestId("channel-tile-whatsapp");
+  const tg = screen.getByTestId("channel-tile-telegram");
+  expect(wa.disabled).toBe(false);
+  expect(tg.disabled).toBe(false);
+  expect(wa.getAttribute("aria-label")).toContain("غير متصلة");
+  expect(wa.getAttribute("aria-label")).toContain("تجريبية");
+  // Amber preview dot, never the green connected dot.
+  expect(screen.getByTestId("channel-preview-whatsapp")).toBeTruthy();
+  expect(screen.getByTestId("channel-preview-telegram")).toBeTruthy();
+  expect(screen.queryByTestId("channel-status-whatsapp")).toBeNull();
+  expect(screen.queryByTestId("channel-status-telegram")).toBeNull();
+  // A disconnected channel without demo data stays locked as before.
+  expect(screen.getByTestId("channel-tile-instagram").disabled).toBe(true);
+  // Only the truly connected channel counts.
+  expect(screen.getByTestId("rail-connected-count").textContent).toContain("1/4");
+  fireEvent.click(wa);
+  expect(onSelect).toHaveBeenCalledWith("whatsapp");
+  fireEvent.click(tg);
+  expect(onSelect).toHaveBeenCalledWith("telegram");
+});
