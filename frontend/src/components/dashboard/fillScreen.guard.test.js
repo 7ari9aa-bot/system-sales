@@ -42,10 +42,16 @@ describe("white fill-screen shell rule", () => {
     expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { width: 100%; height: 100%; min-height: 88px; }");
   });
 
-  it("orders queue fills its height empty and busy", () => {
+  it("orders queue fills only with rows; the long detail scrolls itself", () => {
     const orders = read("../../pages/Orders.jsx");
-    expect(orders).toContain("flex min-h-0 flex-1 flex-col rounded-[12px]");
-    expect(orders).toContain("min-h-0 w-full flex-1 overflow-y-auto");
+    // Populated queue owns the height and its list scrolls; the
+    // empty card sizes to its message (HAMED 2026-12-25, #538).
+    expect(orders).toContain('visibleOrders?.length ? "flex-1" : "shrink-0"');
     expect(orders).toContain("min-h-0 flex-1 divide-y divide-border overflow-y-auto");
+    // The detail is a long page inside the overflow-hidden shell:
+    // it must own a scroll region or its bottom is clipped away
+    // unreachable (HAMED live, 2026-12-25).
+    expect(orders).toContain('data-testid={selectedId ? "orders-detail-scroll" : undefined}');
+    expect(orders).toContain('selectedId && "scrollbar-thin overflow-y-auto pb-8"');
   });
 });

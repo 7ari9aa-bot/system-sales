@@ -566,7 +566,19 @@ export default function Orders() {
   // the page root carries the direction (same as Notifications).
   return (
     <div dir={isAr ? "rtl" : "ltr"} className={pageShell}>
-      <div className={cn(pageInner, "print:hidden")}>
+      <div
+        data-testid={selectedId ? "orders-detail-scroll" : undefined}
+        className={cn(
+          pageInner,
+          "print:hidden",
+          // The queue is a no-scroll command page (its list scrolls
+          // internally), but the detail is a long page inside the
+          // viewport-height, overflow-hidden shell: without its own
+          // scroll region everything below the fold was clipped
+          // with no way to reach it (HAMED live, 2026-12-25).
+          selectedId && "scrollbar-thin overflow-y-auto pb-8",
+        )}
+      >
         {selectedId ? (
           <OrderDetailPage
             key={selectedId}
