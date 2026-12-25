@@ -139,6 +139,10 @@ export default function ChannelChat({
   messagesError = "",
   onRetryMessages,
   sending = false,
+  // Non-empty when the channel is a read-only preview (unconnected,
+  // demo data): the composer is replaced by this notice, so no send
+  // surface — text, media, templates, voice — is reachable at all.
+  readOnlyReason = "",
   sendError = "",
   onDismissSendError,
   pendingDecision = false,
@@ -1090,7 +1094,16 @@ export default function ChannelChat({
         className={cn("shrink-0 p-2 relative z-20", isWhatsApp && "px-0 py-0", isInstagram && "px-3 py-2", isMessenger && "px-4 py-3", isTelegram && "px-2 py-1 sm:px-3 sm:py-1.5")}
         style={isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isWhatsApp ? "transparent" : isTelegram ? "var(--tg-input-bg)" : isInstagram ? "var(--ig-bg)" : isMessenger ? "var(--ms-bg)" : th.inputBg, borderTop: isWhatsApp ? "none" : "1px solid " + th.inputBorder }}
       >
-        {isWhatsApp && isRecordingVoice ? (
+        {readOnlyReason ? (
+          <div
+            role="status"
+            data-testid="channel-readonly-notice"
+            dir={lang === "ar" ? "rtl" : "ltr"}
+            className="flex min-h-11 items-center justify-center px-4 py-2 text-center text-[12.5px] font-medium text-muted-foreground"
+          >
+            {readOnlyReason}
+          </div>
+        ) : isWhatsApp && isRecordingVoice ? (
           <VoiceRecorder
             lang={lang}
             onCancel={() => setIsRecordingVoice(false)}

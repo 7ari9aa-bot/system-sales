@@ -560,7 +560,7 @@ export function InboxProvider({ children }) {
   }, [inboxRetryAttempt, lang, loadInboxPage]);
 
   const channels = useMemo(() => {
-    if (demoAccount) return CHANNELS.map((channel) => ({ ...channel, connected: true, locked: false }));
+    if (demoAccount) return CHANNELS.map((channel) => ({ ...channel, connected: true, locked: false, readOnlyPreview: false }));
     const byProvider = new Map((channelStatus || []).map((row) => [row.provider, row]));
     const haveConversations = new Set(
       Object.entries(convMap).filter(([, rows]) => rows.length > 0).map(([channelId]) => channelId)
@@ -575,6 +575,7 @@ export function InboxProvider({ children }) {
           ...channel,
           connected: haveConversations.has(channel.id),
           locked: false,
+          readOnlyPreview: false,
           lifecycle: "unknown",
           webhookStatus: "unknown",
           tokenState: "unknown",
@@ -585,12 +586,21 @@ export function InboxProvider({ children }) {
       // lock (and ejecting clicks to settings) before the answer lands
       // told connected shops their WhatsApp was gone.
       if (channelStatus === null) {
-        return { ...channel, connected: false, locked: false, statusLoading: true, lifecycle: "loading", webhookStatus: "loading", tokenState: "unknown", tokenExpiresAt: null };
+        return { ...channel, connected: false, locked: false, readOnlyPreview: false, statusLoading: true, lifecycle: "loading", webhookStatus: "loading", tokenState: "unknown", tokenExpiresAt: null };
       }
       const connected = Boolean(status?.connected && status?.enabled_for_me);
+      // HAMED 2026-12-25: WhatsApp/Telegram carry seeded demo
+      // conversations while still unconnected. Their tiles open as a
+      // read-only preview of that data — connected stays false (no fake
+      // connection claim, connected count unchanged) and sending is
+      // gated in handleSend/handleReact/handleRetryMessage + composer.
+      const readOnlyPreview = !connected
+        && (channel.id === "whatsapp" || channel.id === "telegram")
+        && haveConversations.has(channel.id);
       return {
         ...channel,
         connected,
+        readOnlyPreview,
         locked: status ? Boolean(status.locked) : true,
         lifecycle: status?.lifecycle || "not_connected",
         webhookStatus: status?.webhook_status || "not_connected",
@@ -606,12 +616,18 @@ export function InboxProvider({ children }) {
   // connected one instead of an empty, locked screen.
   useEffect(() => {
     if (!channelStatus || forcedChannel || !location.pathname.startsWith("/inbox")) return;
+    // Status can land before the first conversation page: ejecting a
+    // WhatsApp/Telegram landing then would throw away a read-only
+    // preview that is about to exist. Wait for the inbox load to settle.
+    if (loadingInbox && (activeChannel === "whatsapp" || activeChannel === "telegram")) return;
     const selected = channels.find((channel) => channel.id === activeChannel);
-    if (selected?.connected) return;
+    // A read-only preview channel (demo data, not connected) is a real
+    // destination the owner chose — never eject him to another channel.
+    if (selected?.connected || selected?.readOnlyPreview) return;
     const firstConnected = channels.find((channel) => channel.connected);
     if (firstConnected && firstConnected.id !== activeChannel) setActiveChannel(firstConnected.id);
     // setActiveChannel is recreated each render; channel/status drive this.
-  }, [activeChannel, channels, channelStatus, forcedChannel, location.pathname]);
+  }, [activeChannel, channels, channelStatus, forcedChannel, loadingInbox, location.pathname]);
 
   // Server search/filter for the active channel (B-05/B-18/B-34), debounced.
   // The unfiltered first pages for every channel already loaded on mount, so
@@ -860,6 +876,12 @@ export function InboxProvider({ children }) {
   const pendingApproval = current?.approval || null;
   const pendingApprovalCount = current?.approvalCount || 0;
   const connectedCount = channels.filter((item) => item.connected).length;
+  const activeChannelReadOnly = Boolean(
+    channels.find((item) => item.id === effectiveChannelId)?.readOnlyPreview
+  );
+  const isReadOnlyChannel = (channelId) => channels.some(
+    (item) => item.id === channelId && item.readOnlyPreview
+  );
   // Server counts over the whole inbox (B-05); loaded-row sums only until
   // the first counts answer lands.
   const unreadByChannel = Object.fromEntries(
@@ -1194,6 +1216,13 @@ export function InboxProvider({ children }) {
   }
 
   async function handleSend(conversationId, text, opts = {}) {
+    // Read-only preview (unconnected WhatsApp/Telegram demo data):
+    // nothing leaves FIHRIST — no server call, no local echo claiming a
+    // send happened.
+    if (isReadOnlyChannel(channelOfConversation(conversationId))) {
+      setError(t("inbox.sendDisabledNotConnected"));
+      return false;
+    }
     if (isDemoConversation(conversationId)) {
       const createdAt = new Date().toISOString();
       const localMessage = {
@@ -1287,6 +1316,10 @@ export function InboxProvider({ children }) {
   // and say why, so the screen never claims a reaction that was not sent.
   async function handleReact(conversationId, messageId, emoji, previous = "") {
     const channelId = channelOfConversation(conversationId);
+    if (isReadOnlyChannel(channelId)) {
+      setError(t("inbox.sendDisabledNotConnected"));
+      return false;
+    }
     if (demoAccount) {
       setConvMap((prev) => setMyReaction(prev, channelId, conversationId, messageId, emoji, previous));
       return true;
@@ -1312,6 +1345,10 @@ export function InboxProvider({ children }) {
   // "queued" (polling also covers it, this is just faster).
   async function handleRetryMessage(conversationId, messageId) {
     const channelId = channelOfConversation(conversationId);
+    if (isReadOnlyChannel(channelId)) {
+      setError(t("inbox.sendDisabledNotConnected"));
+      return false;
+    }
     if (isDemoConversation(conversationId)) return false;
     const original = (convMap[channelId] || [])
       .find((row) => row.id === conversationId)?.messages
@@ -1504,6 +1541,7 @@ export function InboxProvider({ children }) {
     current,
     pendingApproval,
     connectedCount,
+    activeChannelReadOnly,
     unreadByChannel,
     instagramAccountIdentity,
     loadOlderMessages,
@@ -1516,6 +1554,6 @@ export function InboxProvider({ children }) {
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, toggleConversationClosed, closingIds, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, assignees, assigneesError, loadAssignees, assigningIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, activeChannelReadOnly, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, toggleConversationClosed, closingIds, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }
