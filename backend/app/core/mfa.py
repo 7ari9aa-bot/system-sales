@@ -142,9 +142,12 @@ def verify_totp(secret: str, code: str, *, timestamp: int | None = None) -> bool
 
 def _build_otpauth_url(secret: str, *, email: str, issuer: str = "SalesOS") -> str:
     """Build the otpauth:// URL for QR code rendering (RFC 6238)."""
-    label = f"{issuer}:{email}"
+    from urllib.parse import quote
+
+    label = quote(f"{issuer}:{email}", safe="")
     return (
-        f"otpauth://totp/{label}?secret={secret}&issuer={issuer}&algorithm=SHA1&digits=6&period=30"
+        f"otpauth://totp/{label}?secret={secret}"
+        f"&issuer={quote(issuer, safe='')}&algorithm=SHA1&digits=6&period=30"
     )
 
 
@@ -179,6 +182,21 @@ def _decrypt_secret(stored: str) -> str:
     if stored.startswith(EnvelopeSecretStore.PREFIX):
         return get_envelope_store().decrypt(stored).value
     return base64.b64decode(stored.encode("ascii")).decode("ascii")
+
+
+def _migrate_legacy_seed(row) -> None:
+    """Re-encrypt a legacy base64 seed in place (caller flushes).
+
+    The lazy migration the docstring promised never happened: legacy
+    rows stayed plaintext-equivalent forever because verify never
+    rewrote them. Called only after a SUCCESSFUL verify, so a wrong
+    code cannot trigger writes.
+    """
+    from app.core.secrets import EnvelopeSecretStore
+
+    stored = row.totp_secret_encrypted or ""
+    if stored and not stored.startswith(EnvelopeSecretStore.PREFIX):
+        row.totp_secret_encrypted = _encrypt_secret(_decrypt_secret(stored))
 
 
 def _hash_backup_code(code: str) -> str:
@@ -370,6 +388,7 @@ async def confirm_mfa(
             )
         await _emit_security_event("mfa_confirm_failure", ip=ip, actor_user_id=user_id)
         raise PermissionDeniedError("invalid MFA code")
+    _migrate_legacy_seed(row)
     row.enabled_at = datetime.now(UTC)
     codes = _generate_backup_codes()
     row.backup_codes_hashes = [_hash_backup_code(c) for c in codes]
@@ -392,7 +411,11 @@ async def _verify_user_totp_counter(
     row = await _get_row(session, user_id)
     if row is None or row.enabled_at is None:
         return None
-    return _totp_counter_for_code(_decrypt_secret(row.totp_secret_encrypted), code)
+    counter = _totp_counter_for_code(_decrypt_secret(row.totp_secret_encrypted), code)
+    if counter is not None:
+        _migrate_legacy_seed(row)
+        await session.flush()
+    return counter
 
 
 async def _consume_backup_code(session: AsyncSession, user_id: uuid.UUID, code: str) -> bool:

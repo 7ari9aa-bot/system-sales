@@ -177,7 +177,9 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             </div>
           ))}
           <div className="hp-d-chips">
-            <span>{t("home.command.hero.orders")} <b className="num">{formatCount(today.orders)}</b></span>
+            {today.orders != null ? (
+              <span>{t("home.command.hero.orders")} <b className="num">{formatCount(today.orders)}</b></span>
+            ) : null}
             <span>{t("home.command.hero.aov")} <b className="num">{money(today.aov)}</b></span>
             {today.previous_same_time_net != null ? (
               <span>{t("home.command.hero.previous")} <b className="num">{money(today.previous_same_time_net)}</b></span>
@@ -236,14 +238,16 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
           />
           <div className="hp-d-chips">
             {peakHour ? <span>{hourLabel(peakHour.hour, lang)} <b className="num">{money(peakHour.net)}</b></span> : null}
-            <span>{t("home.command.hero.orders")} <b className="num">{formatCount(hourly.reduce((sum, row) => sum + num(row.orders), 0))}</b></span>
+            {today.orders != null ? (
+              <span>{t("home.command.hero.orders")} <b className="num">{formatCount(hourly.reduce((sum, row) => sum + num(row.orders), 0))}</b></span>
+            ) : null}
           </div>
           <div className="hp-d-hours">
             {[...hourly].sort((a, b) => num(a.hour) - num(b.hour)).map((row) => (
               <span key={row.hour} className={num(row.hour) === currentHour ? "is-now" : ""}>
                 <small>{hourLabel(row.hour, lang)}</small>
                 <b className="num">{abbrevNumber(row.net, lang)}</b>
-                <small className="num">{formatCount(row.orders)}</small>
+                {row.orders != null ? <small className="num">{formatCount(row.orders)}</small> : null}
               </span>
             ))}
           </div>
@@ -897,6 +901,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
       </section>
 
       <section className="hp-grid hp-row-3">
+        {today.orders != null ? (
         <Card
           icon={MonitorSmartphone}
           title={t("home.command.channels.title")}
@@ -937,6 +942,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             emptyLine(t, "home.command.channels.empty")
           )}
         </Card>
+        ) : null}
 
         {showAssistant ? (
           <Card

@@ -805,6 +805,39 @@ class MessageWorker(StreamWorker):
             message.error = f"blocked by messaging policy: {decision.reason}"
             raise PermanentError(decision.reason)
 
+        # §32 re-check at SEND time: consent was evaluated when the
+        # message was queued, but a STOP / revocation can land while it
+        # waits (backlog, retry, scheduled campaign). A queued marketing
+        # send — stamped purpose=marketing, or a template whose CURRENT
+        # category is MARKETING/unreadable (Meta reclassifies templates)
+        # — must still be consented at the moment it leaves, or it fails
+        # here instead of reaching someone who opted out.
+        is_marketing = (message.payload or {}).get("purpose") == "marketing"
+        if message.template_name and not is_marketing:
+            from app.modules.conversations.service import (
+                template_category,
+                template_needs_marketing_consent,
+            )
+
+            category = await template_category(
+                session, tenant_id, message.template_name, message.template_vars
+            )
+            is_marketing = template_needs_marketing_consent(category)
+        if is_marketing:
+            from app.core.consent import MARKETING_PURPOSE, evaluate_outbound_consent
+
+            consent = await evaluate_outbound_consent(
+                session,
+                tenant_id,
+                customer_id=conversation.customer_id,
+                channel=conversation.channel,
+                purpose=MARKETING_PURPOSE,
+            )
+            if not consent.allowed:
+                message.status = "failed"
+                message.error = f"blocked by marketing consent: {consent.reason}"
+                raise PermanentError(consent.reason)
+
         identity = (
             await session.execute(
                 select(CustomerIdentity).where(

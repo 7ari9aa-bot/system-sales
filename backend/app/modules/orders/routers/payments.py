@@ -102,7 +102,14 @@ async def list_order_payments(ctx: OrdersReadCtx, order_id: uuid.UUID):
     refunded = await OrderService.refunded_by_payment(
         ctx.session, ctx.tenant_id, [p.id for p in rows]
     )
-    return [_payment_out(p, refunded=refunded[p.id]) for p in rows]
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
+    out = [_payment_out(p, refunded=refunded[p.id]) for p in rows]
+    if not may_read_money:
+        for row in out:
+            row["amount"] = None
+            row["refunded"] = None
+            row["provider_ref"] = None
+    return out
 
 
 @router.get("/orders/{order_id}/status-history")

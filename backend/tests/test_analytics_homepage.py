@@ -75,6 +75,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             set(),
             {
                 "money": False,
+                "orders": False,
                 "shift": False,
                 "work": False,
                 "supplier_dues": False,
@@ -88,6 +89,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             ALL_PERMISSIONS,
             {
                 "money": True,
+                "orders": True,
                 "shift": True,
                 "work": True,
                 "supplier_dues": True,
@@ -103,6 +105,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             {"inventory:write"},
             {
                 "money": False,
+                "orders": False,
                 "shift": False,
                 "work": False,
                 "supplier_dues": False,
@@ -116,6 +119,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             {"finance:read"},
             {
                 "money": True,
+                "orders": False,
                 "shift": False,
                 "work": False,
                 "supplier_dues": False,
@@ -129,6 +133,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             {"customers:read"},
             {
                 "money": False,
+                "orders": False,
                 "shift": False,
                 "work": False,
                 "supplier_dues": False,

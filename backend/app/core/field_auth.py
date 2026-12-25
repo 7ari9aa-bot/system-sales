@@ -11,6 +11,7 @@ is NOT security (§12).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 # Fields that are PII — redacted for anyone without the pii:read permission.
@@ -113,3 +114,24 @@ def redact_order(
 ) -> dict[str, Any]:
     """Redact internal fields (cost, margin) from an order dict (§146)."""
     return redact_fields(order_dict, permission_codes=permission_codes)
+
+
+_PHONE_IN_TEXT = re.compile(r"(?<![\w.])\+?\d[\d\s\-()]{6,}\d(?![\w.])")
+
+
+def scrub_phone_text(value: object) -> str:
+    """Free text with phone-shaped runs removed (§146 for CSV/detail cells).
+
+    Export cells (activity subject/detail/before/after) are prose, not
+    fields: a customer phone typed into a note rode the CSV out for any
+    ``activity:export`` holder. Without ``pii:read`` the digits go; the
+    rest of the sentence stays readable. Short numbers (quantities,
+    order numbers under 8 digits) are not phones and survive.
+    """
+    text = "" if value is None else str(value)
+
+    def _hide(match: re.Match) -> str:
+        digits = re.sub(r"\D", "", match.group(0))
+        return "[phone hidden]" if len(digits) >= 8 else match.group(0)
+
+    return _PHONE_IN_TEXT.sub(_hide, text)

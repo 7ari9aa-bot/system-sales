@@ -300,7 +300,27 @@ REFUSED_DATA_CLASSES: Mapping[str, str] = {
 #: offer. A store the map gives no number for gets NO offered default here rather
 #: than an invented one — ``webhook_events`` is that store, so the door pre-fills
 #: nothing and the merchant must state the horizon.
-DEFAULT_RETENTION_DAYS: Mapping[str, int] = {AI_USAGE_DATA_CLASS: 390, "messages": 365}
+DEFAULT_RETENTION_DAYS: Mapping[str, int] = {
+    AI_USAGE_DATA_CLASS: 390,
+    "messages": 365,
+    "attachments": 365,
+    "webhook_events": 30,
+    "leads": 365,
+}
+
+#: Transient operational stores the PLATFORM ages out by default when the
+#: merchant never chose: raw webhook ingress is not business data anyone
+#: keeps, and indefinite retention of raw provider payloads (full message
+#: bodies, phone numbers) is the privacy hole. A merchant policy row —
+#: active OR paused — always wins over the default: choosing "paused"
+#: is an explicit decision to keep, and it is honoured. Business stores
+#: (messages/attachments/leads/ai_usage) get NO platform default:
+#: deleting a shop's history unasked is data loss, not privacy.
+PLATFORM_DEFAULT_RETENTION_DAYS: Mapping[str, int] = {"webhook_events": 30}
+
+#: Declared in docs/PII_DATA_MAP.md; executed by the retention sweep via
+#: the guarded purge function (DELETE is revoked from the app role).
+SECURITY_EVENTS_RETENTION_DAYS = 90
 DEFAULT_RETENTION_SOURCE = (
     "docs/PII_DATA_MAP.md — ai_usage: 13 months (=390 days, the partition drop "
     "floor); messages: policy (default 365d). Both rows say 'retention worker' "
@@ -998,11 +1018,18 @@ async def purge_row_store(
             {"tenant_id": str(tenant_id), "data_class": data_class},
         )
     ).first()
-    gate = evaluate_row_gate(
-        tenant_active=tenant_active,
-        retention_days=policy[0] if policy is not None else None,
-        status=policy[1] if policy is not None else None,
-    )
+    if policy is None and data_class in PLATFORM_DEFAULT_RETENTION_DAYS:
+        gate = evaluate_row_gate(
+            tenant_active=tenant_active,
+            retention_days=PLATFORM_DEFAULT_RETENTION_DAYS[data_class],
+            status=POLICY_ACTIVE,
+        )
+    else:
+        gate = evaluate_row_gate(
+            tenant_active=tenant_active,
+            retention_days=policy[0] if policy is not None else None,
+            status=policy[1] if policy is not None else None,
+        )
     if not gate.may_drop:
         logger.info(
             "retention.row_purge.blocked tenant=%s data_class=%s reason=%s",

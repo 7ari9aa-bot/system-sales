@@ -547,7 +547,7 @@ class AIGateway:
                         region=active_region or None,
                     )
                 if decision.redact_required:
-                    if _contains_nontext_media(msgs):
+                    if _contains_nontext_media(msgs) and decision.policy_id is not None:
                         # Text redaction cannot remove spoken PII, labels
                         # embedded in a photo, or the media itself. Do not
                         # send any multimodal payload under a policy that
@@ -568,6 +568,23 @@ class AIGateway:
                         data_class=active_class,
                         region=active_region or None,
                     )
+                    if (
+                        not decision.allowed
+                        and decision.policy_id is None
+                        and _contains_nontext_media(msgs)
+                    ):
+                        # Text is redacted; what remains restricted is the
+                        # media itself, governed under the no-policy
+                        # default by scan + signed URL, not refusal. An
+                        # explicit redaction policy still blocks above.
+                        from app.modules.ai.policy import PolicyDecision
+
+                        decision = PolicyDecision(
+                            allowed=True,
+                            reason="no policy; text redacted, scan-cleared media allowed",
+                            redact_required=False,
+                            policy_id=None,
+                        )
                     logger.info(
                         "ai.provider_redaction_applied tenant=%s provider=%s "
                         "class_before=%s class_after=%s allowed=%s",

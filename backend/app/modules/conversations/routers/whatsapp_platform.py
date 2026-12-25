@@ -366,6 +366,52 @@ async def marketing_send(
         raise ConflictError(
             "Marketing Messages is not onboarded for this account in WhatsApp Manager"
         )
+    # §32: this endpoint sends a MARKETING template to a raw phone number,
+    # bypassing the conversation doors — so it must run the same consent
+    # gate itself. The number resolves to a customer through the WhatsApp
+    # identity (or the customer phone); no customer, or no granted
+    # marketing consent on WhatsApp, means no send. Fail closed.
+    import re as _re
+
+    from app.core.consent import MARKETING_PURPOSE, evaluate_outbound_consent
+
+    digits = _re.sub(r"\D", "", body.to)
+    customer_id = (
+        await ctx.session.execute(
+            text(
+                "SELECT customer_id FROM customer_identities "
+                "WHERE tenant_id = :t AND channel = 'whatsapp' "
+                "AND regexp_replace(external_id, '\\D', '', 'g') = :digits "
+                "LIMIT 1"
+            ),
+            {"t": ctx.tenant_id, "digits": digits},
+        )
+    ).scalar_one_or_none()
+    if customer_id is None:
+        customer_id = (
+            await ctx.session.execute(
+                text(
+                    "SELECT id FROM customers WHERE tenant_id = :t "
+                    "AND deleted_at IS NULL "
+                    "AND regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') = :digits "
+                    "LIMIT 1"
+                ),
+                {"t": ctx.tenant_id, "digits": digits},
+            )
+        ).scalar_one_or_none()
+    if customer_id is None:
+        raise ConflictError(
+            "no customer on file for that number — marketing needs recorded consent"
+        )
+    consent = await evaluate_outbound_consent(
+        ctx.session,
+        ctx.tenant_id,
+        customer_id=customer_id,
+        channel="whatsapp",
+        purpose=MARKETING_PURPOSE,
+    )
+    if not consent.allowed:
+        raise ConflictError(consent.reason)
     result = await WhatsAppPlatformClient().send_marketing_template(
         credentials,
         to=body.to,

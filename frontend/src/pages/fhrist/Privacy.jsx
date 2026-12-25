@@ -3,21 +3,37 @@ import { LockKeyhole, BarChart3, Server, ShieldCheck } from 'lucide-react'
 import { c, DetailHero, SectionIntro, DetailPoints, FeatureGrid } from '@/components/fihrist/Shared'
 
 const dataPoints = [
-  { title: c('بيانات الحساب', 'Account data'), body: c('الاسم، البريد المهني، الدور، الإعدادات.', 'Name, work email, role, settings.') },
-  { title: c('بيانات المحادثات', 'Conversation data'), body: c('الرسائل، المرفقات، حالة التسليم، الطوابع الزمنية.', 'Messages, attachments, delivery status, timestamps.') },
-  { title: c('بيانات الاستخدام', 'Usage data'), body: c('تسجيلات الدخول، العمليات المنفذة، مؤشرات الأداء.', 'Logins, operations performed, performance metrics.') },
+  { title: c('بيانات الحساب والأمان', 'Account & security data'), body: c('الاسم، البريد المهني، الدور، الإعدادات، سجل الدخول والأحداث الأمنية، وأسرار التحقق بخطوتين مشفّرة.', 'Name, work email, role, settings, login and security events, and encrypted two-factor secrets.') },
+  { title: c('بيانات عملاء المحل وطلباتهم', 'Shop customer & order data'), body: c('أسماء العملاء وأرقامهم وبريدهم وعناوين الشحن وطلباتهم ومدفوعاتهم وملاحظات الفريق عنهم.', 'Customer names, phone numbers, emails, shipping addresses, orders, payments, and team notes about them.') },
+  { title: c('المحادثات والوسائط والصوت', 'Conversations, media & voice'), body: c('الرسائل والمرفقات والصور التي يرسلها العملاء والتسجيلات الصوتية ونصوصها المفرّغة وحالة التسليم.', 'Messages, attachments, customer-sent images, voice recordings and their transcripts, and delivery status.') },
+  { title: c('زوار محادثة الموقع', 'Website-chat visitors'), body: c('رمز جلسة يُحفظ في متصفح الزائر، وبيانات التعريف التي يكتبها (الاسم/الهاتف/البريد)، ورسائله، وعنوان IP لمنع الإساءة.', 'A session token stored in the visitor browser, the intro details they type (name/phone/email), their messages, and IP address for abuse prevention.') },
+  { title: c('بيانات الاستخدام', 'Usage data'), body: c('العمليات المنفذة داخل النظام وسجل التدقيق ومؤشرات الأداء.', 'Operations performed in the system, the audit log, and performance metrics.') },
+]
+
+const processorPoints = [
+  { title: c('قنوات المراسلة', 'Messaging channels'), body: c('Meta (واتساب/فيسبوك/إنستجرام) وTelegram لاستقبال وإرسال رسائل القنوات التي يربطها المحل.', 'Meta (WhatsApp/Facebook/Instagram) and Telegram to receive and send messages on channels the shop connects.') },
+  { title: c('مزودو الذكاء الاصطناعي', 'AI providers'), body: c('مزودو نماذج اللغة والرؤية والصوت الذين يختارهم المحل أو المنصة لتشغيل المساعد والرد الآلي وتفريغ الصوت. تُحجب البيانات الحساسة قبل الإرسال وفق سياسة المحل.', 'Language, vision, and voice model providers chosen by the shop or platform to run the assistant, auto-replies, and transcription. Sensitive data is redacted before sending under the shop policy.') },
+  { title: c('الاستضافة والتخزين والبريد', 'Hosting, storage & email'), body: c('مزودو الاستضافة وقاعدة البيانات وتخزين الملفات، وخدمة إرسال البريد لرسائل الحساب والتنبيهات.', 'Hosting, database, and file-storage providers, and an email delivery service for account and notification mail.') },
+  { title: c('الدفع', 'Payments'), body: c('عند تفعيل اشتراكات مدفوعة، يعالج مزود دفع خارجي بيانات البطاقة؛ لا نحفظ أرقام البطاقات عندنا.', 'When paid subscriptions are enabled, an external payment provider processes card data; we do not store card numbers.') },
+]
+
+const retentionPoints = [
+  { title: c('بيانات عابرة', 'Transient data'), body: c('حمولات الويبهوك الخام تُحذف بعد 30 يومًا افتراضيًا، والأحداث الأمنية بعد 90 يومًا، ورموز الجلسات المنتهية بعد 30 يومًا من انتهائها.', 'Raw webhook payloads are deleted after 30 days by default, security events after 90 days, and expired session tokens 30 days after expiry.') },
+  { title: c('بيانات المحل', 'Shop business data'), body: c('الرسائل والمرفقات والعملاء والطلبات تبقى ما دام حساب المحل قائمًا، أو حتى يضبط المحل مدة احتفاظ أقصر في إعدادات الخصوصية.', 'Messages, attachments, customers, and orders stay while the shop account exists, or until the shop sets a shorter retention period in privacy settings.') },
+  { title: c('السجلات المالية', 'Financial records'), body: c('عند حذف عميل تُمحى هويته وبيانات تواصله، وتبقى مجاميع الطلبات والقيود المالية مجهّلة للمدة التي يفرضها القانون الضريبي.', 'When a customer is deleted their identity and contact data are erased; order totals and financial entries remain anonymised for the period tax law requires.') },
+  { title: c('نسخ التصدير', 'Export copies'), body: c('ملفات تصدير بيانات المحل تُحذف بعد 30 يومًا من إنشائها، وروابط تحميل الوسائط تنتهي خلال 7 أيام.', 'Shop data export files are deleted 30 days after creation, and media download links expire within 7 days.') },
 ]
 
 const usageFeatures = [
   { icon: Server, title: c('لتقديم الخدمة', 'To provide the service'), body: c('تشغيل الصندوق والمتابعة والسياق وكل ما يراه فريقك.', 'Running the inbox, follow-up, context, and everything your team sees.') },
-  { icon: BarChart3, title: c('للتحسين', 'To improve'), body: c('فهم ما يعمل وما لا يعمل في المنتج — من بيانات الاستخدام فقط.', 'Understanding what works and what doesn\'t—from usage data only.') },
+  { icon: BarChart3, title: c('للتحسين', 'To improve'), body: c('فهم ما يعمل وما لا يعمل في المنتج من بيانات الاستخدام ومؤشرات الأداء.', 'Understanding what works and what doesn\'t, from usage and performance data.') },
   { icon: ShieldCheck, title: c('لا للبيع', 'Never for sale'), body: c('لا نبيع بياناتك لأي طرف خارجي. ليست جزءًا من نموذجنا.', 'We never sell your data to any third party. It\'s not part of our model.') },
 ]
 
 const rightsPoints = [
-  { title: c('الوصول', 'Access'), body: c('اطلب نسخة كاملة من بياناتك في أي وقت.', 'Request a full copy of your data at any time.') },
-  { title: c('التصدير', 'Export'), body: c('صدّر بياناتك بصيغة قابلة للنقل (JSON / CSV).', 'Export your data in a portable format (JSON / CSV).') },
-  { title: c('الحذف', 'Deletion'), body: c('احذف حسابك وكل بياناتك نهائيًا عند الطلب.', 'Delete your account and all your data permanently on request.') },
+  { title: c('الوصول والتصدير', 'Access & export'), body: c('اطلب نسخة من بياناتك بصيغة قابلة للنقل (JSON / CSV)؛ قد تُحجب أسرار الأمان وبيانات أطراف أخرى.', 'Request a copy of your data in a portable format (JSON / CSV); security secrets and other people\'s data may be withheld.') },
+  { title: c('التصحيح', 'Rectification'), body: c('اطلب تصحيح بيانات غير دقيقة تخصك.', 'Ask for inaccurate data about you to be corrected.') },
+  { title: c('الحذف', 'Deletion'), body: c('احذف بياناتك الشخصية عند الطلب؛ تبقى السجلات المالية مجهّلة للمدة القانونية كما في قسم الاحتفاظ.', 'Delete your personal data on request; financial records remain anonymised for the legal period, as in the retention section.') },
 ]
 
 const metaPoints = [
@@ -40,14 +56,14 @@ export default function Privacy({ locale }) {
       />
       <div className="container" style={{ paddingBottom: '8px' }}>
         <p style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
-          {locale === 'ar' ? 'آخر تحديث: 9 ديسمبر 2026' : 'Last updated: 9 December 2026'}
+          {locale === 'ar' ? 'آخر تحديث: 25 ديسمبر 2026' : 'Last updated: 25 December 2026'}
         </p>
       </div>
       <section className="section">
         <div className="container">
           <SectionIntro
             kicker={tx(c('ما نجمعه', 'What we collect'), locale)}
-            title={tx(c('ثلاثة أنواع من البيانات.', 'Three types of data.'), locale)}
+            title={tx(c('أنواع البيانات التي نعالجها.', 'The data we process.'), locale)}
             body={tx(c('شفافية كاملة: ما نجمعه، ولماذا، وكم يبقى.', 'Full transparency: what we collect, why, and how long it stays.'), locale)}
           />
           <DetailPoints points={dataPoints} locale={locale} />
@@ -66,9 +82,29 @@ export default function Privacy({ locale }) {
       <section className="section">
         <div className="container">
           <SectionIntro
+            kicker={tx(c('من يعالج البيانات معنا', 'Who processes data with us'), locale)}
+            title={tx(c('مزودون نعتمد عليهم لتشغيل الخدمة.', 'Providers we rely on to run the service.'), locale)}
+            body={tx(c('لا نبيع البيانات. هؤلاء المزودون يعالجونها فقط لتقديم الخدمة للمحل.', 'We never sell data. These providers process it only to deliver the service to the shop.'), locale)}
+          />
+          <DetailPoints points={processorPoints} locale={locale} />
+        </div>
+      </section>
+      <section className="section section-features">
+        <div className="container">
+          <SectionIntro
+            kicker={tx(c('الاحتفاظ', 'Retention'), locale)}
+            title={tx(c('كم تبقى البيانات؟', 'How long data stays.'), locale)}
+            body={tx(c('مدد افتراضية للبيانات العابرة، وضبط المحل لبياناته.', 'Default periods for transient data; the shop controls its own.'), locale)}
+          />
+          <DetailPoints points={retentionPoints} locale={locale} />
+        </div>
+      </section>
+      <section className="section">
+        <div className="container">
+          <SectionIntro
             kicker={tx(c('حقوقك', 'Your rights'), locale)}
             title={tx(c('بياناتك تحت سيطرتك.', 'Your data, your control.'), locale)}
-            body={tx(c('ثلاث حقوق أساسية: الوصول، التصدير، والحذف.', 'Three fundamental rights: access, export, and deletion.'), locale)}
+            body={tx(c('الوصول والتصدير والتصحيح والحذف.', 'Access, export, rectification, and deletion.'), locale)}
           />
           <DetailPoints points={rightsPoints} locale={locale} />
         </div>

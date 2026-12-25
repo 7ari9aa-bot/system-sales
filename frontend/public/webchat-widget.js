@@ -34,6 +34,7 @@
       csatTitle: "قيّم المحادثة", csatSub: "رأيك بيفرق معانا.", csatComment: "تعليق (اختياري)",
       csatSend: "ابعت التقييم", csatThanks: "شكرًا على تقييمك ⭐",
       file: "ملف", read: "تمت القراءة", sent: "تم الإرسال", typing: "بيكتب…",
+      privacy: "بنحفظ رمز جلسة في متصفحك عشان المحادثة تكمل، وبيانات التعريف اللي تكتبها ورسائلك عند المحل. عنوان IP بيُستخدم لمنع الإساءة.",
     },
     en: {
       chat: "Shop chat", sub: "Ask us anything, we reply here",
@@ -51,6 +52,7 @@
       csatTitle: "Rate this chat", csatSub: "Your opinion matters to us.", csatComment: "Comment (optional)",
       csatSend: "Send rating", csatThanks: "Thanks for your rating ⭐",
       file: "File", read: "Read", sent: "Sent", typing: "typing…",
+      privacy: "We store a session token in your browser so the chat can continue; your intro details and messages are kept by the shop. Your IP address is used to prevent abuse.",
     },
   }[lang];
 
@@ -63,6 +65,16 @@
     badge = $("badge"), teaser = $("teaser"), typingEl = $("typing"),
     fileInput = $("file"), chip = $("attach-chip");
   $("shop-sub").textContent = STR.sub;
+  var privacyNote = $("privacy-note");
+  if (privacyNote) {
+    privacyNote.textContent = STR.privacy + " ";
+    var privacyLink = document.createElement("a");
+    privacyLink.href = "/privacy";
+    privacyLink.target = "_blank";
+    privacyLink.rel = "noopener";
+    privacyLink.textContent = lang === "en" ? "Privacy policy" : "سياسة الخصوصية";
+    privacyNote.appendChild(privacyLink);
+  }
   bubble.setAttribute("aria-label", STR.chat);
   panel.setAttribute("aria-label", STR.chat);
   input.placeholder = STR.placeholder;

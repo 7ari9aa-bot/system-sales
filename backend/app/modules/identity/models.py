@@ -282,7 +282,8 @@ class UserMfaSecret(TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), unique=True
     )
-    # base64 of the base32 secret — envelope encryption lands with the §68/69 work.
+    # Envelope-encrypted base32 TOTP seed (§68); legacy base64 rows are
+    # re-encrypted on first successful verify (core/mfa.py).
     totp_secret_encrypted: Mapped[str] = mapped_column(String(255))
     enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     backup_codes_hashes: Mapped[list] = mapped_column(JSONB, server_default="[]")

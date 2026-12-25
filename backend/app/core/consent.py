@@ -279,17 +279,17 @@ _OPT_OUT_PHRASES = frozenset(
         "ما تبعتش",
     }
 )
+# Deliberately NOT "start" / "ابدأ" / "الاشتراك": those are how a customer
+# opens a conversation or names a subscription they are asking about, not
+# agreement to marketing. Treating them as opt-in manufactured consent
+# (the fake-consent START bug). Only an explicit subscribe/opt-in counts.
 _OPT_IN_PHRASES = frozenset(
     {
-        "start",
         "subscribe",
         "opt in",
         "opt-in",
         "اشترك",
-        "الاشتراك",
         "تفعيل الاشتراك",
-        "ابدأ",
-        "ابدا",
     }
 )
 _EDGE_NOISE = re.compile(r"^[\s.!؟?،,؛:«»\"']+|[\s.!؟?،,؛:«»\"']+$")
@@ -331,7 +331,15 @@ async def record_customer_consent_signal(
         session, tenant_id, customer_id=customer_id, channel=channel, purpose=MARKETING_PURPOSE
     )
     if signal == "revoked" and not current.allowed:
-        return None  # already not consented; nothing to revoke
+        # A STOP with no grant on record still lands as a suppression:
+        # otherwise a later staff-side grant, recorded in ignorance of
+        # the STOP, silently re-enables marketing to someone who opted
+        # out. Only an already-recorded revocation dedupes.
+        latest = await _latest_consent_status(
+            session, tenant_id, customer_id=customer_id, channel=channel, purpose=MARKETING_PURPOSE
+        )
+        if latest == "revoked":
+            return None
     if signal == "granted" and current.allowed:
         return None
     await session.execute(

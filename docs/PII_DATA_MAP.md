@@ -23,10 +23,10 @@ deletion/retention behavior. Deletion propagation order follows §172.
 | Logs (structlog) | no raw PII by default | minimal | short | request_id correlation only |
 | `integrations.credentials` | channel tokens / secrets | sensitive / creds | life of integration | encrypted via EnvelopeSecretStore; cascade on integration delete |
 | `model_configs` | tenant provider keys | sensitive / creds | life of tenant | encrypted via EnvelopeSecretStore; deleted on tenant offboarding |
-| `security_events` | actor ID, IP, user-agent | security audit | 90 days declared | **not purged today** — no purge path exists (the table is outside the retention allowlist); recorded so the gap is visible; no raw passwords ever recorded |
-| `webhook_events` | raw provider payload | transient external | 30 days / policy | retention worker purge |
+| `security_events` | actor ID, IP, user-agent | security audit | 90 days | retention worker via guarded `purge_expired_security_events` (fe2026122503); no raw passwords ever recorded |
+| `webhook_events` | raw provider payload | transient external | 30 days platform default / merchant policy wins | retention worker purge |
 | `user_mfa_secrets` | TOTP seeds, backup codes | sensitive / auth | life of user | encrypted at rest; hard-deleted on MFA disable or user delete |
-| `refresh_tokens` | token hashes, family | auth transient | expires_at | revoked on logout; expired rows are refused at verify but **not deleted today** — no purge path exists |
+| `refresh_tokens` | token hashes, family | auth transient | expires_at | revoked on logout; dead rows deleted by retention worker 30 days after revoke/expiry |
 
 ## Deletion propagation order (§172)
 1. customers tombstone (this service)

@@ -956,14 +956,65 @@ async def record_data_export(
         export = await OffboardingWorker.export_data(session, tenant_id)
     directory = _export_storage_dir(storage_dir)
     directory.mkdir(parents=True, exist_ok=True)
+    # Exports are full-tenant PII dumps: owner-only permissions, an
+    # expiry the sweep enforces (EXPORT_RETENTION_DAYS), and an audit
+    # row — previously the file sat plaintext forever, unrecorded.
+    try:
+        directory.chmod(0o700)
+    except OSError:
+        pass
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = directory / f"tenant-{tenant_id}_{stamp}_{uuid.uuid4().hex[:8]}.json"
     path.write_text(json.dumps(export, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
     now = datetime.now(UTC)
     tenant.data_export_path = str(path)
     tenant.data_exported_at = now
     await session.flush()
+    from app.core.audit import write_audit_row
+
+    await write_audit_row(
+        session,
+        tenant_id,
+        None,
+        action="tenant.data_export_recorded",
+        resource_type="tenant",
+        resource_id=str(tenant_id),
+        after={
+            "export_path": str(path),
+            "expires_after_days": EXPORT_RETENTION_DAYS,
+            "counts": export.get("counts") if isinstance(export, dict) else None,
+        },
+    )
     return str(path)
+
+
+#: A recorded export is a download copy, not an archive: the sweep
+#: deletes export files older than this (the offboarding window is 30d).
+EXPORT_RETENTION_DAYS = 30
+
+
+def sweep_expired_export_files(storage_dir=None, *, now=None) -> list[str]:
+    """Delete tenant export files past EXPORT_RETENTION_DAYS. Returns removed paths."""
+    from datetime import timedelta
+
+    directory = _export_storage_dir(storage_dir)
+    if not directory.is_dir():
+        return []
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=EXPORT_RETENTION_DAYS)
+    removed: list[str] = []
+    for path in directory.glob("tenant-*.json"):
+        try:
+            modified = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+            if modified < cutoff:
+                path.unlink()
+                removed.append(str(path))
+        except OSError:
+            continue
+    return removed
 
 
 async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict[str, int]:
@@ -1016,6 +1067,8 @@ __all__ = [
     "delete_order",
     "delete_tenant",
     "record_data_export",
+    "sweep_expired_export_files",
+    "EXPORT_RETENTION_DAYS",
     "resolved_manifest",
     "tenant_scoped_tables",
     "verify_no_orphans",

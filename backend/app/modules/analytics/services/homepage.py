@@ -74,6 +74,10 @@ def section_gates(permissions: Collection[str] | None) -> dict[str, bool]:
     purchasing = bool(held & _PURCHASING_PERMISSIONS)
     return {
         "money": "finance:read" in held,
+        # Order activity itself (counts, hourly/channel order volumes,
+        # sale/return timeline) is orders data: without orders:read it
+        # is null/absent, not a live feed for any analytics:read login.
+        "orders": "orders:read" in held,
         "shift": "orders:read" in held,
         "work": "orders:read" in held,
         "supplier_dues": purchasing,
@@ -146,6 +150,7 @@ async def _today(
     now: datetime,
     local_now: datetime,
     show_money: bool,
+    show_orders: bool = True,
 ) -> dict:
     gross, refunded, orders = await _summary_aggregates(
         session, tenant_id, since=today_start, until=now
@@ -209,7 +214,7 @@ async def _today(
                 "gross": _m(hour_gross) if show_money else None,
                 "refunded": _m(hour_refunded) if show_money else None,
                 "net": _m(hour_net) if show_money else None,
-                "orders": orders_by_hour.get(hour, 0),
+                "orders": orders_by_hour.get(hour, 0) if show_orders else None,
             }
         )
 
@@ -270,8 +275,8 @@ async def _today(
         "gross": _m(gross) if show_money else None,
         "refunded": _m(refunded) if show_money else None,
         "net": _m(net) if show_money else None,
-        "orders": orders,
-        "paid_orders": paid_orders,
+        "orders": orders if show_orders else None,
+        "paid_orders": paid_orders if show_orders else None,
         # Net average PAID invoice: the hero is money taken net of
         # refunds, so its divisor is the invoices money arrived for —
         # never placed-but-unpaid orders (see paid_orders above).
@@ -282,7 +287,7 @@ async def _today(
         "channels": [
             {
                 "channel": row.channel,
-                "orders": int(row.orders or 0),
+                "orders": int(row.orders or 0) if show_orders else None,
                 "net": _m(row.net) if show_money else None,
             }
             for row in channel_rows
@@ -845,6 +850,7 @@ async def _timeline(
     now: datetime,
     include_receipts: bool,
     show_money: bool = True,
+    include_orders: bool = True,
 ) -> list[dict]:
     """Today's latest money events, newest first.
 
@@ -853,20 +859,22 @@ async def _timeline(
     Receipts are posted goods receipts at their received value, and only
     under the purchasing gate.
     """
-    branches = [
-        f"""
+    branches = []
+    if include_orders:
+        branches += [
+            f"""
         SELECT g.at AS at, 'sale' AS kind, g.amount AS amount, o.number AS label
           FROM (SELECT * FROM ({_GROSS_MONEY_SQL}) x
                  ORDER BY at DESC LIMIT {TIMELINE_LIMIT}) g
           LEFT JOIN orders o ON o.id = g.order_id AND o.tenant_id = :tenant_id
         """,
-        f"""
+            f"""
         SELECT r.at AS at, 'return' AS kind, -r.amount AS amount, o.number AS label
           FROM (SELECT * FROM ({_REFUNDED_MONEY_SQL}) x
                  ORDER BY at DESC LIMIT {TIMELINE_LIMIT}) r
           LEFT JOIN orders o ON o.id = r.order_id AND o.tenant_id = :tenant_id
         """,
-    ]
+        ]
     if include_receipts:
         branches.append(
             f"""
@@ -891,6 +899,8 @@ async def _timeline(
             ) receipts
             """
         )
+    if not branches:
+        return []
     rows = (
         await session.execute(
             text(
@@ -976,6 +986,7 @@ async def homepage(
         now=now,
         local_now=local_now,
         show_money=gates["money"],
+        show_orders=gates["orders"],
     )
     first_day = await _first_day(session, tenant_id)
     shift = await _shift(session, tenant_id, show_money=gates["money"]) if gates["shift"] else None
@@ -1019,6 +1030,7 @@ async def homepage(
         now=now,
         include_receipts=gates["receipt_events"],
         show_money=gates["money"],
+        include_orders=gates["orders"],
     )
 
     return {

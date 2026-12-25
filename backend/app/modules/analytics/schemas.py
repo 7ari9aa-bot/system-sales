@@ -476,14 +476,14 @@ class HomepageHourOut(BaseModel):
     gross: MoneyStr | None
     refunded: MoneyStr | None
     net: MoneyStr | None
-    orders: int
+    orders: int | None
 
 
 class HomepageChannelOut(BaseModel):
     """Today's orders and net money for one channel ('unknown' = unrecorded)."""
 
     channel: str
-    orders: int
+    orders: int | None
     net: MoneyStr | None
 
 
@@ -497,13 +497,15 @@ class HomepageTodayOut(BaseModel):
     the analytics revenue definitions.
     """
 
-    # Shop money: null without finance:read (orders still counted).
+    # Shop money: null without finance:read. Order counts: null
+    # without orders:read (order activity is orders data).
     gross: MoneyStr | None
     refunded: MoneyStr | None
     net: MoneyStr | None
-    orders: int
-    paid_orders: int = Field(
-        description="Distinct orders money arrived for today (till receipt or captured payment)."
+    orders: int | None
+    paid_orders: int | None = Field(
+        description="Distinct orders money arrived for today (till receipt or captured "
+        "payment); null without orders:read."
     )
     aov: MoneyStr | None
     previous_same_time_net: MoneyStr | None

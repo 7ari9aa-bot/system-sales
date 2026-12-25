@@ -29,7 +29,7 @@ import base64
 import json
 import logging
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import Enum
 from uuid import UUID
@@ -171,6 +171,56 @@ class RetentionWorker(StreamWorker):
             media_failed.extend(result.get("media_objects_failed") or [])
             policy.last_run_at = now
             applied += 1
+
+        # Platform-default transient stores (raw webhook ingress) sweep
+        # even when the merchant never chose a policy — indefinite raw
+        # payload retention is the privacy hole, and the gate in
+        # purge_row_store still honours an explicit paused/active row.
+        from app.modules.analytics.retention import PLATFORM_DEFAULT_RETENTION_DAYS
+
+        chosen = {policy.data_class for policy in policies}
+        for data_class in PLATFORM_DEFAULT_RETENTION_DAYS:
+            if data_class in chosen:
+                continue
+            result = await purge_row_store(session, tenant_id, data_class, now=now)
+            if result["skipped_reason"]:
+                skipped.append(
+                    {"data_class": data_class, "reason": result["skipped_reason"]}
+                )
+            else:
+                deleted[data_class] = deleted.get(data_class, 0) + int(result["deleted"])
+                applied += 1
+
+        # Declared-but-never-purged transient auth/security stores
+        # (docs/PII_DATA_MAP.md): security events past 90 days via the
+        # guarded purge function (DELETE is revoked from the app role),
+        # dead refresh tokens past 30 days (the purge RLS policy admits
+        # only dead tokens). Both report, never swallow.
+        from sqlalchemy import text as _text
+
+        try:
+            purged_security = (
+                await session.execute(
+                    _text(
+                        "SELECT public.purge_expired_security_events("
+                        "CAST(:t AS uuid), 90)"
+                    ),
+                    {"t": str(tenant_id)},
+                )
+            ).scalar()
+            deleted["security_events"] = int(purged_security or 0)
+        except Exception as exc:  # function lands with fe2026122503
+            logger.warning("retention.security_purge_unavailable error=%s", exc)
+            skipped.append({"data_class": "security_events", "reason": "purge_unavailable"})
+        result = await session.execute(
+            _text(
+                "DELETE FROM refresh_tokens WHERE tenant_id = CAST(:t AS uuid) "
+                "AND (revoked_at IS NOT NULL OR expires_at < now()) "
+                "AND COALESCE(revoked_at, expires_at) < now() - interval '30 days'"
+            ),
+            {"t": str(tenant_id)},
+        )
+        deleted["refresh_tokens"] = int(result.rowcount or 0)
 
         return {
             "policies": applied,
@@ -369,8 +419,10 @@ class OffboardingWorker:
             except TypeError:
                 return str(value)
 
+        # audit_logs is INCLUDED: an export that omits the audit trail
+        # cannot prove what happened to the data. Its before/after JSON
+        # passes the same recursive secret scrub as every other table.
         excluded_tables = {
-            "audit_logs",
             "idempotency_keys",
             "outbox_events",
             "password_reset_tokens",
@@ -389,7 +441,27 @@ class OffboardingWorker:
             "private_key",
             "api_key",
             "signing_key",
+            "hash",
+            "pin",
         )
+
+        def scrub_secrets(value):
+            """Recursively drop secret-shaped keys inside JSONB values.
+
+            Column-name filtering alone missed the real leak: channel
+            tokens live inside integrations.config / model_configs
+            JSON, under keys like access_token — the column is named
+            "config", so the whole blob exported verbatim.
+            """
+            if isinstance(value, dict):
+                return {
+                    key: scrub_secrets(item)
+                    for key, item in value.items()
+                    if not any(f in str(key).lower() for f in protected_fragments)
+                }
+            if isinstance(value, list):
+                return [scrub_secrets(item) for item in value]
+            return value
 
         tenant = (
             await session.execute(
@@ -438,10 +510,41 @@ class OffboardingWorker:
             statement = select(*allowed_columns).where(table.c.tenant_id == tenant_id)
             rows = (await session.execute(statement)).mappings().all()
             export[table.name] = [
-                {column: json_value(value) for column, value in row.items()} for row in rows
+                {column: scrub_secrets(json_value(value)) for column, value in row.items()}
+                for row in rows
             ]
             if removed_columns:
                 redacted[table.name] = removed_columns
+
+        # Media manifest: every attachment object this tenant owns, with
+        # a 7-day signed URL (the storage ceiling) so the export is
+        # actually portable instead of pointing at a bucket the tenant
+        # is about to lose. Keys whose URL cannot be minted are listed
+        # with url=None — visible, never silently dropped.
+        media_manifest: list[dict] = []
+        media_manifest_expires_at = (datetime.now(UTC) + timedelta(days=7)).isoformat()
+        try:
+            from app.core.storage import get_storage
+
+            storage = get_storage()
+            for row in export.get("attachments", []):
+                key = row.get("storage_key")
+                if not key:
+                    continue
+                try:
+                    url = storage.signed_url(key, expires_in=7 * 24 * 60 * 60)
+                except Exception:  # noqa: BLE001 - listed below, not hidden
+                    url = None
+                media_manifest.append(
+                    {
+                        "attachment_id": row.get("id"),
+                        "storage_key": key,
+                        "mime_type": row.get("mime_type"),
+                        "signed_url": url,
+                    }
+                )
+        except Exception:  # noqa: BLE001 - manifest stays empty + honest
+            media_manifest = []
 
         data = {
             "tenant": {
@@ -473,7 +576,12 @@ class OffboardingWorker:
             },
             "redacted_fields": redacted,
             "omitted_tables": sorted(excluded_tables),
-            "media_content": "metadata_only; binary objects remain in configured object storage",
+            "media_content": (
+                "metadata + media_manifest with short-lived signed URLs; "
+                "download binaries before media_manifest_expires_at"
+            ),
+            "media_manifest": media_manifest,
+            "media_manifest_expires_at": media_manifest_expires_at,
             "data": data,
         }
 
@@ -506,6 +614,18 @@ class OffboardingWorker:
                 .scalars()
                 .all()
             )
+
+        # Export files expire even when no tenant is due for purge.
+        try:
+            from app.modules.identity.services.offboarding import (
+                sweep_expired_export_files,
+            )
+
+            removed_exports = sweep_expired_export_files()
+            if removed_exports:
+                logger.info("offboarding.expired_exports_removed count=%d", len(removed_exports))
+        except Exception:  # noqa: BLE001 - never blocks the purge sweep
+            logger.exception("offboarding.export_sweep_failed")
 
         purged = 0
         for tenant_id in tenant_ids:

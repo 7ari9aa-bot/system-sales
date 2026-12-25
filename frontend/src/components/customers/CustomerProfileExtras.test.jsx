@@ -34,7 +34,7 @@ test("consent fetch failure: switches disabled, unknown, retry recovers", async 
       attempt += 1;
       if (attempt === 1) return Promise.reject(new Error("الخادم مش بيرد"));
       return Promise.resolve([
-        { id: "k-1", channel: "whatsapp", purpose: "service_messages", status: "granted" },
+        { id: "k-1", channel: "whatsapp", purpose: "marketing", status: "granted" },
       ]);
     }
     return Promise.reject(new Error(`unexpected ${path}`));
@@ -43,13 +43,13 @@ test("consent fetch failure: switches disabled, unknown, retry recovers", async 
 
   expect(await screen.findByText("الخادم مش بيرد")).toBeTruthy();
   const switches = screen.getAllByRole("switch");
-  expect(switches.length).toBe(4);
+  expect(switches.length).toBe(2) // only gate-enforced switches (marketing + ai_processing);
   for (const sw of switches) expect(sw.disabled).toBe(true);
   expect(screen.getAllByText(/غير معروف/).length).toBeGreaterThan(0);
 
   fireEvent.click(screen.getByRole("button", { name: "إعادة المحاولة" }));
 
-  const service = await screen.findByRole("switch", { name: /تذكيرات ورسائل خدمة/ });
+  const service = await screen.findByRole("switch", { name: /عروض وتسويق/ });
   await vi.waitFor(() => expect(service.disabled).toBe(false));
   expect(service.getAttribute("aria-checked")).toBe("true");
 });

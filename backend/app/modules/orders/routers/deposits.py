@@ -70,12 +70,16 @@ async def create_deposit_policy(body: DepositPolicyCreateRequest, ctx: DepositSe
 async def get_order_deposit(ctx: OrdersReadCtx, order_id: uuid.UUID):
     """Preview stored order amounts under today's policy, not a frozen customer quote."""
     preview = await DepositService.preview_deposit(ctx.session, ctx.tenant_id, order_id)
+    # Deposit values are orders:money; orders:read learns only that a
+    # deposit rule exists (type/version), not what was/to be collected.
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
     return {
         "order_id": str(preview["order_id"]),
         "currency": preview["currency"],
         "grand_total": str(preview["grand_total"]),
-        "deposit": str(preview["deposit"]),
-        "remaining_balance": str(preview["remaining_balance"]),
+        "deposit": str(preview["deposit"]) if may_read_money else None,
+        "remaining_balance": str(preview["remaining_balance"]) if may_read_money else None,
+        "money_redacted": not may_read_money,
         "policy_version": preview["policy_version"],
         "deposit_type": preview["deposit_type"],
     }

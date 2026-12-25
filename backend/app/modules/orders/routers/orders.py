@@ -114,6 +114,8 @@ async def list_orders(
     # the phone column at all (substring probing would reconstruct the
     # redacted number). Name/number search stays for orders:read.
     may_read_pii = "pii:read" in getattr(ctx, "permission_codes", set())
+    # COD/deposit/collected values are orders:money, not orders:read.
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
     rows = await OrderService.list_orders(
         ctx.session,
         ctx.tenant_id,
@@ -157,6 +159,9 @@ async def list_orders(
         value = address.get(key) if isinstance(address, dict) else None
         return value.strip() or None if isinstance(value, str) else None
 
+    def _money(value):
+        return str(value) if may_read_money else None
+
     def _row(o):
         position = positions[o.id]
         collected = net_collected(position["settled"], position["refunded"])
@@ -183,12 +188,12 @@ async def list_orders(
             "items_count": summary["items_count"],
             "pieces_count": summary["pieces_count"],
             "items_summary": summary["items_summary"],
-            "net_collected": str(collected),
+            "net_collected": _money(collected),
             # In-shop vs courier-held, and the refund a cancelled/returned
             # order owes: the queue row states all three, so money owed
             # back is visible in the stage where the work sits.
-            "received_in_shop": str(collected - position["cod_awaiting_settlement"]),
-            "refund_due": str(
+            "received_in_shop": _money(collected - position["cod_awaiting_settlement"]),
+            "refund_due": _money(
                 max(collected - position["cod_awaiting_settlement"], Decimal("0.00"))
                 if o.status in ("cancelled", "returned")
                 else max(
@@ -196,14 +201,15 @@ async def list_orders(
                     Decimal("0.00"),
                 )
             ),
-            "refusal_fee_due": str(
+            "refusal_fee_due": _money(
                 (OrderService.refusal_fee_state(o) or {}).get("due", Decimal("0.00"))
             ),
-            "remaining": str(max(balance, Decimal("0.00"))),
-            "overpaid": str(max(-balance, Decimal("0.00"))),
-            "cod_awaiting_settlement": str(position["cod_awaiting_settlement"]),
-            "cod_settled": str(position["cod_settled"]),
-            "cod_refunded": str(position["cod_refunded"]),
+            "remaining": _money(max(balance, Decimal("0.00"))),
+            "overpaid": _money(max(-balance, Decimal("0.00"))),
+            "cod_awaiting_settlement": _money(position["cod_awaiting_settlement"]),
+            "cod_settled": _money(position["cod_settled"]),
+            "cod_refunded": _money(position["cod_refunded"]),
+            "money_redacted": not may_read_money,
             "city": _place(o, "city"),
             "governorate": _place(o, "governorate"),
             "placed_at": o.placed_at.isoformat() if o.placed_at else None,
@@ -224,15 +230,23 @@ async def get_order_stages(ctx: OrdersReadCtx):
     single-currency shop, never a conversion).
     """
     counts = await OrderService.stage_counts(ctx.session, ctx.tenant_id)
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
     return {
         "stages": {
             stage: counts[stage] for stage in ("confirm", "pick", "ship", "cod", "problem", "all")
         },
-        "cod_awaiting_settlement": str(counts["cod_awaiting_settlement"]),
-        "cod_awaiting_settlement_by_currency": {
-            currency: str(amount)
-            for currency, amount in counts["cod_awaiting_settlement_by_currency"].items()
-        },
+        "cod_awaiting_settlement": (
+            str(counts["cod_awaiting_settlement"]) if may_read_money else None
+        ),
+        "cod_awaiting_settlement_by_currency": (
+            {
+                currency: str(amount)
+                for currency, amount in counts["cod_awaiting_settlement_by_currency"].items()
+            }
+            if may_read_money
+            else {}
+        ),
+        "money_redacted": not may_read_money,
     }
 
 
