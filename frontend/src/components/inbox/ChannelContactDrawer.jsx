@@ -145,7 +145,7 @@ export default function ChannelContactDrawer({
     <div
       role="dialog"
       aria-label={isAr ? "معلومات جهة الاتصال" : "Contact info"}
-      className="absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden border-l border-border bg-card text-foreground shadow-2xl animate-in slide-in-from-right duration-200 sm:w-[360px] md:w-[380px]"
+      className={cn("inbox-panel-in absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden border-l border-border bg-card text-foreground shadow-2xl animate-in slide-in-from-right duration-200", isInstagram ? "sm:w-[340px]" : "sm:w-[360px] md:w-[380px]")}
       dir={isAr ? "rtl" : "ltr"}
     >
       {isMessenger ? (

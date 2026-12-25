@@ -164,7 +164,8 @@ function toConversation(row, channel, t, lang = "ar") {
     mutedUntil: row.muted_until || null,
     archivedAt: row.archived_at || null,
     markedUnread: Boolean(row.marked_unread),
-    avatarUrl: row.customer_avatar_url || row.profile_photo_url || row.avatar_url || null,
+    avatarUrl: row.customer_avatar_url || row.customer_profile_photo_url || row.profile_photo_url || row.avatar_url || null,
+    about: row.customer_about || row.about || row.customer_bio || row.bio || "",
     hasStory: Boolean(row.has_story || row.story_available || row.story?.available),
     folder: row.folder || row.inbox_folder || row.category || (channel?.id === "instagram" ? "primary" : undefined),
     messages: [],
@@ -839,7 +840,8 @@ export function InboxProvider({ children }) {
       || (filter === "mine" && conversation.assigneeUserId && conversation.assigneeUserId === user?.id)
       || (filter === "unassigned" && !conversation.assigneeUserId);
     const needle = normalizeSearch(query);
-    const hay = normalizeSearch(`${conversation.customer} ${conversation.phone || ""} ${conversation.handle || ""} ${conversation.preview}`);
+    // Search is by name / phone / handle only — never by preview text.
+    const hay = normalizeSearch(`${conversation.customer} ${conversation.phone || ""} ${conversation.handle || ""}`);
     return matchesFilter && (!needle || hay.includes(needle));
   });
   const instagramFolders = [
@@ -1249,9 +1251,13 @@ export function InboxProvider({ children }) {
       setConvMap((previous) => {
         const next = {
           ...previous,
-          [channelOfConversation(conversationId)]: (previous[channelOfConversation(conversationId)] || []).map((row) => row.id === conversationId
-            ? { ...row, preview: text, time: formatListTime(createdAt, lang), createdAt, lastAt: createdAt, lastDirection: "outbound", lastStatus: "sent", lastContentType: "text", messages: [...(row.messages || []), localMessage] }
-            : row),
+          [channelOfConversation(conversationId)]: (() => {
+            const rows = previous[channelOfConversation(conversationId)] || [];
+            const row = rows.find((item) => item.id === conversationId);
+            if (!row) return rows;
+            const updated = { ...row, preview: text, time: formatListTime(createdAt, lang), createdAt, lastAt: createdAt, lastDirection: "outbound", lastStatus: "sent", lastContentType: "text", unread: 0, markedUnread: false, messages: [...(row.messages || []), localMessage] };
+            return [updated, ...rows.filter((item) => item.id !== conversationId)];
+          })(),
         };
         saveDemoInbox(Object.fromEntries(CHANNELS.map((channel) => [
           channel.id,

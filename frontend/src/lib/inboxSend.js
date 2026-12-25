@@ -103,12 +103,14 @@ export async function uploadMedia(conversationId, file, { api = defaultApi, asSt
 /** Add `message` to one conversation in ONE channel; every other channel is untouched.
  *  The channel is passed in explicitly because the caller captured it before the await. */
 export function appendLocalMessage(convMap, channelId, conversationId, message, preview) {
-  return {
-    ...convMap,
-    [channelId]: (convMap[channelId] || []).map((row) => row.id === conversationId
-      ? { ...row, preview, lastAt: message.createdAt || row.lastAt, lastDirection: "outbound", lastStatus: message.status || row.lastStatus, lastContentType: message.contentType || "text", messages: [...(row.messages || []), message] }
-      : row),
-  };
+  const rows = convMap[channelId] || [];
+  const updated = rows.find((row) => row.id === conversationId);
+  if (!updated) return { ...convMap, [channelId]: rows };
+  // The list row must move and re-time at once, on every channel: WhatsApp
+  // reads lastAt, the other lists read `time`, and both used to lag until a
+  // reload (the row also stayed buried under older chats).
+  const next = { ...updated, preview, time: message.time || updated.time, lastAt: message.createdAt || updated.lastAt, lastDirection: "outbound", lastStatus: message.status || updated.lastStatus, lastContentType: message.contentType || "text", unread: 0, markedUnread: false, messages: [...(updated.messages || []), message] };
+  return { ...convMap, [channelId]: [next, ...rows.filter((row) => row.id !== conversationId)] };
 }
 
 /** Show OUR reaction on one message right away (an empty emoji clears it).

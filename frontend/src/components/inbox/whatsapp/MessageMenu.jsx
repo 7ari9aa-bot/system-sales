@@ -49,7 +49,7 @@ export default function MessageMenu({ m, lang = "ar", mine = "", canReact = true
   const done = (fn) => () => { fn?.(); onClose?.(); };
 
   return (
-    <div ref={ref} role="menu" aria-label={w.menu} data-testid="message-menu" className="flex w-fit flex-col items-start gap-1.5">
+    <div ref={ref} role="menu" aria-label={w.menu} data-testid="message-menu" className="inbox-menu-in flex w-fit flex-col items-start gap-1.5">
       {canReact && (
         <div role="group" className="flex items-center gap-0.5 rounded-full bg-[var(--wa-bg-panel)] px-1.5 py-1 shadow-lg ring-1 ring-[var(--wa-divider)]">
           {QUICK_REACTIONS.map((emoji) => (

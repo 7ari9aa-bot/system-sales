@@ -41,32 +41,32 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
       data-unread={unread}
       data-pinned={pinned}
       onContextMenu={(e) => { e.preventDefault(); setMenuPoint({ x: e.clientX, y: e.clientY }); }}
-      className={cn("group/row relative flex items-stretch border-b border-[color:var(--wa-bg-chip)] transition-colors hover:bg-[var(--wa-bg-hover)]", active && "bg-[var(--wa-bg-input)]")}
+      className={cn("inbox-row group/row relative flex items-stretch border-b border-[color:var(--wa-bg-chip)] transition-colors hover:bg-[var(--wa-bg-hover)]", active && "bg-[var(--wa-bg-input)]")}
     >
       <button
         type="button"
         aria-pressed={active}
         onClick={onOpen}
-        className={cn("flex min-h-[72px] min-w-0 flex-1 gap-3 px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]", lang === "ar" ? "text-right" : "text-left")}
+        className={cn("flex min-h-[68px] min-w-0 flex-1 gap-2.5 px-2.5 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]", lang === "ar" ? "text-right" : "text-left")}
       >
         <div className="shrink-0">
           {ConversationAvatar ? (
-            <ConversationAvatar conversation={row} className="h-11 w-11 text-[12px]" />
+            <ConversationAvatar conversation={row} className="h-10 w-10 text-[12px]" />
           ) : (
-            <div className="grid h-12 w-12 place-items-center rounded-full text-[12px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: row.color }}>{row.initials}</div>
+            <div className="grid h-10 w-10 place-items-center rounded-full text-[12px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: row.color }}>{row.initials}</div>
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-3">
-            <span dir="auto" title={row.customer} className={cn("min-w-0 flex-1 truncate text-start text-[16px] leading-[21px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span dir="auto" title={row.customer} className={cn("min-w-0 flex-1 truncate text-start text-[15px] leading-[20px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
             <span dir="ltr" className={cn("shrink-0 text-[12px]", unread && !muted ? "font-medium text-[#1fa855]" : "text-[color:var(--wa-text-secondary)]")}>
               {listTimestamp(row.lastAt, lang)}
             </span>
           </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1">
+          <div className="mt-0.5 flex min-w-0 items-center gap-1 pe-6">
             {mine && <MessageStatus status={row.lastStatus} lang={lang} className="shrink-0" />}
             {KindGlyph && <KindGlyph size={16} className="shrink-0 text-[color:var(--wa-text-secondary)]" aria-hidden="true" />}
-            <p dir="auto" className={cn("min-w-0 flex-1 truncate text-[14px] leading-[20px]", unread ? "text-[color:var(--wa-text)]" : "text-[color:var(--wa-text-secondary)]")}>{row.preview}</p>
+            <p dir="auto" title={row.preview} className={cn("min-w-0 flex-1 truncate text-[13.5px] leading-[19px]", unread ? "text-[color:var(--wa-text)]" : "text-[color:var(--wa-text-secondary)]")}>{row.preview}</p>
             <span className="flex shrink-0 items-center gap-3 text-[color:var(--wa-text-secondary)]">
               {muted && <MuteIcon size={15} role="img" aria-hidden={false} aria-label={w.muted} />}
               {pinned && <PushPinIcon size={15} role="img" aria-hidden={false} aria-label={w.pinned} />}
@@ -95,7 +95,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={(event) => { const r = event.currentTarget.getBoundingClientRect(); setMenuPoint(menuOpen ? null : { x: r.left, y: r.bottom + 4 }); }}
-          className={cn("grid h-10 w-10 place-items-center rounded-full text-[color:var(--wa-text-icon)] sm:h-8 sm:w-8 hover:bg-[var(--wa-bg-hover)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] group-hover/row:opacity-100", menuOpen ? "opacity-100" : "opacity-0 [@media(hover:none)]:opacity-100")}
+          className={cn("inbox-press grid h-7 w-7 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] group-hover/row:opacity-100", menuOpen ? "opacity-100" : "opacity-0 [@media(hover:none)]:opacity-100")}
         >
           <ChevronDownIcon size={16} />
         </button>

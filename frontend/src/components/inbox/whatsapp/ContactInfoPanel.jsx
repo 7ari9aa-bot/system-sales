@@ -90,6 +90,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
   const [alsoChecked, setAlsoChecked] = useState(true);
   const [blockBusy, setBlockBusy] = useState(false);
   const [blockError, setBlockError] = useState("");
+  const [avatarBroken, setAvatarBroken] = useState(false);
 
   useEffect(() => {
     ref.current?.focus();
@@ -105,6 +106,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
   const media = mediaOf(messages);
   const docs = docsOf(messages);
   const links = sharedLinksOf(messages);
+  const avatarUrl = conversation.avatarUrl || customer?.avatar_url || customer?.profile_photo_url || customer?.avatarUrl || "";
   const phone = displayPhone(conversation.phone || customer?.phone);
   const email = customer?.email || "";
   const about = customer?.about || customer?.extra?.about || conversation.about || "";
@@ -125,7 +127,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
       aria-label={w.title}
       data-testid="contact-info"
       dir={lang === "ar" ? "rtl" : "ltr"}
-      className="absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[340px] sm:border-l sm:border-[color:var(--wa-divider)]"
+      className="inbox-panel-in absolute inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[340px] sm:border-l sm:border-[color:var(--wa-divider)]"
     >
       <header className="flex h-[59px] shrink-0 items-center gap-3 bg-[var(--wa-bg-panel)] px-4 text-[color:var(--wa-text)]">
         <button type="button" onClick={onClose} aria-label={w.close} data-testid="contact-close" className="grid h-9 w-9 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
@@ -136,14 +138,14 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
 
       <div className="flex-1 overflow-y-auto scrollbar-thin pb-4">
         <Section className="flex flex-col items-center gap-1 py-7">
-          {conversation.avatarUrl ? (
-            <img data-testid="contact-avatar" src={conversation.avatarUrl} alt="" className="h-[160px] w-[160px] max-w-full rounded-full object-cover" />
+          {avatarUrl && !avatarBroken ? (
+            <img data-testid="contact-avatar" src={avatarUrl} alt="" onError={() => setAvatarBroken(true)} className="h-[160px] w-[160px] max-w-full rounded-full object-cover" />
           ) : (
             <div data-testid="contact-avatar" className="grid h-[160px] w-[160px] max-w-full place-items-center rounded-full text-[44px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: conversation.color || "var(--wa-bg-hover)" }} aria-hidden="true">
               {conversation.initials || <UserIcon size={72} />}
             </div>
           )}
-          <h4 dir="auto" data-testid="contact-name" className="mt-4 text-center text-[24px] leading-7 text-[color:var(--wa-text)]">{conversation.customer}</h4>
+          <h4 dir="auto" data-testid="contact-name" className="mt-4 max-w-full break-words text-center text-[24px] leading-7 text-[color:var(--wa-text)]">{conversation.customer}</h4>
           {phone && <div dir="ltr" data-testid="contact-phone" className="text-[16px] text-[color:var(--wa-text-secondary)]">{phone}</div>}
           {email && <div dir="ltr" className="text-[14px] text-[color:var(--wa-text-secondary)]">{email}</div>}
           {(onSearch || (customer && onOpenCustomerProfile)) && (
@@ -164,10 +166,9 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
           )}
         </Section>
 
-        {(phone || about || windowLine) && (
+        {(about || windowLine) && (
           <Section data-testid="info-about">
-            {about && <><p className="pb-1 text-[13px] text-[color:var(--wa-text-secondary)]">{w.about}</p><div dir="auto" data-testid="info-about-text" className="py-1 text-[16px] text-[color:var(--wa-text)]">{about}</div></>}
-            {phone && <><p className="pb-1 pt-2 text-[13px] text-[color:var(--wa-text-secondary)]">{w.aboutPhone}</p><div dir="ltr" data-testid="info-about-phone" className="py-1 text-start text-[16px] text-[color:var(--wa-text)]">{phone}</div></>}
+            {about && <><p className="pb-1 text-[13px] text-[color:var(--wa-text-secondary)]">{w.about}</p><div dir="auto" data-testid="info-about-text" className="break-words py-1 text-[16px] text-[color:var(--wa-text)]">{about}</div></>}
             {windowLine && (
               <div data-testid="info-window" data-window={windowInfo.state} className={cn("flex items-center gap-3 py-1 text-[14px]", windowInfo.state === "closed" ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-green)]")}>
                 <ClockIcon size={16} aria-hidden="true" />

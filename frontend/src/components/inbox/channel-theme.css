@@ -32,3 +32,36 @@
   --ms-bg:#1c1c1c;--ms-text:#e4e6eb;--ms-bubble-in:#2e2e2e;--ms-divider:#3e4042;--ms-secondary:#b0b3b8;--ms-hover:#3a3b3c;--ms-selected:#263951;--ms-accent-text:#2d88ff;--ms-danger:#ff6b81;--ms-handle:#4e4f50;--ms-card-hover:#2a2b2c;
   --tg-bg:#0e1621;--tg-panel:#17212b;--tg-text:#f5f5f5;--tg-ink:#f5f5f5;--tg-bubble-out:#2b5278;--tg-bubble-in:#182533;--tg-divider:#242f3d;--tg-divider-2:#242f3d;--tg-secondary:#7f91a4;--tg-secondary-2:#7f91a4;--tg-muted:#7f91a4;--tg-selected:#2b5278;--tg-hover:#17212b;--tg-row-hover:#202b36;--tg-search:#242f3d;--tg-input-bg:#17212b;--wa-search:#202c33;
 }
+
+/* One-row filter strips scroll without a visible bar (WhatsApp/Instagram). */
+[data-dashboard-theme-scope] .no-scrollbar,.no-scrollbar{scrollbar-width:none;-ms-overflow-style:none}
+[data-dashboard-theme-scope] .no-scrollbar::-webkit-scrollbar,.no-scrollbar::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* Motion/life for WhatsApp + Instagram inbox (HAMED 2026-12-25): the real
+   apps feel alive — bubbles settle in, panels slide, menus pop, buttons
+   answer the pointer. Short, physical, never bouncy. Every animation here
+   is disabled under prefers-reduced-motion. */
+@keyframes inbox-msg-in{from{opacity:0;transform:translateY(7px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes inbox-panel-in{from{opacity:.4;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes inbox-menu-in{from{opacity:0;transform:translateY(5px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes inbox-send-pop{from{opacity:0;transform:scale(.6) rotate(-24deg)}to{opacity:1;transform:none}}
+@keyframes inbox-typing-dot{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-3px);opacity:1}}
+.inbox-msg-in{animation:inbox-msg-in .22s cubic-bezier(.2,.9,.25,1) both}
+.inbox-panel-in{animation:inbox-panel-in .26s cubic-bezier(.2,.9,.25,1) both}
+.inbox-menu-in{animation:inbox-menu-in .16s cubic-bezier(.2,.9,.25,1) both;transform-origin:top center}
+.inbox-send-pop{animation:inbox-send-pop .18s cubic-bezier(.2,.9,.25,1) both}
+.inbox-row{transition:background-color .16s ease}
+.inbox-row:active{transform:scale(.997)}
+.inbox-press{transition:transform .14s ease,background-color .16s ease,opacity .16s ease}
+.inbox-press:hover{transform:scale(1.07)}
+.inbox-press:active{transform:scale(.92)}
+.inbox-composer{transition:box-shadow .2s ease,border-color .2s ease}
+.inbox-composer:focus-within{box-shadow:0 2px 14px rgba(11,20,26,.14)}
+.inbox-typing-dot{animation:inbox-typing-dot 1.1s ease-in-out infinite}
+.inbox-typing-dot:nth-child(2){animation-delay:.15s}
+.inbox-typing-dot:nth-child(3){animation-delay:.3s}
+@media (prefers-reduced-motion:reduce){
+  .inbox-msg-in,.inbox-panel-in,.inbox-menu-in,.inbox-send-pop,.inbox-typing-dot{animation:none}
+  .inbox-row,.inbox-press,.inbox-composer{transition:none}
+  .inbox-row:active,.inbox-press:hover,.inbox-press:active{transform:none}
+}
