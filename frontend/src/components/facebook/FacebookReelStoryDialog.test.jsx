@@ -49,3 +49,33 @@ describe("the Reel and Story dialog before a file is chosen", () => {
     expect(out).toContain("اختر فيديو");
   });
 });
+
+describe("the dialog's shape, motion and skeleton", () => {
+  it("is Facebook's 500px dialog: 8px corners, centred bold title, 36px close circle", () => {
+    const out = html("reel");
+    expect(out).toContain("max-w-[500px]");
+    expect(out).toContain("rounded-lg");
+    expect(out).toContain("text-[20px] font-bold");
+    expect(out).toContain("h-9 w-9");
+  });
+  it("the empty picker is the 9:16 frame itself, with a breathing skeleton placeholder", () => {
+    for (const kind of ["reel", "story"]) {
+      const out = html(kind);
+      expect(out).toContain("aspect-[9/16]");
+      expect(out).toContain('data-testid="fb-reel-skeleton"');
+      expect(out).toContain("motion-safe:animate-pulse");
+    }
+  });
+  it("enters with motion, and only for people who allow motion", () => {
+    const out = html("reel");
+    expect(out).toContain("motion-safe:animate-in");
+    expect(out).toContain("motion-safe:zoom-in-95");
+    expect(out).toContain("motion-safe:fade-in");
+    expect(out).not.toMatch(/(?<!motion-safe:)animate-in/);
+  });
+  it("the panel takes focus and reports its busy state", () => {
+    const out = html("story");
+    expect(out).toContain('tabindex="-1"');
+    expect(out).toContain('aria-busy="false"');
+  });
+});

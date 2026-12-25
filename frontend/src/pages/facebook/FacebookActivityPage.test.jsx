@@ -64,6 +64,22 @@ describe("the Facebook activity list", () => {
     expect(out).toContain("تم تعديل منشور");
     expect(out).toContain("تم حذف منشور");
     expect(out).toContain("تفاعل جديد على منشور");
+    // Each kind wears its own badge on the avatar, like Facebook's notifications.
+    expect(out).toContain('data-testid="fb-notif-badge-post"');
+    expect(out).toContain('data-testid="fb-notif-badge-post_edit"');
+    expect(out).toContain('data-testid="fb-notif-badge-post_delete"');
+    expect(out).toContain('data-testid="fb-notif-badge-reaction"');
+  });
+
+  it("badges a comment as a comment and a mention as a mention", () => {
+    data.posts = [post([
+      { id: "c1", author: "سارة", text: "متوفر؟", timeLabel: "قبل ساعة" },
+      { id: "mention:p9", author: null, text: "", timeLabel: "قبل ساعة" },
+    ])];
+    feed.items = [];
+    const out = html();
+    expect(out).toContain('data-testid="fb-notif-badge-comment"');
+    expect(out).toContain('data-testid="fb-notif-badge-mention"');
   });
 
   it("does not show a comment twice: the post list already carries it", () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FB_LIMITS, facebookPostProblem, fbAge, publishFacebookPost, toFacebookComments, toFacebookPost } from "@/lib/facebookApi";
+import { FB_LIMITS, editFacebookComment, facebookPostProblem, fbAge, publishFacebookPost, toFacebookComments, toFacebookPost } from "@/lib/facebookApi";
 import { api } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(async () => ({ id: "1_2", scheduled: false })) }));
@@ -129,5 +129,61 @@ describe("the Page's like on a comment, read from Meta", () => {
     ];
     const out = toFacebookComments(rows, "en", "Shop");
     expect(out.map((c) => c.pageLiked)).toEqual([true, false, false]);
+  });
+});
+
+describe("backdated posts and audience targeting ride the publish payload", () => {
+  const targeting = { geo_locations: { countries: ["EG"] }, age_min: 18, age_max: 44 };
+  it("sends backdated_at (ISO) and targeting exactly, and nothing else new", async () => {
+    await publishFacebookPost({ message: "old news", backdatedAt: "2026-11-01T10:00", targeting });
+    const [path, opts] = vi.mocked(api).mock.calls[0];
+    expect(path).toBe("/facebook/posts");
+    expect(opts.body).toEqual({
+      message: "old news",
+      link: null,
+      picture: null,
+      schedule_at: null,
+      backdated_at: new Date("2026-11-01T10:00").toISOString(),
+      targeting,
+    });
+  });
+  it("accepts Meta's own name: backdated_time as a unix stamp, granularity day", async () => {
+    await publishFacebookPost({ message: "x", backdated_time: 1700000000, backdated_time_granularity: "day" });
+    expect(vi.mocked(api).mock.calls[0][1].body.backdated_at).toBe(new Date(1700000000 * 1000).toISOString());
+    expect(vi.mocked(api).mock.calls[0][1].body).not.toHaveProperty("backdated_time_granularity");
+  });
+  it("omits both when not asked, and an empty targeting object counts as not asked", async () => {
+    await publishFacebookPost({ message: "x", targeting: {} });
+    expect(vi.mocked(api).mock.calls[0][1].body).toEqual({ message: "x", link: null, picture: null, schedule_at: null });
+  });
+  it("refuses what cannot ride end to end instead of dropping it silently", async () => {
+    await expect(publishFacebookPost({ message: "x", picture: pic(), targeting })).rejects.toThrow(/do not ride with pictures/);
+    await expect(publishFacebookPost({ message: "x", backdatedAt: "2026-11-01", scheduleAt: "2026-12-01" })).rejects.toThrow(/scheduled or backdated/);
+    await expect(publishFacebookPost({ message: "x", backdatedAt: "2026-11-01", backdatedGranularity: "hour" })).rejects.toThrow(/only "day"/);
+    await expect(publishFacebookPost({ message: "x", targeting: "EG" })).rejects.toThrow(/audience object/);
+    expect(api).not.toHaveBeenCalled();
+  });
+  it("facebookPostProblem says the same before anything is sent", () => {
+    const base = { message: "x" };
+    expect(facebookPostProblem({ ...base, backdatedAt: at(-1440), targeting }, "en", NOW)).toBe("");
+    expect(facebookPostProblem({ ...base, backdatedAt: at(60) }, "en", NOW)).toMatch(/in the past/);
+    expect(facebookPostProblem({ ...base, backdatedAt: "garbage" }, "en", NOW)).toMatch(/not valid/);
+    expect(facebookPostProblem({ ...base, backdatedAt: at(-60), scheduleAt: at(60) }, "en", NOW)).toMatch(/not both/);
+    expect(facebookPostProblem({ ...base, backdatedAt: at(-60), backdatedGranularity: "month" }, "en", NOW)).toMatch(/by the day/);
+    expect(facebookPostProblem({ picture: pic(), targeting }, "en", NOW)).toMatch(/not pictures/);
+    expect(facebookPostProblem({ ...base, targeting: { age_min: 50, age_max: 20 } }, "en", NOW)).toMatch(/backwards/);
+    expect(facebookPostProblem({ ...base, backdatedAt: at(60) }, "ar", NOW)).toMatch(/الماضي/);
+  });
+});
+
+describe("editFacebookComment", () => {
+  it("PATCHes the trimmed text as exactly { text }", async () => {
+    await editFacebookComment("123_456", "  fixed  ");
+    expect(vi.mocked(api).mock.calls[0]).toEqual(["/facebook/comments/123_456", { method: "PATCH", body: { text: "fixed" } }]);
+  });
+  it("refuses an empty or over-long edit before any request", () => {
+    expect(() => editFacebookComment("c1", "   ")).toThrow(/empty/);
+    expect(() => editFacebookComment("c1", "x".repeat(FB_LIMITS.maxCommentChars + 1))).toThrow(/longer/);
+    expect(api).not.toHaveBeenCalled();
   });
 });

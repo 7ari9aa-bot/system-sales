@@ -89,6 +89,8 @@ export function toFacebookComments(items, lang = "ar", pageName = "") {
         timeLabel: fbAge(c.commented_at, lang),
         commentedAt: c.commented_at,
         text: c.body || "",
+        // The picture a comment carries, when the server sends one (Meta's attachment_url).
+        attachmentUrl: c.attachment_url || c.attachmentUrl || "",
         authorRef: c.author_ref || null,
         likes: c.like_count || 0,
         pageLiked: c.page_liked === true,
@@ -193,9 +195,54 @@ export async function fetchReactionBreakdown(objectId) {
   return { total: out.total || 0, kinds: out.kinds || {} };
 }
 
-export async function publishFacebookPost({ message, link, picture, pictures, scheduleAt }) {
+/**
+ * The backdated moment as an ISO time, from whichever name the caller used:
+ * `backdatedAt` (the screen's name), `backdated_at`, or Meta's own
+ * `backdated_time` (a unix stamp in seconds, or an ISO time). "" when none.
+ * The server takes `backdated_at`; its gateway is what sends Meta
+ * `backdated_time` + `backdated_time_granularity: "day"`.
+ */
+export function facebookBackdatedAt(input = {}) {
+  const raw = input.backdatedAt ?? input.backdated_at ?? input.backdated_time ?? "";
+  if (raw === "" || raw === null || raw === undefined) return "";
+  const at = typeof raw === "number" ? new Date(raw * 1000) : new Date(raw);
+  return Number.isFinite(at.getTime()) ? at.toISOString() : "invalid";
+}
+
+/** The granularity the caller asked for, under either name. Only "day" exists end to end. */
+const backdatedGranularity = (input = {}) =>
+  String(input.backdatedGranularity ?? input.backdated_time_granularity ?? "").trim().toLowerCase();
+
+const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Publish a post. Beyond text/link/pictures/schedule, two Meta options ride
+ * along when asked for, and only then, so an ordinary post is sent exactly as
+ * before:
+ * - backdated: body `backdated_at` (ISO, in the past). Meta receives it as
+ *   `backdated_time` with `backdated_time_granularity: "day"`; no other
+ *   granularity is wired through the server, so asking for one is refused
+ *   here instead of being silently dropped.
+ * - targeting: body `targeting`, Meta's audience object as-is (for example
+ *   `{ geo_locations: { countries: ["EG"] }, age_min: 18, age_max: 44 }`).
+ * Neither works with pictures today: the server's picture/album paths do not
+ * carry them, so combining them is refused rather than lost. A post is also
+ * scheduled or backdated, never both (Meta's rule).
+ */
+export async function publishFacebookPost(input = {}) {
+  const { message, link, picture, pictures, scheduleAt, targeting } = input;
   const album = pictures || [];
   const hasPictures = !!picture || album.length > 0;
+  const backdatedAt = facebookBackdatedAt(input);
+  const granularity = backdatedGranularity(input);
+  const hasTargeting = targeting !== undefined && targeting !== null && !(isPlainObject(targeting) && !Object.keys(targeting).length);
+  if (granularity && granularity !== "day") throw new Error(`backdated granularity "${granularity}" is not wired; only "day" is`);
+  if (backdatedAt === "invalid") throw new Error("the backdated time is not valid");
+  if (backdatedAt && scheduleAt) throw new Error("a post is scheduled or backdated, not both");
+  if (hasTargeting && !isPlainObject(targeting)) throw new Error("targeting must be Meta's audience object");
+  if ((backdatedAt || hasTargeting) && hasPictures) {
+    throw new Error("backdated and targeting do not ride with pictures yet; send a text or link post");
+  }
   return api("/facebook/posts", {
     method: "POST",
     body: {
@@ -205,6 +252,8 @@ export async function publishFacebookPost({ message, link, picture, pictures, sc
       // Only an album adds the field, so a text, link or single-picture post is sent exactly as it was.
       ...(album.length ? { pictures: await Promise.all(album.map(readPictureAsBase64)) } : {}),
       schedule_at: scheduleAt ? new Date(scheduleAt).toISOString() : null,
+      ...(backdatedAt ? { backdated_at: backdatedAt } : {}),
+      ...(hasTargeting ? { targeting: { ...targeting } } : {}),
     },
   });
 }
@@ -213,13 +262,33 @@ export const editFacebookPost = (postId, message) =>
   api(`/facebook/posts/${enc(postId)}`, { method: "PATCH", body: { message } });
 export const deleteFacebookPost = (postId) => api(`/facebook/posts/${enc(postId)}`, { method: "DELETE" });
 
-/** A comment on a post, or a reply when `objectId` is a comment. `mention` is the ids of people who
- *  commented, to tag (Meta's @mention); left out, the body is just the text. */
-export const commentOn = (objectId, text, mention) =>
-  api(`/facebook/objects/${enc(objectId)}/comments`, {
+/**
+ * A comment on a post, or a reply when `objectId` is a comment. `mention` is the ids of people who
+ * commented, to tag (Meta's @mention). `attachmentUrl` is a public https picture/link Meta fetches
+ * itself (body field `attachment_url`); a comment may be the attachment alone, with no text.
+ * Optional fields are only sent when they carry something, so a plain comment is exactly `{ text }`.
+ */
+export const commentOn = (objectId, text, mention, attachmentUrl) => {
+  const attachment = String(
+    (typeof attachmentUrl === "object" && attachmentUrl !== null
+      ? attachmentUrl.attachmentUrl ?? attachmentUrl.attachment_url
+      : attachmentUrl) || "",
+  ).trim();
+  const bodyText = text || "";
+  if (!bodyText.trim() && !attachment) throw new Error("a comment needs text or an attachment");
+  if (bodyText.length > FB_LIMITS.maxCommentChars) throw new Error("the comment is longer than Facebook allows");
+  if (attachment && !/^https:\/\/\S+$/.test(attachment)) throw new Error("a comment attachment must be an https link");
+  // The tag rides inside the text on Meta's side; with no text it would vanish, so say so.
+  if (mention?.length && !bodyText.trim()) throw new Error("a mention needs text to ride in");
+  return api(`/facebook/objects/${enc(objectId)}/comments`, {
     method: "POST",
-    body: mention?.length ? { text, mention } : { text },
+    body: {
+      text: bodyText,
+      ...(mention?.length ? { mention } : {}),
+      ...(attachment ? { attachment_url: attachment } : {}),
+    },
   });
+};
 
 /** The ids a reply tags. Facebook opens a reply with the person's name in it, so a public reply tags
  *  the commenter unless the owner removed the name. A private reply goes to one inbox and tags nobody. */
@@ -255,7 +324,8 @@ export async function fetchFacebookInsights({ since, until } = {}) {
 }
 
 /** Why this post cannot be sent, or "" when it can. Checked before anything leaves the browser. */
-export function facebookPostProblem({ message = "", link = "", picture = null, pictures = [], scheduleAt = "" }, lang = "ar", now = Date.now()) {
+export function facebookPostProblem(input = {}, lang = "ar", now = Date.now()) {
+  const { message = "", link = "", picture = null, pictures = [], scheduleAt = "", targeting = null } = input;
   const ar = lang === "ar";
   const text = message.trim();
   const url = link.trim();
@@ -276,6 +346,27 @@ export function facebookPostProblem({ message = "", link = "", picture = null, p
     const mins = (at - now) / 60000;
     if (mins < FB_LIMITS.scheduleMinMinutes) return ar ? "الجدولة بعد 10 دقائق على الأقل من الآن" : "Schedule at least 10 minutes from now";
     if (mins > FB_LIMITS.scheduleMaxDays * 1440) return ar ? "الجدولة خلال 30 يومًا كحد أقصى" : "Schedule within 30 days at most";
+  }
+  const backdatedAt = facebookBackdatedAt(input);
+  const granularity = backdatedGranularity(input);
+  const hasTargeting = targeting !== null && targeting !== undefined && !(isPlainObject(targeting) && !Object.keys(targeting).length);
+  if (granularity && granularity !== "day") {
+    return ar ? "التاريخ السابق بدقة اليوم فقط" : "A backdated post is dated by the day only";
+  }
+  if ((backdatedAt || hasTargeting) && files.length) {
+    return ar ? "التاريخ السابق واستهداف الجمهور لمنشور نص أو رابط، لا مع الصور" : "Backdating and audience targeting go with a text or link post, not pictures";
+  }
+  if (backdatedAt) {
+    if (scheduleAt) return ar ? "المنشور مجدول أو بتاريخ سابق، ليس الاثنين" : "A post is scheduled or backdated, not both";
+    if (backdatedAt === "invalid") return ar ? "التاريخ السابق غير صالح" : "The backdated time is not valid";
+    if (new Date(backdatedAt).getTime() >= now) return ar ? "التاريخ السابق يجب أن يكون في الماضي" : "A backdated post must be dated in the past";
+  }
+  if (hasTargeting) {
+    if (!isPlainObject(targeting)) return ar ? "استهداف الجمهور غير صالح" : "The audience targeting is not valid";
+    const { age_min: ageMin, age_max: ageMax } = targeting;
+    if (typeof ageMin === "number" && typeof ageMax === "number" && ageMin > ageMax) {
+      return ar ? "أصغر عمر أكبر من أكبر عمر في الاستهداف" : "The targeting age range is backwards";
+    }
   }
   return "";
 }
@@ -466,8 +557,13 @@ export const setFacebookPostHidden = (postId, on) =>
 export const fetchEditablePageFields = () => api("/facebook/page/editable-fields");
 export const updatePageFields = (values) =>
   api("/facebook/page", { method: "PATCH", body: { values } });
-export const editFacebookComment = (commentId, text) =>
-  api(`/facebook/comments/${enc(commentId)}`, { method: "PATCH", body: { text } });
+/** Edit the Page's own comment (Meta refuses anyone else's): PATCH, body exactly `{ text }`, trimmed. */
+export const editFacebookComment = (commentId, text) => {
+  const trimmed = String(text || "").trim();
+  if (!trimmed) throw new Error("a comment cannot be empty");
+  if (trimmed.length > FB_LIMITS.maxCommentChars) throw new Error("the comment is longer than Facebook allows");
+  return api(`/facebook/comments/${enc(commentId)}`, { method: "PATCH", body: { text: trimmed } });
+};
 export const fetchBlocked = async () => (await api("/facebook/blocked"))?.items || [];
 export const setBlocked = (userId, blocked) =>
   api("/facebook/blocked", { method: "POST", body: { user_id: userId, blocked } });

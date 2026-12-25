@@ -5,6 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 
 let data = { lang: "en", canAct: true };
 vi.mock("./useFacebookData", () => ({ useFacebookData: () => data }));
+// Keep the real dailySeries; only the network fetchers are stubbed so the loading
+// state can render without a request leaving the test.
+vi.mock("@/lib/facebookApi", async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchFacebookInsights: () => new Promise(() => {}),
+  fetchInsightsCatalog: () => Promise.resolve([]),
+}));
 import FacebookInsightsPage from "./FacebookInsightsPage";
 
 const day = (n, value) => ({ value, end_time: `2026-11-0${n}T08:00:00+0000` });
@@ -15,7 +22,8 @@ const metrics = [
 ];
 const html = (loaded = metrics) => {
   const client = new QueryClient();
-  if (loaded) client.setQueryData(["facebook-insights"], loaded);
+  // The page queries ["facebook-insights", days] and reads { metrics } off the answer.
+  if (loaded) client.setQueryData(["facebook-insights", 28], { metrics: loaded, unavailable: [] });
   return renderToStaticMarkup(<QueryClientProvider client={client}><FacebookInsightsPage /></QueryClientProvider>);
 };
 
@@ -42,6 +50,20 @@ describe("the Insights page", () => {
     data = { lang: "en", canAct: false };
     const out = html(null);
     expect(out).not.toContain('role="img"');
+  });
+  it("shows how a metric moved inside the period, with its basis in the title", () => {
+    data = { lang: "en", canAct: true };
+    const out = html();
+    // Followers 100 -> 110 across the period.
+    expect(out).toContain('data-testid="fb-insights-delta-page_follows"');
+    expect(out).toContain("10%");
+    expect(out).toContain("End of the period against its start");
+  });
+  it("shows skeleton cards while loading instead of bare text", () => {
+    data = { lang: "en", canAct: true };
+    const out = html(null);
+    expect(out).toContain('data-testid="fb-insights-skeleton"');
+    expect(out).toContain("fb-skeleton");
   });
   it("speaks Arabic", () => {
     data = { lang: "ar", canAct: true };
