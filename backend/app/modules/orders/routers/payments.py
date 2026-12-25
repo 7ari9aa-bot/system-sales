@@ -28,7 +28,7 @@ class PaymentReconciliationRequest(BaseModel):
 class PaymentCreateRequest(BaseModel):
     method: str = Field(min_length=1, max_length=31)
     amount: Decimal = Field(gt=0)
-    provider: str | None = Field(default=None, max_length=63)
+    provider: str | None = Field(default=None, max_length=31)
     # The reference for card/wallet/bank_transfer money (RRN / approval code
     # / transfer number), kept on the ledger row staff reconcile against.
     provider_ref: str | None = Field(default=None, max_length=255)
@@ -102,7 +102,14 @@ async def list_order_payments(ctx: OrdersReadCtx, order_id: uuid.UUID):
     refunded = await OrderService.refunded_by_payment(
         ctx.session, ctx.tenant_id, [p.id for p in rows]
     )
-    return [_payment_out(p, refunded=refunded[p.id]) for p in rows]
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
+    out = [_payment_out(p, refunded=refunded[p.id]) for p in rows]
+    if not may_read_money:
+        for row in out:
+            row["amount"] = None
+            row["refunded"] = None
+            row["provider_ref"] = None
+    return out
 
 
 @router.get("/orders/{order_id}/status-history")
@@ -130,34 +137,11 @@ async def create_payment(
             "method 'cod' is recorded through /orders/{id}/cod/collection "
             "and /cod/settlement, not as a captured payment"
         )
-    order = await _require_not_counter_sale(ctx, order_id)
-    if (
-        body.method in ("cash", "manual")
-        and not body.received_in_shop
-        and getattr(order, "fulfillment_type", None) != "pickup"
-        and order.status in ("shipped", "delivered", "completed")
-    ):
-        # The parcel is out with a courier: cash typed here as "received"
-        # is exactly how courier COD skipped settlement. Courier cash
-        # goes through /cod/collection + /cod/settlement; cash that
-        # really reached the shop (customer came in) attests so.
-        raise ValidationError(
-            "cash on a shipped delivery order is courier COD until settled: "
-            "record it through /orders/{id}/cod/collection and /cod/settlement, "
-            "or attest received_in_shop if the cash is physically in the shop"
-        )
-    if (
-        body.method in ("card", "wallet", "bank_transfer")
-        and not (body.provider_ref or "").strip()
-        and getattr(order, "fulfillment_type", None) != "pickup"
-        and order.status in ("shipped", "delivered", "completed")
-    ):
-        # Non-cash money on an out parcel must name its reference, or
-        # "bank transfer" with no number is courier cash in a costume.
-        raise ValidationError(
-            "a card/wallet/bank payment on a shipped delivery order needs "
-            "its provider reference (approval/transfer number)"
-        )
+    await _require_not_counter_sale(ctx, order_id)
+    # The received-in-shop attestation and the reference rule are
+    # enforced in add_payment under the order row lock (and audited
+    # there): checking them here on an unlocked read raced a
+    # concurrent shipment and left no audit of the attestation.
     payment = await OrderService.add_payment(
         ctx.session,
         ctx.tenant_id,
@@ -169,6 +153,7 @@ async def create_payment(
         currency=body.currency,
         # M7: who recorded this money — audit row + history actor.
         actor_user_id=ctx.user.id,
+        received_in_shop=body.received_in_shop,
     )
     return {
         "id": str(payment.id),

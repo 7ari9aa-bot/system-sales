@@ -236,6 +236,10 @@ def _order_detail_out(
                 "title": item.title,
                 "sku": item.sku,
                 "quantity": item.quantity,
+                # Explicit axes (Arabic/English option keys alike), so
+                # picking never parses size/colour out of the title.
+                "size": gate_items.get(str(item.id), {}).get("size"),
+                "color": gate_items.get(str(item.id), {}).get("color"),
                 "product_id": gate_items.get(str(item.id), {}).get("product_id"),
                 "picked_quantity": gate_items.get(str(item.id), {}).get("picked_quantity", 0),
                 "returned_quantity": gate_items.get(str(item.id), {}).get("returned_quantity", 0),
@@ -246,6 +250,42 @@ def _order_detail_out(
             for item in items
         ],
     }
+    # Money position is orders:money data, not orders:read: a picker
+    # sees what to pick and where it goes, not what COD cash the courier
+    # holds, what deposit was collected, or what refund is owed. Values
+    # null (never zero — zero is a claim), states/satisfied stay so the
+    # fulfilment gate still reads honestly.
+    if "orders:money" not in permission_codes:
+        for key in (
+            "refunded_total",
+            "net_collected",
+            "received_in_shop",
+            "refund_due",
+            "remaining",
+            "overpaid",
+            "cod_awaiting_settlement",
+            "cod_settled",
+            "cod_refunded",
+        ):
+            payload[key] = None
+        if payload.get("deposit"):
+            payload["deposit"] = {
+                **payload["deposit"],
+                "required": None,
+                "collected": None,
+                "shortfall": None,
+            }
+        if payload.get("refusal_fee"):
+            payload["refusal_fee"] = {
+                **payload["refusal_fee"],
+                "amount": None,
+                "collected": None,
+                "due": None,
+                "awaiting_settlement": None,
+            }
+        payload["money_redacted"] = True
+    else:
+        payload["money_redacted"] = False
     return _redact_order_pii(payload, permission_codes)
 
 

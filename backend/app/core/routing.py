@@ -12,6 +12,7 @@ apart, one 201 and one 404, against a database that had the row the whole time.
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import Request, Response
 from fastapi.routing import APIRoute
@@ -68,6 +69,39 @@ def _mark_write(session: object, flush_context: object, instances: object = None
         info[WRITE_FLUSHED] = True
 
 
+#: DML verbs in a raw statement. ``after_flush`` only fires for ORM flushes:
+#: a ``text("INSERT ...")``, a core insert, a sequence-counter UPDATE or a
+#: raw audit/outbox write leaves the identity map empty and set no marker,
+#: so the middleware judged the request read-only and the commit fell back
+#: to the dependency exit — after the client was already told the write
+#: happened (the live-api cashier-expense / activity-log flake class: the
+#: next read could not see the row the API had just answered for).
+_RAW_WRITE = re.compile(
+    r"\b(insert\s+(into\s+)?[\w\".]+|update\s+[\w\".]+\s+set"
+    r"|delete\s+(from\s+)?[\w\".]+|merge\s+into)\b",
+    re.I,
+)
+
+
+def _mark_raw_write(state: object) -> None:
+    """SQLAlchemy ``do_orm_execute`` listener: raw/core DML is a write too."""
+    statement = getattr(state, "statement", None)
+    session = getattr(state, "session", None)
+    info = getattr(session, "info", None)
+    if statement is None or info is None or info.get(WRITE_FLUSHED):
+        return
+    if (
+        getattr(statement, "is_insert", False)
+        or getattr(statement, "is_update", False)
+        or getattr(statement, "is_delete", False)
+    ):
+        info[WRITE_FLUSHED] = True
+        return
+    text = getattr(statement, "text", None)
+    if isinstance(text, str) and _RAW_WRITE.search(text):
+        info[WRITE_FLUSHED] = True
+
+
 def _has_pending_writes(session: object) -> bool:
     """Does this session hold changes that are not in the database yet?
 
@@ -109,9 +143,30 @@ class CommitBeforeResponseMiddleware:
             await self.app(scope, receive, send)
             return
 
+        commit_failed = False
+
         async def send_committing_first(message):  # type: ignore[no-untyped-def]
+            nonlocal commit_failed
+            if commit_failed:
+                # The original response is swallowed whole: the client gets
+                # the 500 sent below, never the success it did not earn.
+                return
             if message["type"] == "http.response.start":
-                await _commit_pending_writes(scope, message)
+                if not await _commit_pending_writes(scope, message):
+                    commit_failed = True
+                    body = b'{"detail": "the write could not be committed; nothing was saved"}'
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": 500,
+                            "headers": [
+                                (b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode()),
+                            ],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": body})
+                    return
             await send(message)
 
         await self.app(scope, receive, send_committing_first)
@@ -126,23 +181,33 @@ def _is_stream(message: object) -> bool:
     return False
 
 
-async def _commit_pending_writes(scope, message=None) -> None:  # type: ignore[no-untyped-def]
+async def _commit_pending_writes(scope, message=None) -> bool:  # type: ignore[no-untyped-def]
+    """Commit before the response starts. False ONLY when a needed commit failed."""
     if message is not None and _is_stream(message):
         # A stream keeps reading through the same session while it sends; the commit belongs at
         # the dependency's exit, not here.
-        return
+        return True
+    status = (message or {}).get("status") or 200
+    if status >= 400:
+        # A handled error may carry partial writes the dependency exit rolls
+        # back; early-committing it would persist a refused request's
+        # half-work. The error response itself needs no durability promise.
+        return True
     state = scope.get("state") or {}
     session = state.get("db_session")
     if session is None:
-        return
+        return True
     in_transaction = getattr(session, "in_transaction", None)
     if not (callable(in_transaction) and in_transaction()):
-        return
+        return True
     if not _has_pending_writes(session):
-        return
+        return True
     try:
         await session.commit()
-    except Exception:  # pragma: no cover - the response is already being sent
-        # Never swallow silently: a failed commit here means the client is about to be told a
-        # write succeeded that is not in the database. The request log carries the trace.
+    except Exception:
+        # Fail closed: the client must not be told a write succeeded when it
+        # is not durable. The middleware replaces the response with a 500;
+        # the dependency exit then rolls the transaction back.
         logger.exception("commit-before-response failed")
+        return False
+    return True

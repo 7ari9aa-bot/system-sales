@@ -48,6 +48,31 @@ logger = logging.getLogger(__name__)
 #: and removing the seed restores every restriction.
 DEMO_SEED_MARKER = "fihrist-demo-2026-12-25"
 
+#: Template categories that are transactional by Meta's own definition.
+#: Anything else — MARKETING, or a category we cannot read (template row
+#: missing / category NULL, e.g. Meta reclassified it and sync has not
+#: landed) — is marketing for consent purposes: fail closed, never open.
+TRANSACTIONAL_TEMPLATE_CATEGORIES = frozenset({"UTILITY", "AUTHENTICATION"})
+
+
+async def template_category(session, tenant_id, template_name, template_vars) -> str | None:
+    """The stored category of the exact template+language being sent."""
+    from app.modules.conversations.models import MessageTemplate
+
+    return (
+        await session.execute(
+            select(MessageTemplate.category).where(
+                MessageTemplate.tenant_id == tenant_id,
+                MessageTemplate.name == template_name,
+                MessageTemplate.language == template_language(template_vars),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+def template_needs_marketing_consent(category: str | None) -> bool:
+    return (category or "").strip().upper() not in TRANSACTIONAL_TEMPLATE_CATEGORIES
+
 
 def _customer_service():
     """The customers module's service — one import site for the whole file
@@ -444,13 +469,44 @@ class ConversationService:
                     },
                 )
 
-        # §32: consent is per (customer, channel, purpose) and append-only, but
-        # this generic path is TRANSACTIONAL by construction — it has no purpose
-        # argument, so it cannot express marketing and there is nothing for a
-        # caller to forget. Promotional sends go through
-        # `add_promotional_message`, the single door that always runs the gate.
-        # (A model that cannot tell a promotion from a shipping notice cannot be
-        # made safe by a *default*; it is made safe by having one door.)
+        # §32: consent is per (customer, channel, purpose) and append-only.
+        # Free-form text on this path is transactional by construction, but a
+        # TEMPLATE carries Meta's own category: a MARKETING template sent
+        # from the inbox composer is a promotional send whatever door it
+        # came through, and it used to bypass the consent gate entirely
+        # (only campaigns/journeys were gated). So the category decides:
+        # UTILITY/AUTHENTICATION pass; MARKETING — and any category we
+        # cannot read — must pass the same marketing-consent gate as
+        # `add_promotional_message`, inside or outside the 24h window.
+        # The verdict is stamped on the row so the send worker can
+        # re-check it at delivery time (a STOP can land while queued).
+        resolved_template_category: str | None = None
+        marketing_template = False
+        if direction == "outbound" and template_name and not demo_local and not backfilled:
+            resolved_template_category = await template_category(
+                session, tenant_id, template_name, template_vars
+            )
+            marketing_template = template_needs_marketing_consent(resolved_template_category)
+            if marketing_template:
+                consent = await evaluate_outbound_consent(
+                    session,
+                    tenant_id,
+                    customer_id=conversation.customer_id,
+                    channel=conversation.channel,
+                    purpose=MARKETING_PURPOSE,
+                )
+                if not consent.allowed:
+                    raise OutboundBlockedError(
+                        consent.reason,
+                        details={
+                            "conversation_id": str(conversation_id),
+                            "customer_id": str(conversation.customer_id),
+                            "channel": consent.channel,
+                            "purpose": consent.purpose,
+                            "template_name": template_name,
+                            "template_category": resolved_template_category,
+                        },
+                    )
 
         if channel_message_id is not None:
             existing = (
@@ -492,7 +548,11 @@ class ConversationService:
             # channel the message did not arrive on. Per-message channel
             # analytics (which platform is most interactive) read this column.
             channel=conversation.channel,
-            payload={**(payload or {}), **({"demo_seed": DEMO_SEED_MARKER} if demo_local else {})},
+            payload={
+                **(payload or {}),
+                **({"demo_seed": DEMO_SEED_MARKER} if demo_local else {}),
+                **({"purpose": MARKETING_PURPOSE} if marketing_template else {}),
+            },
             # §155 canonical columns.
             content_type=content_type,
             reply_to_message_id=reply_to_message_id,
@@ -502,6 +562,11 @@ class ConversationService:
                 # so the worker must tag it HUMAN_AGENT or the provider will refuse it.
                 **({"human_agent": True} if decision is not None and decision.human_agent else {}),
                 **({"demo_local": True, "demo_seed": DEMO_SEED_MARKER} if demo_local else {}),
+                **(
+                    {"template_category": resolved_template_category}
+                    if template_name and not demo_local and not backfilled
+                    else {}
+                ),
             },
             template_name=template_name,
             template_vars=template_vars or {},
@@ -658,7 +723,7 @@ class ConversationService:
             media_url=media_url,
             media_type=media_type,
             sender_user_id=sender_user_id,
-            payload=payload,
+            payload={**(payload or {}), "purpose": MARKETING_PURPOSE},
             content_type=content_type,
             template_name=template_name,
             template_vars=template_vars,

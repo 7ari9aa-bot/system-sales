@@ -2534,7 +2534,7 @@ class PosService(PosReceiptReads):
         CustomerService = _customers_service().CustomerService
 
         created = await CustomerService.create_from_import(
-            session, tenant_id, name="زبون نقدي", source="pos"
+            session, tenant_id, name="زبون نقدي", source="pos", walk_in=True
         )
         return created.id
 
@@ -6464,6 +6464,7 @@ class PosService(PosReceiptReads):
                         method="manual",
                         amount=manual_leg,
                         provider="exchange_credit",
+                        internal_provider=True,
                         actor_user_id=actor_user_id,
                         force_stock_deduction=True,
                     )
@@ -6777,6 +6778,7 @@ class PosService(PosReceiptReads):
                     method=slice_.method,
                     amount=slice_.amount,
                     provider="exchange_credit",
+                    internal_provider=True,
                     actor_user_id=actor_user_id,
                     force_stock_deduction=True,
                 )
@@ -6788,6 +6790,7 @@ class PosService(PosReceiptReads):
                     method="manual",
                     amount=uncollected_left,
                     provider="exchange_credit",
+                    internal_provider=True,
                     actor_user_id=actor_user_id,
                     force_stock_deduction=True,
                 )

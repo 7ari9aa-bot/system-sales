@@ -411,7 +411,8 @@ export function buildCsv({ title, periodLabel, basis, headers, rows }) {
   const esc = (v) => {
     let text = String(v ?? "").replace(/[\u2066-\u2069]/g, "");
     // Spreadsheet formula injection: a product named "=1+1" must stay text.
-    if (/^[=+@\t\r]/.test(text) || /^-[^\d]/.test(text)) text = `'${text}`;
+    const stripped = text.trimStart();
+    if (/^[=+@|]/.test(stripped) || /^-[^\d]/.test(stripped)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;
   };
   const lines = [

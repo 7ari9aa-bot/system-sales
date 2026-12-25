@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 944,
-    "sha256": "f8a39fd43e1652f414a0b51e8c72f70d9b9b32ae0a0a56cedc1ecb79a8a45e9e",
+    "operations": 947,
+    "sha256": "e11ea1da8a72270c3695d8c2d550ddd8694526decc0ba17e4a8066aa66657561",
     "typed_operations": 485
   },
   "spec": {
@@ -9678,6 +9678,19 @@
             "customer": {
               "$ref": "#/components/schemas/Customer360Profile"
             },
+            "exchanges": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/CustomerExchange"
+              },
+              "title": "Exchanges",
+              "type": "array"
+            },
+            "exchanges_total": {
+              "default": 0,
+              "title": "Exchanges Total",
+              "type": "integer"
+            },
             "identities": {
               "items": {
                 "$ref": "#/components/schemas/IdentityOut"
@@ -9719,7 +9732,8 @@
               "$ref": "#/components/schemas/CustomerPreferences",
               "default": {
                 "colors": [],
-                "sizes": []
+                "sizes": [],
+                "sizes_by_category": []
               }
             },
             "returns": {
@@ -10066,7 +10080,7 @@
           "type": "object"
         },
         "Customer360Return": {
-          "description": "One POS return receipt (``POS-RET-…``) on this customer's order.",
+          "description": "One return on this customer's orders: a POS return receipt\n(``POS-RET-…``) or an order partial-return / exchange record.",
           "properties": {
             "amount": {
               "description": "str(Decimal) (§47) — what the return refunded.",
@@ -10087,6 +10101,11 @@
             "id": {
               "format": "uuid",
               "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "default": "return",
+              "title": "Kind",
               "type": "string"
             },
             "number": {
@@ -10153,6 +10172,11 @@
             },
             "open_tasks": {
               "title": "Open Tasks",
+              "type": "integer"
+            },
+            "orders_history_total": {
+              "default": 0,
+              "title": "Orders History Total",
               "type": "integer"
             },
             "orders_shown": {
@@ -10483,6 +10507,55 @@
           "title": "CustomerDetail",
           "type": "object"
         },
+        "CustomerExchange": {
+          "properties": {
+            "amount": {
+              "default": "0",
+              "title": "Amount",
+              "type": "string"
+            },
+            "at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "At"
+            },
+            "order_number": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Number"
+            },
+            "pieces": {
+              "default": 0,
+              "title": "Pieces",
+              "type": "integer"
+            },
+            "replacement_number": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replacement Number"
+            }
+          },
+          "title": "CustomerExchange",
+          "type": "object"
+        },
         "CustomerLastItem": {
           "properties": {
             "color": {
@@ -10640,6 +10713,7 @@
           "type": "object"
         },
         "CustomerPreferences": {
+          "description": "Net kept taste: sizes by category (a shirt M is not a shoe 42),\nreturns already subtracted.",
           "properties": {
             "colors": {
               "default": [],
@@ -10655,6 +10729,14 @@
                 "type": "string"
               },
               "title": "Sizes",
+              "type": "array"
+            },
+            "sizes_by_category": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/CustomerSizeCategory"
+              },
+              "title": "Sizes By Category",
               "type": "array"
             }
           },
@@ -10705,6 +10787,31 @@
             }
           },
           "title": "CustomerProfileBody",
+          "type": "object"
+        },
+        "CustomerSizeCategory": {
+          "properties": {
+            "category": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            },
+            "sizes": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Sizes",
+              "type": "array"
+            }
+          },
+          "title": "CustomerSizeCategory",
           "type": "object"
         },
         "CustomerSummary": {
@@ -11338,6 +11445,11 @@
               "format": "uuid",
               "title": "Customer Id",
               "type": "string"
+            },
+            "payload_scope": {
+              "additionalProperties": true,
+              "title": "Payload Scope",
+              "type": "object"
             },
             "request_type": {
               "pattern": "^(access|export|delete|rectify)$",
@@ -12270,6 +12382,46 @@
           "title": "DoneOut",
           "type": "object"
         },
+        "DoorOutcomeRequest": {
+          "properties": {
+            "collected_amount": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collected Amount"
+            },
+            "idempotency_key": {
+              "maxLength": 127,
+              "minLength": 8,
+              "title": "Idempotency Key",
+              "type": "string"
+            },
+            "returned_lines": {
+              "items": {
+                "$ref": "#/components/schemas/PartialReturnLineRequest"
+              },
+              "minItems": 1,
+              "title": "Returned Lines",
+              "type": "array"
+            }
+          },
+          "required": [
+            "returned_lines",
+            "idempotency_key"
+          ],
+          "title": "DoorOutcomeRequest",
+          "type": "object"
+        },
         "DraftCartCreateIn": {
           "additionalProperties": false,
           "properties": {
@@ -13199,6 +13351,55 @@
             "spec"
           ],
           "title": "EditIn",
+          "type": "object"
+        },
+        "EditLineRequest": {
+          "properties": {
+            "order_item_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Item Id"
+            },
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "variant_id": {
+              "format": "uuid",
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "quantity"
+          ],
+          "title": "EditLineRequest",
+          "type": "object"
+        },
+        "EditLinesRequest": {
+          "properties": {
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/EditLineRequest"
+              },
+              "minItems": 1,
+              "title": "Lines",
+              "type": "array"
+            }
+          },
+          "required": [
+            "lines"
+          ],
+          "title": "EditLinesRequest",
           "type": "object"
         },
         "EditRequest": {
@@ -16834,8 +17035,15 @@
               "title": "Net"
             },
             "orders": {
-              "title": "Orders",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orders"
             }
           },
           "required": [
@@ -17002,8 +17210,15 @@
               "title": "Net"
             },
             "orders": {
-              "title": "Orders",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orders"
             },
             "refunded": {
               "anyOf": [
@@ -17097,13 +17312,49 @@
           "type": "object"
         },
         "HomepageIncomingOut": {
+          "description": "Open purchase orders still owed pieces, and the supplier promises\nbehind them (``expected_at`` is a promise, not a confirmed shipment).",
           "properties": {
+            "due_today_orders": {
+              "default": 0,
+              "description": "Promised for today, still owed.",
+              "title": "Due Today Orders",
+              "type": "integer"
+            },
+            "next_promise_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Earliest promised date today or later, or null.",
+              "title": "Next Promise Date"
+            },
+            "no_promise_orders": {
+              "default": 0,
+              "description": "Open orders with no promised date agreed.",
+              "title": "No Promise Orders",
+              "type": "integer"
+            },
             "orders": {
               "items": {
                 "$ref": "#/components/schemas/HomepageIncomingOrderOut"
               },
               "title": "Orders",
               "type": "array"
+            },
+            "overdue_promise_orders": {
+              "default": 0,
+              "description": "Open orders whose promised date passed with pieces still owed.",
+              "title": "Overdue Promise Orders",
+              "type": "integer"
+            },
+            "overdue_promise_pieces": {
+              "default": 0,
+              "title": "Overdue Promise Pieces",
+              "type": "integer"
             },
             "total_pieces": {
               "description": "Pieces still to arrive across every open order.",
@@ -17192,6 +17443,16 @@
             },
             "today": {
               "$ref": "#/components/schemas/HomepageTodayOut"
+            },
+            "work": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageWorkOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -17297,7 +17558,7 @@
           "type": "object"
         },
         "HomepageSizeOut": {
-          "description": "One low/out size, ranked by the revenue it brought in over 7 days.\n\n``on_hand`` is sellable pieces (physical minus quarantined).",
+          "description": "One low/out size, ranked by net revenue kept over 7 days.\n\n``on_hand`` is sellable pieces (physical minus quarantined).\n``sold_7d``/``revenue_7d`` are NET of returns in the window;\n``coverage_days`` is sellable stock at that net rate (null when\nnothing net sold — no cover claim without demand).",
           "properties": {
             "color": {
               "anyOf": [
@@ -17309,6 +17570,17 @@
                 }
               ],
               "title": "Color"
+            },
+            "coverage_days": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coverage Days"
             },
             "incoming": {
               "description": "Pieces still to arrive on sent/partial purchase orders.",
@@ -17322,6 +17594,11 @@
             "product_name": {
               "title": "Product Name",
               "type": "string"
+            },
+            "returned_7d": {
+              "default": 0,
+              "title": "Returned 7D",
+              "type": "integer"
             },
             "revenue_7d": {
               "anyOf": [
@@ -17550,7 +17827,7 @@
           "type": "object"
         },
         "HomepageTodayOut": {
-          "description": "Today so far in the tenant's day, against yesterday at the same time.\n\n``aov`` is net/orders, matching the net hero. ``delta_pct`` is a\none-decimal string, or null when yesterday's same-time net was not\npositive. Gross/refunded/net are the analytics revenue definitions.",
+          "description": "Today so far in the tenant's day, against yesterday at the same time.\n\n``aov`` is the net average PAID invoice: net over ``paid_orders``\n(invoices money arrived for today), never over placed-but-unpaid\norders. ``delta_pct`` is a one-decimal string, or null when\nyesterday's same-time net was not positive. Gross/refunded/net are\nthe analytics revenue definitions.",
           "properties": {
             "aov": {
               "anyOf": [
@@ -17619,8 +17896,27 @@
               "title": "Net"
             },
             "orders": {
-              "title": "Orders",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orders"
+            },
+            "paid_orders": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Distinct orders money arrived for today (till receipt or captured payment); null without orders:read.",
+              "title": "Paid Orders"
             },
             "previous_same_time_net": {
               "anyOf": [
@@ -17654,6 +17950,7 @@
             "refunded",
             "net",
             "orders",
+            "paid_orders",
             "aov",
             "previous_same_time_net",
             "delta_pct",
@@ -17661,6 +17958,129 @@
             "channels"
           ],
           "title": "HomepageTodayOut",
+          "type": "object"
+        },
+        "HomepageWorkOut": {
+          "description": "Orders queue on the homepage (orders:read; money finance:read).",
+          "properties": {
+            "cod_awaiting_settlement": {
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "COD cash with couriers, not handed over. Null without finance:read.",
+              "title": "Cod Awaiting Settlement"
+            },
+            "deposit_blocked": {
+              "description": "Open orders whose deposit shortfall blocks confirm/ship.",
+              "title": "Deposit Blocked",
+              "type": "integer"
+            },
+            "deposit_shortfall": {
+              "anyOf": [
+                {
+                  "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deposit Shortfall"
+            },
+            "stages": {
+              "$ref": "#/components/schemas/HomepageWorkStagesOut"
+            },
+            "stuck": {
+              "$ref": "#/components/schemas/HomepageWorkStuckOut"
+            }
+          },
+          "required": [
+            "stages",
+            "stuck",
+            "cod_awaiting_settlement",
+            "deposit_blocked"
+          ],
+          "title": "HomepageWorkOut",
+          "type": "object"
+        },
+        "HomepageWorkStagesOut": {
+          "description": "Exclusive work stages: an order is in exactly one (problem wins\nover cod), so the counts sum to the work that exists.",
+          "properties": {
+            "cod": {
+              "title": "Cod",
+              "type": "integer"
+            },
+            "confirm": {
+              "title": "Confirm",
+              "type": "integer"
+            },
+            "pick": {
+              "title": "Pick",
+              "type": "integer"
+            },
+            "problem": {
+              "title": "Problem",
+              "type": "integer"
+            },
+            "ship": {
+              "title": "Ship",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "confirm",
+            "pick",
+            "ship",
+            "cod",
+            "problem"
+          ],
+          "title": "HomepageWorkStagesOut",
+          "type": "object"
+        },
+        "HomepageWorkStuckOut": {
+          "properties": {
+            "after_hours": {
+              "title": "After Hours",
+              "type": "integer"
+            },
+            "by_stage": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "By Stage",
+              "type": "object"
+            },
+            "oldest_hours": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Oldest Hours"
+            },
+            "total": {
+              "description": "Orders waiting past after_hours in confirm/pick/ship.",
+              "title": "Total",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total",
+            "by_stage",
+            "after_hours"
+          ],
+          "title": "HomepageWorkStuckOut",
           "type": "object"
         },
         "IceBreakersRequest": {
@@ -18188,6 +18608,49 @@
             "scope_note"
           ],
           "title": "InsightsOut",
+          "type": "object"
+        },
+        "InspectLineRequest": {
+          "properties": {
+            "order_item_id": {
+              "format": "uuid",
+              "title": "Order Item Id",
+              "type": "string"
+            },
+            "outcome": {
+              "pattern": "^(sellable|damaged)$",
+              "title": "Outcome",
+              "type": "string"
+            },
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "title": "Quantity",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "order_item_id",
+            "quantity",
+            "outcome"
+          ],
+          "title": "InspectLineRequest",
+          "type": "object"
+        },
+        "InspectReturnRequest": {
+          "properties": {
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/InspectLineRequest"
+              },
+              "minItems": 1,
+              "title": "Lines",
+              "type": "array"
+            }
+          },
+          "required": [
+            "lines"
+          ],
+          "title": "InspectReturnRequest",
           "type": "object"
         },
         "InstallmentOut": {
@@ -23089,6 +23552,12 @@
         },
         "OrderExchangeLineRequest": {
           "properties": {
+            "condition": {
+              "default": "quarantine",
+              "pattern": "^(sellable|quarantine|damaged)$",
+              "title": "Condition",
+              "type": "string"
+            },
             "order_item_id": {
               "format": "uuid",
               "title": "Order Item Id",
@@ -24098,6 +24567,12 @@
         },
         "PartialReturnLineRequest": {
           "properties": {
+            "condition": {
+              "default": "quarantine",
+              "pattern": "^(sellable|quarantine|damaged)$",
+              "title": "Condition",
+              "type": "string"
+            },
             "order_item_id": {
               "format": "uuid",
               "title": "Order Item Id",
@@ -24281,7 +24756,7 @@
             "provider": {
               "anyOf": [
                 {
-                  "maxLength": 63,
+                  "maxLength": 31,
                   "type": "string"
                 },
                 {
@@ -30861,6 +31336,12 @@
         },
         "ReturnToShopRequest": {
           "properties": {
+            "condition": {
+              "default": "quarantine",
+              "pattern": "^(sellable|quarantine|damaged)$",
+              "title": "Condition",
+              "type": "string"
+            },
             "fee_collected_amount": {
               "anyOf": [
                 {
@@ -41380,6 +41861,12 @@
         },
         "app__modules__orders__routers__orders__ReturnRequest": {
           "properties": {
+            "condition": {
+              "default": "quarantine",
+              "pattern": "^(sellable|quarantine|damaged)$",
+              "title": "Condition",
+              "type": "string"
+            },
             "reason": {
               "default": "customer_return",
               "maxLength": 31,
@@ -63375,6 +63862,23 @@
             },
             {
               "in": "header",
+              "name": "Idempotency-Key",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 127,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Idempotency-Key"
+              }
+            },
+            {
+              "in": "header",
               "name": "x-tenant-id",
               "required": false,
               "schema": {
@@ -63709,7 +64213,7 @@
       },
       "/api/v1/customer-accounts/installments/{installment_id}/remind": {
         "post": {
-          "description": "Explicit staff reminder: consent-checked, logged, never auto-sent.\nReturns a prefilled WhatsApp link for the human to send.",
+          "description": "Explicit staff reminder: consent-checked, logged, never auto-sent.\nReturns a prefilled WhatsApp link for the human to send.\n\nThe link IS the customer's number (wa.me/<digits>), so preparing\none is pii:read work on top of customers:write — without it this\ndoor handed the redacted number to any frontline login.",
           "operationId": "remind_installment_api_v1_customer_accounts_installments__installment_id__remind_post",
           "parameters": [
             {
@@ -98921,6 +99425,122 @@
           ]
         }
       },
+      "/api/v1/orders/{order_id}/door-outcome": {
+        "post": {
+          "description": "Partial refusal at the door: kept goods delivered, refused\npieces quarantined, courier cash recorded as COD-authorized.",
+          "operationId": "door_outcome_api_v1_orders__order_id__door_outcome_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoorOutcomeRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Door Outcome",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
       "/api/v1/orders/{order_id}/exchange": {
         "post": {
           "description": "Swap size/colour of the same product (item 14).\n\nCreates the replacement order, rides the returned value over as\nexchange credit, and states the price difference due (or the excess\nrefund due on a cheaper swap). Idempotent on the caller key.",
@@ -99032,6 +99652,122 @@
             }
           },
           "summary": "Exchange Order",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/items": {
+        "patch": {
+          "description": "Replace lines before shipping (size swap / qty / add / drop).\n\nSame-model swaps keep the agreed price; new models price today.\nMoney differences surface as remaining/refund_due, never silently.",
+          "operationId": "edit_order_lines_api_v1_orders__order_id__items_patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditLinesRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Edit Order Lines",
           "tags": [
             "orders"
           ]
@@ -100071,6 +100807,131 @@
             }
           },
           "summary": "Return Order",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/returns/{return_id}/inspect": {
+        "post": {
+          "description": "Inspection outcome for quarantined returned pieces: sellable\nreleases quarantine, damaged stays held, now inspected.",
+          "operationId": "inspect_return_api_v1_orders__order_id__returns__return_id__inspect_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "return_id",
+              "required": true,
+              "schema": {
+                "title": "Return Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectReturnRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Inspect Return",
           "tags": [
             "orders"
           ]
@@ -117237,7 +118098,7 @@
       },
       "/api/v1/privacy/data-requests/{request_id}/execute": {
         "post": {
-          "description": "DESTRUCTIVE — run the §172 deletion-propagation chain for a delete request.\n\nOnly ``delete`` requests can be executed. This tombstones the customer,\nhard-deletes derived AI memories, closes pending data-subject requests and\nwrites an audit record + outbox event. It cannot be undone.",
+          "description": "Execute a data-subject request (access/export/rectify/delete).\n\nDelete is DESTRUCTIVE: the §172 chain tombstones and scrubs the\ncustomer and cannot be undone. Access/export return the customer's\ndata bundle; rectify applies the corrected fields. A request\nexecutes once, from pending/in_progress only.",
           "operationId": "execute_data_request_api_v1_privacy_data_requests__request_id__execute_post",
           "parameters": [
             {

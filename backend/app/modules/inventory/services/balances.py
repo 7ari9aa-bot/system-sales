@@ -8,8 +8,9 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import NotFoundError
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.inventory.models import InventoryBalance, Warehouse
+from app.modules.inventory.services.stockouts import note_stockout_baseline, sync_stockout
 
 
 class BalanceServiceMixin:
@@ -290,6 +291,57 @@ class BalanceServiceMixin:
         return (
             await session.execute(stmt.with_for_update().execution_options(populate_existing=True))
         ).scalar_one()
+
+    @staticmethod
+    async def quarantine_units(
+        session: AsyncSession,
+        tenant_id: UUID,
+        variant_id: UUID,
+        warehouse_id: UUID,
+        quantity: int,
+    ) -> None:
+        """Park on-hand units unsellable, awaiting inspection.
+
+        The caller books the physical ``in`` first (or releases a
+        reservation); this only moves units into the quarantined subset
+        so availability never offers a returned garment nobody checked.
+        """
+        if quantity <= 0:
+            raise ValidationError("quarantine quantity must be positive")
+        balance = await BalanceServiceMixin._locked_balance(
+            session, tenant_id, variant_id, warehouse_id
+        )
+        previous = note_stockout_baseline(session, tenant_id, balance)
+        if int(balance.quarantined or 0) + quantity > int(balance.on_hand or 0):
+            raise ConflictError("cannot quarantine more units than are on hand")
+        balance.quarantined = int(balance.quarantined or 0) + quantity
+        await session.flush()
+        await sync_stockout(
+            session, tenant_id, balance, previous_sellable=previous, cause="quarantine"
+        )
+
+    @staticmethod
+    async def release_quarantine(
+        session: AsyncSession,
+        tenant_id: UUID,
+        variant_id: UUID,
+        warehouse_id: UUID,
+        quantity: int,
+    ) -> None:
+        """Inspection passed: quarantined units become sellable again."""
+        if quantity <= 0:
+            raise ValidationError("release quantity must be positive")
+        balance = await BalanceServiceMixin._locked_balance(
+            session, tenant_id, variant_id, warehouse_id
+        )
+        previous = note_stockout_baseline(session, tenant_id, balance)
+        if quantity > int(balance.quarantined or 0):
+            raise ConflictError("cannot release more units than are quarantined")
+        balance.quarantined = int(balance.quarantined or 0) - quantity
+        await session.flush()
+        await sync_stockout(
+            session, tenant_id, balance, previous_sellable=previous, cause="quarantine"
+        )
 
     @staticmethod
     async def _ensure_balance_row(

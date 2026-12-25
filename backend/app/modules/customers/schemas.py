@@ -29,10 +29,11 @@ serializing a refusal, turning a privacy rule into a 500.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # ---------------------------------------------------------------- request bodies
 
@@ -380,7 +381,8 @@ class Customer360Order(BaseModel):
 
 
 class Customer360Return(BaseModel):
-    """One POS return receipt (``POS-RET-…``) on this customer's order."""
+    """One return on this customer's orders: a POS return receipt
+    (``POS-RET-…``) or an order partial-return / exchange record."""
 
     id: UUID
     number: str
@@ -390,6 +392,7 @@ class Customer360Return(BaseModel):
         "when it has one, else the order's own number (same rule as Customer360Order)."
     )
     amount: str = Field(description="str(Decimal) (§47) — what the return refunded.")
+    kind: str = "return"
     created_at: str | None = None
 
 
@@ -433,6 +436,10 @@ class Customer360Stats(BaseModel):
     # Every order the customer has, not just the page `_orders` returned: the drawer
     # labels this "Total Orders" and divides lifetime value by it.
     orders_total: int
+    # Rows the orders list itself pages over (history incl. cancelled,
+    # excl. deleted) — load-older compares against THIS, not the
+    # committed count above, or cancelled rows hide older orders.
+    orders_history_total: int = 0
     # Same honesty for returns: the page is capped, the count is not, so
     # the drawer can page older returns instead of silently truncating.
     returns_shown: int = 0
@@ -469,9 +476,26 @@ class TimelineEntry(BaseModel):
     meta: dict = {}
 
 
-class CustomerPreferences(BaseModel):
+class CustomerSizeCategory(BaseModel):
+    category: str | None = None
     sizes: list[str] = []
+
+
+class CustomerPreferences(BaseModel):
+    """Net kept taste: sizes by category (a shirt M is not a shoe 42),
+    returns already subtracted."""
+
+    sizes: list[str] = []
+    sizes_by_category: list[CustomerSizeCategory] = []
     colors: list[str] = []
+
+
+class CustomerExchange(BaseModel):
+    at: str | None = None
+    order_number: str | None = None
+    replacement_number: str | None = None
+    amount: str = "0"
+    pieces: int = 0
 
 
 class CustomerLastItem(BaseModel):
@@ -494,6 +518,8 @@ class Customer360(BaseModel):
     tasks: list[Customer360Task]
     payments: Customer360Payments
     preferences: CustomerPreferences = CustomerPreferences()
+    exchanges: list[CustomerExchange] = []
+    exchanges_total: int = 0
     last_items: list[CustomerLastItem] = []
     merge_pending: int = 0
     stats: Customer360Stats
@@ -626,6 +652,31 @@ class CustomerProfileBody(BaseModel):
     birthday: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     sizes: list[str] | None = Field(default=None, max_length=12)
     preferences: str | None = Field(default=None, max_length=500)
+
+    @field_validator("birthday")
+    @classmethod
+    def _birthday_is_a_real_past_date(cls, value: str | None) -> str | None:
+        # The pattern alone accepted 9999-99-99 and future birthdays,
+        # which then poisoned every age/birthday read downstream.
+        if value is None:
+            return None
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("birthday must be a real calendar date") from exc
+        if parsed > date.today() or parsed.year < 1900:
+            raise ValueError("birthday must be a past date")
+        return value
+
+    @field_validator("sizes")
+    @classmethod
+    def _sizes_are_short_labels(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned = [item.strip() for item in value if item and item.strip()]
+        if any(len(item) > 31 for item in cleaned):
+            raise ValueError("each size must be at most 31 characters")
+        return cleaned
 
 
 class ImportBody(BaseModel):

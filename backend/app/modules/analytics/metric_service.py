@@ -441,6 +441,7 @@ _ITEM_SALES_CTE = f"""
           FROM refunds f
           JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
          WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+         AND COALESCE(f.external_reference, '') NOT LIKE 'exchange_credit:%'
            AND COALESCE(f.processed_at, f.created_at) >= :since
            AND COALESCE(f.processed_at, f.created_at) < :until
            AND NOT EXISTS (
@@ -1308,6 +1309,7 @@ _WEB_REFUND_ALLOC = f"""
              WHERE tenant_id = :tenant_id GROUP BY order_id) ot
         ON ot.order_id = pay.order_id
      WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+     AND COALESCE(f.external_reference, '') NOT LIKE 'exchange_credit:%'
        AND COALESCE(f.processed_at, f.created_at) >= :since
        AND COALESCE(f.processed_at, f.created_at) < :until
        AND NOT EXISTS (
@@ -1389,6 +1391,7 @@ async def return_analysis(
                  JOIN order_payments pay
                    ON pay.id = f.payment_id AND pay.tenant_id = f.tenant_id
                 WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+                AND COALESCE(f.external_reference, '') NOT LIKE 'exchange_credit:%'
                   AND COALESCE(f.processed_at, f.created_at) >= :since
                   AND COALESCE(f.processed_at, f.created_at) < :until
                   AND NOT EXISTS (
@@ -1502,6 +1505,7 @@ async def channel_sales(
                            GROUP BY order_id
                       ) ot ON ot.order_id = o.id
                      WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+                     AND COALESCE(f.external_reference, '') NOT LIKE 'exchange_credit:%'
                        AND COALESCE(f.processed_at, f.created_at) >= :since
                        AND COALESCE(f.processed_at, f.created_at) < :until
                        AND NOT EXISTS (

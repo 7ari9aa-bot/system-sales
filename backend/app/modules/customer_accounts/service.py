@@ -152,22 +152,31 @@ class CustomerAccountService:
 
         Returns None when the whole sale was paid now (nothing goes on account).
         """
+        requested_id = customer_id
         resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
-        replay = await CustomerAccountService._replay(
-            session,
-            tenant_id,
-            idempotency_key,
-            resolved_id,
-            "charge",
-            also_customer_ids={customer_id},
-        )
-        if replay is not None:
-            return replay
         customer_id = resolved_id
         account = await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             total = money(sale_total, "sale_total")
             paid = money(paid_now, "paid_now")
+        except AccountRuleError as exc:
+            raise ValidationError(str(exc)) from exc
+        # Replay AFTER the account lock: a concurrent double submit checked
+        # before the winner committed, then validated against the winner's
+        # balance and failed instead of replaying. Serialised on the account
+        # row, the loser now sees the winner's entry here.
+        replay = await CustomerAccountService._replay(
+            session,
+            tenant_id,
+            idempotency_key,
+            customer_id,
+            "charge",
+            also_customer_ids={requested_id},
+            expected_amount=(total - paid) if total - paid != 0 else None,
+        )
+        if replay is not None:
+            return replay
+        try:
             current = await CustomerAccountService.balance(session, tenant_id, customer_id)
             decision = check_credit_sale(
                 current_balance=current,
@@ -209,20 +218,22 @@ class CustomerAccountService:
     ) -> CustomerLedgerEntry:
         """The customer pays down what they owe. Paying more than they owe is refused: the
         surplus is a deposit and must be recorded as one, on purpose."""
+        requested_id = customer_id
         resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        customer_id = resolved_id
+        await CustomerAccountService._require_open(session, tenant_id, customer_id)
+        value = CustomerAccountService._positive(amount)
         replay = await CustomerAccountService._replay(
             session,
             tenant_id,
             idempotency_key,
-            resolved_id,
+            customer_id,
             "payment",
-            also_customer_ids={customer_id},
+            also_customer_ids={requested_id},
+            expected_amount=-value,
         )
         if replay is not None:
             return replay
-        customer_id = resolved_id
-        await CustomerAccountService._require_open(session, tenant_id, customer_id)
-        value = CustomerAccountService._positive(amount)
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
         if current <= 0:
             raise ConflictError("هذا العميل لا عليه مديونية")
@@ -254,20 +265,22 @@ class CustomerAccountService:
         actor_user_id: uuid.UUID | None = None,
     ) -> CustomerLedgerEntry:
         """Money taken in advance: the shop now holds credit for the customer."""
+        requested_id = customer_id
         resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        customer_id = resolved_id
+        await CustomerAccountService._require_open(session, tenant_id, customer_id)
+        value = CustomerAccountService._positive(amount)
         replay = await CustomerAccountService._replay(
             session,
             tenant_id,
             idempotency_key,
-            resolved_id,
+            customer_id,
             "deposit",
-            also_customer_ids={customer_id},
+            also_customer_ids={requested_id},
+            expected_amount=-value,
         )
         if replay is not None:
             return replay
-        customer_id = resolved_id
-        await CustomerAccountService._require_open(session, tenant_id, customer_id)
-        value = CustomerAccountService._positive(amount)
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
         return await CustomerAccountService._post(
             session,
@@ -293,19 +306,20 @@ class CustomerAccountService:
     ) -> Decimal:
         """Use up as much of the customer's deposit as the sale can take. Returns the amount used
         (0.00 when they hold none), so the till knows what is left to collect."""
+        requested_id = customer_id
         resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
+        customer_id = resolved_id
+        await CustomerAccountService._require_open(session, tenant_id, customer_id)
         replay = await CustomerAccountService._replay(
             session,
             tenant_id,
             idempotency_key,
-            resolved_id,
+            customer_id,
             "deposit_applied",
-            also_customer_ids={customer_id},
+            also_customer_ids={requested_id},
         )
         if replay is not None:
             return Decimal(str(replay.amount))
-        customer_id = resolved_id
-        await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             total = money(sale_total, "sale_total")
         except AccountRuleError as exc:
@@ -346,23 +360,25 @@ class CustomerAccountService:
         """
         if not reason or not reason.strip():
             raise ValidationError("التسوية تحتاج سببًا مكتوبًا")
+        requested_id = customer_id
         resolved_id = await CustomerAccountService._lock_customer(session, tenant_id, customer_id)
-        replay = await CustomerAccountService._replay(
-            session,
-            tenant_id,
-            idempotency_key,
-            resolved_id,
-            "adjustment",
-            also_customer_ids={customer_id},
-        )
-        if replay is not None:
-            return replay
         customer_id = resolved_id
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
         try:
             signed = signed_amount("adjustment", amount)
         except AccountRuleError as exc:
             raise ValidationError(str(exc)) from exc
+        replay = await CustomerAccountService._replay(
+            session,
+            tenant_id,
+            idempotency_key,
+            customer_id,
+            "adjustment",
+            also_customer_ids={requested_id},
+            expected_amount=signed,
+        )
+        if replay is not None:
+            return replay
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
         return await CustomerAccountService._post(
             session,
@@ -385,6 +401,7 @@ class CustomerAccountService:
         *,
         reason: str,
         actor_user_id: uuid.UUID | None = None,
+        idempotency_key: str | None = None,
     ) -> CustomerLedgerEntry:
         """Undo an entry with an equal and opposite one. History is never edited; an entry can be
         reversed once, and a reversal cannot itself be reversed."""
@@ -412,6 +429,21 @@ class CustomerAccountService:
             session, tenant_id, original.customer_id
         )
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
+        # A retry of THIS reversal (same key) replays it; a different key is
+        # a genuinely second reversal and still conflicts below.
+        replay = await CustomerAccountService._replay(
+            session,
+            tenant_id,
+            idempotency_key,
+            customer_id,
+            "reversal",
+            also_customer_ids={original.customer_id},
+            expected_amount=-Decimal(str(original.amount)),
+        )
+        if replay is not None:
+            if replay.reverses_entry_id != entry_id:
+                raise ConflictError("استُخدم مفتاح عدم التكرار هذا لقيد حساب مختلف")
+            return replay
         already = (
             await session.execute(
                 select(CustomerLedgerEntry.id).where(
@@ -432,6 +464,7 @@ class CustomerAccountService:
             order_id=original.order_id,
             reverses_entry_id=original.id,
             reason=reason.strip(),
+            idempotency_key=idempotency_key,
             actor_user_id=actor_user_id,
             current=current,
             already_signed=True,
@@ -808,6 +841,7 @@ class CustomerAccountService:
         entry_type: str,
         *,
         also_customer_ids: set[uuid.UUID] | None = None,
+        expected_amount: Decimal | None = None,
     ) -> CustomerLedgerEntry | None:
         """The entry an earlier identical request already posted: resending changes nothing.
 
@@ -836,6 +870,10 @@ class CustomerAccountService:
         # error below.
         accepted = {customer_id} | (also_customer_ids or set())
         if entry.customer_id not in accepted or entry.entry_type != entry_type:
+            raise ConflictError("استُخدم مفتاح عدم التكرار هذا لقيد حساب مختلف")
+        if expected_amount is not None and Decimal(str(entry.amount)) != expected_amount:
+            # Same key, different amount: replaying would silently drop the
+            # second posting (Stripe's rule, amount included).
             raise ConflictError("استُخدم مفتاح عدم التكرار هذا لقيد حساب مختلف")
         return entry
 

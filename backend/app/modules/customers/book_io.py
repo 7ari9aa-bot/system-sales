@@ -53,7 +53,11 @@ def parse_csv(content: str) -> list[dict]:
         raise ValidationError("الملف يحتاج عمود name (أو الاسم) على الأقل")
     rows = []
     for raw_row in reader:
-        row = {mapping[k]: (v or "").strip() for k, v in raw_row.items() if k in mapping}
+        row = {
+            mapping[k]: _unescape_cell((v or "").strip())
+            for k, v in raw_row.items()
+            if k in mapping
+        }
         if not any(row.values()):
             continue
         rows.append(row)
@@ -128,10 +132,33 @@ async def import_customers(
 
 
 def _safe_cell(value: object) -> str:
+    """A cell a spreadsheet reads as text, never as a formula.
+
+    Spreadsheets trim leading whitespace before deciding, so the
+    check runs on the lstripped value: " =2+5" executed under a
+    first-char-only guard. The apostrophe also keeps a +20… phone as
+    text instead of a number that loses its plus; ``_unescape_cell``
+    reverses exactly this guard on import so our own export
+    round-trips.
+    """
     text_value = "" if value is None else str(value)
-    if text_value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+    if text_value.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@", "|"):
         return "'" + text_value
     return text_value
+
+
+def _unescape_cell(value: str) -> str:
+    """Reverse ``_safe_cell``'s apostrophe guard (one layer, only where
+    the guard would have been added)."""
+    if value[:1] == "'" and value[1:].lstrip(" \t\r\n")[:1] in (
+        "=",
+        "+",
+        "-",
+        "@",
+        "|",
+    ):
+        return value[1:]
+    return value
 
 
 async def export_csv(
@@ -143,9 +170,50 @@ async def export_csv(
     include_contacts: bool = True,
 ) -> str:
     customers = await CustomerService.list_customers(
-        session, tenant_id, segment=segment, search=search, sort="name_asc", limit=MAX_EXPORT_ROWS
+        session,
+        tenant_id,
+        segment=segment,
+        search=search,
+        sort="name_asc",
+        limit=MAX_EXPORT_ROWS + 1,
+        # The export search must not probe contacts the export itself
+        # withholds: substring contact search only with the contacts.
+        may_search_contact=include_contacts,
     )
+    if len(customers) > MAX_EXPORT_ROWS:
+        # Never a silent truncation labelled as the whole book: the
+        # merchant narrows the segment/search, as the operations-log
+        # export already requires past its cap.
+        raise ValidationError(
+            f"export exceeds {MAX_EXPORT_ROWS} customers; narrow the segment or search"
+        )
     tags_by_customer: dict[str, list[str]] = {}
+    # Consent travels with the export: a merchant exporting the book to
+    # message it must see, per row, who actually consented — exporting
+    # bare phone numbers invited messaging everyone. Latest ledger
+    # state per channel/purpose (the profile rows' four), granted only
+    # reads "granted"; anything else is honestly not granted.
+    consent_by_customer: dict[str, dict[str, str]] = {}
+    if customers:
+        consent_rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT DISTINCT ON (customer_id, channel, purpose)
+                           customer_id, channel, purpose, status
+                      FROM consents
+                     WHERE tenant_id = :t AND customer_id = ANY(:ids)
+                     ORDER BY customer_id, channel, purpose,
+                              captured_at DESC, id DESC
+                    """
+                ),
+                {"t": tenant_id, "ids": [c.id for c in customers]},
+            )
+        ).mappings()
+        for r in consent_rows:
+            consent_by_customer.setdefault(str(r["customer_id"]), {})[
+                f"{r['channel']}:{r['purpose']}"
+            ] = r["status"]
     if customers:
         rows = (
             await session.execute(
@@ -163,10 +231,26 @@ async def export_csv(
             tags_by_customer.setdefault(str(r["customer_id"]), []).append(r["name"])
     out = io.StringIO()
     writer = csv.writer(out)
+    consent_columns = [
+        ("whatsapp:service_messages", "consent_whatsapp_service"),
+        ("whatsapp:marketing", "consent_whatsapp_marketing"),
+        ("email:marketing", "consent_email_marketing"),
+        ("sms:marketing", "consent_sms_marketing"),
+    ]
     writer.writerow(
-        ["name", "phone", "email", "tags", "lifetime_value", "is_blocked", "created_at"]
+        [
+            "name",
+            "phone",
+            "email",
+            "tags",
+            "lifetime_value",
+            "is_blocked",
+            "created_at",
+            *[header for _key, header in consent_columns],
+        ]
     )
     for c in customers:
+        consents = consent_by_customer.get(str(c.id), {})
         writer.writerow(
             [
                 _safe_cell(c.name),
@@ -176,6 +260,10 @@ async def export_csv(
                 str(c.lifetime_value),
                 "true" if c.is_blocked else "false",
                 c.created_at.isoformat() if c.created_at else "",
+                *[
+                    "granted" if consents.get(key) == "granted" else "not_granted"
+                    for key, _header in consent_columns
+                ],
             ]
         )
     return out.getvalue()

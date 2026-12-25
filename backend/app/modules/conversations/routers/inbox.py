@@ -1985,7 +1985,7 @@ async def inbox_report_csv(
         # A teammate name starting with = + - @ would run as a formula
         # when the owner opens the export in Excel.
         name = str(row["name"])
-        if name[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        if name.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@", "|"):
             name = "'" + name
         writer.writerow(["agent", name, row["replies"], row["conversations"]])
     await ConversationService.audit(

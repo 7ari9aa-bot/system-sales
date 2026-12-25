@@ -668,7 +668,12 @@ async def _do_auto_reply(
                 # one, or a failed one gets NO URL: the coordinator counts the
                 # photo as skipped and the turn answers without vision.
                 if att.scan_status == "scanned":
-                    image_urls[att.storage_key] = get_storage().public_url(att.storage_key)
+                    # A customer's photo is PII: the provider gets a
+                    # short-lived signed URL, never the permanent
+                    # public URL anyone with the key could reuse.
+                    image_urls[att.storage_key] = get_storage().signed_url(
+                        att.storage_key, expires_in=900
+                    )
                 else:
                     logger.info(
                         "ai.image_refused_unscanned conversation=%s message=%s "

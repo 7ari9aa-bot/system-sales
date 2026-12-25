@@ -165,6 +165,12 @@ export default function CustomerDrawer({
 
   const isArRef = useRef(isAr);
   isArRef.current = isAr;
+  // Customer-switch race guard: a mutation started for one customer must
+  // never apply its completion to the next customer's record (the inbox
+  // renders this drawer unkeyed, so switching mid-request is real).
+  const customerIdRef = useRef(customer?.id);
+  customerIdRef.current = customer?.id;
+  const stillThisCustomer = (id) => customerIdRef.current === id;
   const PAGE_SIZE = 50;
 
   useEffect(() => {
@@ -206,6 +212,7 @@ export default function CustomerDrawer({
   // a failure is an inline error in the tab, not a lost record.
   async function loadOlder() {
     if (loadingOlder || !customer?.id || !record) return;
+    const forId = customer.id;
     setLoadingOlder(true);
     setOlderError("");
     try {
@@ -213,8 +220,11 @@ export default function CustomerDrawer({
         `/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100` +
         `&orders_offset=${record.orders?.length || 0}&returns_offset=${record.returns?.length || 0}`,
       );
+      // Switched customer while paging: never merge the previous
+      // customer's older rows into the new record.
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => {
-        if (!prev) return prev;
+        if (!prev || prev.customer?.id !== forId) return prev;
         const merge = (have, next) => {
           const seen = new Set((have || []).map((row) => row.id));
           return [...(have || []), ...(next || []).filter((row) => !seen.has(row.id))];
@@ -225,17 +235,19 @@ export default function CustomerDrawer({
           ...prev,
           orders,
           returns,
+          // Totals come from the server stats; the shown-page lengths
+          // (orders/returns arrays above) are never a count source.
           stats: {
             ...prev.stats,
             ...data.stats,
-            orders_shown: orders.length,
-            returns_shown: returns.length,
           },
           payments: data.payments || prev.payments,
         };
       });
     } catch (e) {
-      setOlderError(e?.message || (isAr ? "تعذر تحميل الأقدم. حاول مرة أخرى." : "Could not load older rows. Try again."));
+      if (stillThisCustomer(forId)) {
+        setOlderError(e?.message || (isAr ? "تعذر تحميل الأقدم. حاول مرة أخرى." : "Could not load older rows. Try again."));
+      }
     } finally {
       setLoadingOlder(false);
     }
@@ -247,23 +259,24 @@ export default function CustomerDrawer({
   // its summary counters and row stop showing pre-collection numbers.
   async function handleMoneyChanged() {
     if (!customer?.id) return;
+    const forId = customer.id;
     try {
-      const data = await api(`/customers/${customer.id}/360?limit=${PAGE_SIZE}&timeline_limit=100`);
-      setRecord((prev) => (prev ? {
+      const data = await api(`/customers/${forId}/360?limit=${PAGE_SIZE}&timeline_limit=100`);
+      if (stillThisCustomer(forId)) setRecord((prev) => (prev && prev.customer?.id === forId ? {
         ...prev,
         customer: { ...prev.customer, ...data.customer },
         payments: data.payments || prev.payments,
         stats: { ...prev.stats, ...data.stats },
       } : prev));
       onCustomerUpdated?.({
-        id: customer.id,
+        id: forId,
         account_balance: data.customer?.account_balance,
         moneyChanged: true,
       });
     } catch {
       // The collection itself already succeeded and the account panel
       // reloaded its own statement; still flag the list as stale.
-      onCustomerUpdated?.({ id: customer.id, moneyChanged: true });
+      onCustomerUpdated?.({ id: forId, moneyChanged: true });
     }
   }
 
@@ -298,6 +311,8 @@ export default function CustomerDrawer({
   const refunded = Number(payments?.refunded_total || 0);
   const returns = record?.returns || [];
   const preferences = record?.preferences || { sizes: [], colors: [] };
+  const exchanges = record?.exchanges || [];
+  const exchangesTotal = record?.exchanges_total ?? exchanges.length;
   const lastItems = record?.last_items || [];
   const mergePending = Number(record?.merge_pending || 0);
   const lastOrderAt = record?.stats?.last_order_at || null;
@@ -306,6 +321,10 @@ export default function CustomerDrawer({
   // (and an average order value divided by 50). Older responses without the count fall
   // back to the page length.
   const ordersCount = record?.stats?.orders_total ?? orders.length;
+  // Load-older pages the history list (cancelled included), so it
+  // compares against the history total — the committed count hid
+  // older orders behind cancelled rows on page one.
+  const ordersHistoryCount = record?.stats?.orders_history_total ?? ordersCount;
   const returnsTotal = record?.stats?.returns_total ?? returns.length;
   // Average order value is over the GROSS committed purchases, not the net:
   // a 450 sale fully returned is still a 450 order — dividing the net (0)
@@ -318,13 +337,16 @@ export default function CustomerDrawer({
     setActionError("");
     if (togglingBlock || !customer?.id) return;
     setTogglingBlock(true);
+    const forId = customer.id;
     const action = isBlocked ? "unblock" : "block";
     try {
-      const res = await api(`/customers/${customer.id}/${action}`, { method: "POST" });
-      setRecord((prev) => prev ? { ...prev, customer: { ...prev.customer, is_blocked: res.is_blocked } } : prev);
+      const res = await api(`/customers/${forId}/${action}`, { method: "POST" });
+      if (stillThisCustomer(forId)) {
+        setRecord((prev) => prev ? { ...prev, customer: { ...prev.customer, is_blocked: res.is_blocked } } : prev);
+      }
       onCustomerUpdated?.({ ...customer, is_blocked: res.is_blocked });
     } catch (e) {
-      setActionError(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
     } finally {
       setTogglingBlock(false);
     }
@@ -336,19 +358,21 @@ export default function CustomerDrawer({
     e.preventDefault();
     const tagClean = newTag.trim();
     if (!tagClean || addingTag) return;
+    const forId = customer.id;
     setAddingTag(true);
     try {
-      const added = await api(`/customers/${customer.id}/tags`, {
+      const added = await api(`/customers/${forId}/tags`, {
         method: "POST",
         body: { name: tagClean },
       });
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => ({
         ...prev,
         tags: [...(prev?.tags || []), added],
       }));
       setNewTag("");
     } catch (e) {
-      setActionError(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
     } finally {
       setAddingTag(false);
     }
@@ -357,16 +381,18 @@ export default function CustomerDrawer({
   // Remove Tag
   async function handleRemoveTag(tagName) {
     setActionError("");
+    const forId = customer.id;
     try {
-      await api(`/customers/${customer.id}/tags/${encodeURIComponent(tagName)}`, {
+      await api(`/customers/${forId}/tags/${encodeURIComponent(tagName)}`, {
         method: "DELETE",
       });
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => ({
         ...prev,
         tags: (prev?.tags || []).filter((t) => t.name !== tagName),
       }));
     } catch (e) {
-      setActionError(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
     }
   }
 
@@ -376,12 +402,14 @@ export default function CustomerDrawer({
     e.preventDefault();
     const noteClean = newNote.trim();
     if (!noteClean || addingNote) return;
+    const forId = customer.id;
     setAddingNote(true);
     try {
-      const added = await api(`/customers/${customer.id}/notes`, {
+      const added = await api(`/customers/${forId}/notes`, {
         method: "POST",
         body: { body: noteClean },
       });
+      if (!stillThisCustomer(forId)) return;
       setRecord((prev) => ({
         ...prev,
         notes: [added, ...(prev?.notes || [])],
@@ -397,7 +425,7 @@ export default function CustomerDrawer({
       }));
       setNewNote("");
     } catch (e) {
-      setActionError(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
+      if (stillThisCustomer(forId)) setActionError(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
     } finally {
       setAddingNote(false);
     }
@@ -407,10 +435,11 @@ export default function CustomerDrawer({
   async function handleSaveEdit(e) {
     e.preventDefault();
     if (savingEdit || !customer?.id) return;
+    const forId = customer.id;
     setSavingEdit(true);
     setActionError("");
     try {
-      const saved = await api(`/customers/${customer.id}`, {
+      const saved = await api(`/customers/${forId}`, {
         method: "PATCH",
         // Redacted contact fields are blanks we were never shown;
         // sending them would erase the real phone/email. Name only.
@@ -422,11 +451,13 @@ export default function CustomerDrawer({
               email: editForm.email.trim() || null,
             },
       });
-      setRecord((prev) => (prev ? { ...prev, customer: { ...prev.customer, ...saved } } : prev));
+      if (stillThisCustomer(forId)) {
+        setRecord((prev) => (prev ? { ...prev, customer: { ...prev.customer, ...saved } } : prev));
+        setEditing(false);
+      }
       onCustomerUpdated?.({ ...customer, ...saved });
-      setEditing(false);
     } catch (err) {
-      setActionError(err?.status === 409
+      if (stillThisCustomer(forId)) setActionError(err?.status === 409
         ? (isAr ? "رقم الهاتف هذا مسجل لعميل آخر بالفعل." : "This phone number already belongs to another customer.")
         : (err?.message || (isAr ? "تعذر حفظ التعديلات." : "Could not save changes.")));
     } finally {
@@ -436,14 +467,15 @@ export default function CustomerDrawer({
 
   async function handleArchive() {
     if (archiving || !customer?.id) return;
+    const forId = customer.id;
     setArchiving(true);
     setActionError("");
     try {
-      await api(`/customers/${customer.id}/archive`, { method: "POST", body: {} });
+      await api(`/customers/${forId}/archive`, { method: "POST", body: {} });
       onCustomerUpdated?.({ ...customer, archived: true });
-      onClose?.();
+      if (stillThisCustomer(forId)) onClose?.();
     } catch (err) {
-      setActionError(err?.message || (isAr ? "تعذر أرشفة العميل." : "Could not archive the customer."));
+      if (stillThisCustomer(forId)) setActionError(err?.message || (isAr ? "تعذر أرشفة العميل." : "Could not archive the customer."));
     } finally {
       setArchiving(false);
     }
@@ -673,7 +705,7 @@ export default function CustomerDrawer({
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
           {activeTab === "account" && showAccountTab && (
-            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} onMoneyChanged={handleMoneyChanged} />
+            <CustomerAccountPanel customerId={customer.id} customerName={profile.name} onMoneyChanged={handleMoneyChanged} piiRedacted={piiRedacted} />
           )}
 
           {activeTab !== "account" && loading && (
@@ -774,8 +806,16 @@ export default function CustomerDrawer({
                     {(preferences.sizes.length > 0 || preferences.colors.length > 0) && (
                       <div className="flex flex-wrap items-center gap-2 text-[14px]">
                         {preferences.sizes.length > 0 && <span className="text-muted-foreground">{isAr ? "مقاساته:" : "Sizes:"}</span>}
-                        {preferences.sizes.map((size) => (
-                          <span key={size} className="rounded-md bg-surface px-2 py-0.5 text-[12px] font-semibold tabular-nums">{size}</span>
+                        {(preferences.sizes_by_category?.length
+                          ? preferences.sizes_by_category.flatMap((group) =>
+                              (group.sizes || []).map((size) => ({
+                                key: `${group.category || ""}-${size}`,
+                                label: group.category ? `${group.category}: ${size}` : size,
+                              })),
+                            )
+                          : preferences.sizes.map((size) => ({ key: size, label: size }))
+                        ).map((entry) => (
+                          <span key={entry.key} className="rounded-md bg-surface px-2 py-0.5 text-[12px] font-semibold tabular-nums">{entry.label}</span>
                         ))}
                         {preferences.colors.length > 0 && <span className="text-muted-foreground">{isAr ? "ألوانه:" : "Colors:"}</span>}
                         {preferences.colors.map((color) => (
@@ -797,6 +837,27 @@ export default function CustomerDrawer({
                         ))}
                       </ul>
                     )}
+                  </div>
+                  )}
+                  {exchanges.length > 0 && (
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-2" data-testid="customer-exchanges">
+                    <h4 className="text-[14px] font-semibold text-muted-foreground">
+                      {isAr ? `استبدالاته (${exchangesTotal})` : `Exchanges (${exchangesTotal})`}
+                    </h4>
+                    <ul className="divide-y divide-border/60">
+                      {exchanges.map((exchange, i) => (
+                        <li key={i} className="flex items-center justify-between gap-3 py-1.5 text-[14px]">
+                          <span className="min-w-0 truncate">
+                            {exchange.order_number || "—"}
+                            {exchange.replacement_number ? ` ← ${exchange.replacement_number}` : ""}
+                          </span>
+                          <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                            {exchange.pieces ? (isAr ? `${exchange.pieces} قطعة` : `${exchange.pieces} pieces`) : ""}
+                            {exchange.at ? ` · ${new Date(exchange.at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short" })}` : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                   )}
                   {returns.length > 0 && (
@@ -1055,7 +1116,7 @@ export default function CustomerDrawer({
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <h4 className="text-[14px] font-semibold text-muted-foreground">
-                      {isAr ? `الطلبات (${ordersCount})${orders.length < ordersCount ? ` — معروض ${orders.length}` : ""}` : `Orders (${ordersCount})${orders.length < ordersCount ? ` — showing ${orders.length}` : ""}`}
+                      {isAr ? `الطلبات (${ordersHistoryCount})${orders.length < ordersHistoryCount ? ` — معروض ${orders.length}` : ""}` : `Orders (${ordersHistoryCount})${orders.length < ordersHistoryCount ? ` — showing ${orders.length}` : ""}`}
                     </h4>
                     {/* B12: the old header printed the NET as a bare "الإجمالي: EGP 0" next to
                         a 450 order with no explanation. The total is the same gross /
@@ -1133,7 +1194,7 @@ export default function CustomerDrawer({
                       </button>
                     </div>
                   )}
-                  {orders.length < ordersCount && (
+                  {orders.length < ordersHistoryCount && (
                     <div className="text-center">
                       <button type="button" disabled={loadingOlder} onClick={loadOlder} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-[14px] font-medium hover:bg-surface disabled:opacity-50">
                         {loadingOlder && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}

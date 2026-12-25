@@ -29,7 +29,7 @@ from app.core.errors import (
     UnauthenticatedError,
     WorkspaceUnavailableError,
 )
-from app.core.routing import _mark_write
+from app.core.routing import _mark_raw_write, _mark_write
 from app.core.security import decode_token
 from app.core.tenancy import DEFAULT_CURRENCY, set_current_scope, set_current_tenant
 from app.modules.identity import cookies
@@ -133,6 +133,11 @@ async def get_db(request: Request) -> AsyncSession:
         # commit fell back to this dependency's exit — after the client already had its 201 —
         # and the next request 404'd on the row it had just created.
         event.listen(session.sync_session, "after_flush", _mark_write)
+        # Raw text()/core DML never flushes through the ORM: without this
+        # listener such a request looked read-only to the early-commit
+        # middleware and its commit landed after the response (the
+        # cashier-expense / activity-log read-after-write flake).
+        event.listen(session.sync_session, "do_orm_execute", _mark_raw_write)
         async with session.begin():
             yield session
 

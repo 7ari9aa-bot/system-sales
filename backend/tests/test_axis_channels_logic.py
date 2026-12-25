@@ -84,7 +84,7 @@ def test_whole_message_opt_out_is_a_consent_signal(body: str) -> None:
     assert consent_signal(body) == "revoked"
 
 
-@pytest.mark.parametrize("body", ["START", "اشترك", "تفعيل الاشتراك"])
+@pytest.mark.parametrize("body", ["اشترك", "تفعيل الاشتراك", "subscribe", "opt in"])
 def test_whole_message_opt_in_is_a_consent_signal(body: str) -> None:
     assert consent_signal(body) == "granted"
 
@@ -99,6 +99,10 @@ def test_whole_message_opt_in_is_a_consent_signal(body: str) -> None:
         "",
         None,
         "مرحبا، عندي استفسار عن مقاس",
+        # Conversation openers are not marketing consent (privacy majors):
+        "START",
+        "ابدأ",
+        "الاشتراك",
     ],
 )
 def test_a_sentence_containing_stop_words_is_not_a_signal(body: str | None) -> None:

@@ -76,6 +76,75 @@ _NEAREST_DUE_SQL = (
     "AND NOT i.cancelled AND i.paid_amount < i.amount)"
 )
 
+#: The shared till walk-in ("زبون نقدي"): a booking bucket for anonymous
+#: counter sales, not a person. It must never appear in the customer
+#: book, its counts, segments or export — one bucket holding every
+#: anonymous sale otherwise reads as the shop's biggest "customer".
+#: New rows carry ``extra.walk_in``; legacy rows are recognised by the
+#: exact bootstrap shape (that name, no contact handle, source=pos).
+WALK_IN_NAME = "زبون نقدي"
+
+
+def walk_in_sql(alias: str = "customers") -> str:
+    # COALESCE everywhere: a missing key is NULL, and NOT NULL is NULL —
+    # without it every ordinary customer vanished from NOT walk-in reads.
+    return (
+        f"(COALESCE({alias}.extra->>'walk_in', '') = 'true' "
+        f"OR ({alias}.name = 'زبون نقدي' "
+        f"AND {alias}.phone IS NULL AND {alias}.email IS NULL "
+        f"AND COALESCE({alias}.extra->>'source', '') = 'pos'))"
+    )
+
+
+def actual_purchase_sql(alias: str = "o") -> str:
+    """ONE definition of an actual purchase, as a predicate on ``alias``.
+
+    Goods actually taken: delivered/completed, or handed over at the
+    till (a sale receipt — till orders sit at confirmed). Pending /
+    confirmed / processing / shipped are promises that may still be
+    refused at the door; cancelled/returned/refunded kept nothing.
+    An exchange replacement is the SAME purchase wearing another size,
+    so it never counts as a new purchase (its kept pieces still count
+    for taste, netted against the returned ones).
+    """
+    return (
+        f"({alias}.deleted_at IS NULL "
+        f"AND ({alias}.status IN ('delivered', 'completed') "
+        f"OR EXISTS (SELECT 1 FROM pos_receipts pr WHERE pr.tenant_id = {alias}.tenant_id "
+        f"AND pr.order_id = {alias}.id AND pr.kind = 'sale')) "
+        f"AND {alias}.status NOT IN ('cancelled', 'returned', 'refunded') "
+        f"AND COALESCE({alias}.extra->>'exchange_of_order_id', '') = '' "
+        f"AND NOT EXISTS (SELECT 1 FROM pos_receipts xr "
+        f"WHERE xr.tenant_id = {alias}.tenant_id AND xr.order_id = {alias}.id "
+        f"AND xr.kind = 'sale' AND xr.exchange_return_receipt_id IS NOT NULL))"
+    )
+
+
+def taken_goods_sql(alias: str = "o") -> str:
+    """Goods physically taken (taste/last-items basis): like an actual
+    purchase but an exchange replacement's pieces ARE the kept pieces,
+    so they count here while the returned size nets out separately."""
+    return (
+        f"({alias}.deleted_at IS NULL "
+        f"AND ({alias}.status IN ('delivered', 'completed') "
+        f"OR EXISTS (SELECT 1 FROM pos_receipts pr WHERE pr.tenant_id = {alias}.tenant_id "
+        f"AND pr.order_id = {alias}.id AND pr.kind = 'sale')) "
+        f"AND {alias}.status NOT IN ('cancelled', 'returned', 'refunded'))"
+    )
+
+
+#: Size option keys as merchants actually type them (homepage's list).
+_SIZE_OPTION_SQL = (
+    "COALESCE(pv.option_values->>'size', pv.option_values->>'Size', "
+    "pv.option_values->>'SIZE', pv.option_values->>'مقاس', "
+    "pv.option_values->>'المقاس')"
+)
+_COLOR_OPTION_SQL = (
+    "COALESCE(pv.option_values->>'color', pv.option_values->>'colour', "
+    "pv.option_values->>'Color', pv.option_values->>'لون', "
+    "pv.option_values->>'اللون')"
+)
+
 
 def _segment_clause(segment: str | None):
     """SQL predicate for one list segment, or None for the whole book."""
@@ -95,13 +164,17 @@ def _segment_clause(segment: str | None):
     # orders/ledger/installment models belong to other modules and this
     # module must not import them (boundary ratchet). No user input is
     # interpolated — every threshold is a literal stated here.
+    # "Regular" (loyal) and its neighbours count ACTUAL purchases only:
+    # 3+ taken purchases, latest within 90 days. Three pending/refused/
+    # returned orders never made anyone a regular.
+    _actual = actual_purchase_sql("o")
     _orders = (
         "(SELECT count(*) FROM orders o WHERE o.tenant_id = customers.tenant_id "
-        "AND o.customer_id = customers.id AND o.status <> 'cancelled')"
+        f"AND o.customer_id = customers.id AND {_actual})"
     )
     _last_order = (
         "(SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = customers.tenant_id "
-        "AND o.customer_id = customers.id AND o.status <> 'cancelled')"
+        f"AND o.customer_id = customers.id AND {_actual})"
     )
     _balance = (
         "(SELECT coalesce(sum(l.amount), 0) FROM customer_ledger l "
@@ -293,6 +366,7 @@ class CustomerService:
         before_created_at: datetime | None = None,
         before_id: UUID | None = None,
         before_value: str | None = None,
+        may_search_contact: bool = False,
     ) -> list[Customer]:
         """Tenant-scoped listing with optional name/phone/email search.
 
@@ -323,6 +397,13 @@ class CustomerService:
         stmt = select(Customer).where(Customer.tenant_id == tenant_id)
         if segment != "archived":
             stmt = stmt.where(Customer.deleted_at.is_(None))
+        # A merged-away record is a redirect, not a customer: it hid
+        # from profile/checkout but still listed (and exported) as a
+        # second person. The walk-in bucket is not a person either.
+        stmt = stmt.where(
+            Customer.merged_into_customer_id.is_(None),
+            text(f"NOT {walk_in_sql()}"),
+        )
         segment_clause = _segment_clause(segment)
         if segment_clause is not None:
             stmt = stmt.where(segment_clause)
@@ -334,14 +415,32 @@ class CustomerService:
             # know which market the number was typed in, so it tries every
             # market's canonical form (a Saudi «0512…» is not an Egyptian
             # number) plus the national digits both stored forms contain.
-            patterns = {like_pattern(term)}
-            patterns |= {like_pattern(v) for v in phone_search_candidates(term)}
-            if national := phone_search_digits(term):
-                patterns.add(like_pattern(national))
-            patterns |= {like_pattern(v) for v in email_candidates(term)}
-            clauses = []
-            for column in (Customer.name, Customer.phone, Customer.email):
-                clauses.extend(column.ilike(pattern, escape=LIKE_ESCAPE) for pattern in patterns)
+            #
+            # §146: substring contact search is pii:read work. Without it
+            # the redacted list was a probing oracle — type fragments of a
+            # number/email and watch which customer appears, reconstructing
+            # the very value the response withholds. A non-PII caller may
+            # still find the customer by the FULL number/address they were
+            # handed (exact candidates only, the cashier workflow) and by
+            # name substring, which is not redacted.
+            clauses = [Customer.name.ilike(like_pattern(term), escape=LIKE_ESCAPE)]
+            if may_search_contact:
+                patterns = {like_pattern(term)}
+                patterns |= {like_pattern(v) for v in phone_search_candidates(term)}
+                if national := phone_search_digits(term):
+                    patterns.add(like_pattern(national))
+                patterns |= {like_pattern(v) for v in email_candidates(term)}
+                for column in (Customer.phone, Customer.email):
+                    clauses.extend(
+                        column.ilike(pattern, escape=LIKE_ESCAPE) for pattern in patterns
+                    )
+            else:
+                exact_phone = phone_search_candidates(term)
+                if exact_phone:
+                    clauses.append(Customer.phone.in_(exact_phone))
+                exact_email = email_candidates(term)
+                if exact_email:
+                    clauses.append(func.lower(Customer.email).in_([v.lower() for v in exact_email]))
             # S-02: a number typed in FULL must land on the row that HOLDS it.
             # The clauses above are substring matches, and the page is ordered
             # by created_at — so a shop with a customer called "0100" (or a
@@ -446,10 +545,14 @@ class CustomerService:
                 ).where(
                     Customer.tenant_id == tenant_id,
                     Customer.deleted_at.is_(None),
+                    Customer.merged_into_customer_id.is_(None),
+                    text(f"NOT {walk_in_sql()}"),
                 )
             )
         ).one()
         total, active, blocked, vip, has_phone, total_ltv = row
+        actual = actual_purchase_sql("o")
+        live_person = f"c.merged_into_customer_id IS NULL AND NOT {walk_in_sql('c')}"
         (
             archived_count,
             debtors_count,
@@ -468,43 +571,58 @@ class CustomerService:
                          AND c.deleted_at IS NOT NULL
                          AND c.merged_into_customer_id IS NULL) AS archived,
                       (SELECT count(*) FROM (
-                         SELECT 1 FROM customer_ledger WHERE tenant_id = :t
-                         GROUP BY customer_id HAVING sum(amount) > 0) d) AS debtors,
-                      (SELECT count(DISTINCT customer_id) FROM customer_installments
-                         WHERE tenant_id = :t AND NOT cancelled
-                           AND paid_amount < amount AND due_date < {_CAIRO_TODAY}) AS overdue,
+                         SELECT 1 FROM customer_ledger l
+                         JOIN customers c ON c.id = l.customer_id
+                          AND c.tenant_id = :t AND c.deleted_at IS NULL
+                          AND {live_person}
+                         WHERE l.tenant_id = :t
+                         GROUP BY l.customer_id HAVING sum(l.amount) > 0) d) AS debtors,
+                      (SELECT count(DISTINCT i.customer_id) FROM customer_installments i
+                         JOIN customers c ON c.id = i.customer_id
+                          AND c.tenant_id = :t AND c.deleted_at IS NULL
+                          AND {live_person}
+                         WHERE i.tenant_id = :t AND NOT i.cancelled
+                           AND i.paid_amount < i.amount
+                           AND i.due_date < {_CAIRO_TODAY}) AS overdue,
                       (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NULL
+                         AND c.deleted_at IS NULL AND {live_person}
                          AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled') >= 3
+                                AND o.customer_id = c.id AND {actual}) >= 3
                          AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                                AND o.customer_id = c.id AND {actual})
                              >= now() - interval '90 days') AS loyal,
                       (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NULL
+                         AND c.deleted_at IS NULL AND {live_person}
                          AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled') >= 2
+                                AND o.customer_id = c.id AND {actual}) >= 2
                          AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                                AND o.customer_id = c.id AND {actual})
                              < now() - interval '45 days'
                          AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                                AND o.customer_id = c.id AND {actual})
                              >= now() - interval '120 days') AS at_risk,
                       (SELECT count(*) FROM customers c WHERE c.tenant_id = :t
-                         AND c.deleted_at IS NULL
+                         AND c.deleted_at IS NULL AND {live_person}
                          AND (SELECT count(*) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled') >= 1
+                                AND o.customer_id = c.id AND {actual}) >= 1
                          AND (SELECT max(o.created_at) FROM orders o WHERE o.tenant_id = :t
-                                AND o.customer_id = c.id AND o.status <> 'cancelled')
+                                AND o.customer_id = c.id AND {actual})
                              < now() - interval '120 days') AS lapsed,
                       (SELECT count(*) FROM (
-                         SELECT 1 FROM customer_ledger WHERE tenant_id = :t
-                         GROUP BY customer_id HAVING sum(amount) < 0) d) AS deposits,
-                      (SELECT count(DISTINCT customer_id) FROM customer_installments
-                         WHERE tenant_id = :t AND NOT cancelled
-                           AND paid_amount < amount
-                           AND due_date >= {_CAIRO_TODAY}
-                           AND due_date <= {_CAIRO_TODAY} + 7) AS due_7_days
+                         SELECT 1 FROM customer_ledger l
+                         JOIN customers c ON c.id = l.customer_id
+                          AND c.tenant_id = :t AND c.deleted_at IS NULL
+                          AND {live_person}
+                         WHERE l.tenant_id = :t
+                         GROUP BY l.customer_id HAVING sum(l.amount) < 0) d) AS deposits,
+                      (SELECT count(DISTINCT i.customer_id) FROM customer_installments i
+                         JOIN customers c ON c.id = i.customer_id
+                          AND c.tenant_id = :t AND c.deleted_at IS NULL
+                          AND {live_person}
+                         WHERE i.tenant_id = :t AND NOT i.cancelled
+                           AND i.paid_amount < i.amount
+                           AND i.due_date >= {_CAIRO_TODAY}
+                           AND i.due_date <= {_CAIRO_TODAY} + 7) AS due_7_days
                     """
                 ),
                 {"t": tenant_id},
@@ -561,27 +679,56 @@ class CustomerService:
                            THEN ({_CAIRO_TODAY} - due.due_date) END AS overdue_days,
                       (SELECT max(o.created_at) FROM orders o
                          WHERE o.tenant_id = :t AND o.customer_id = c.id
-                           AND o.status <> 'cancelled') AS last_purchase_at,
+                           AND {actual_purchase_sql("o")}) AS last_purchase_at,
                       (SELECT count(*) FROM orders o
                          WHERE o.tenant_id = :t AND o.customer_id = c.id
-                           AND o.status <> 'cancelled') AS orders_count,
+                           AND {actual_purchase_sql("o")}) AS orders_count,
                       coalesce((SELECT array_agg(tg.name ORDER BY tg.name)
                          FROM customer_tags ct
                          JOIN tags tg ON tg.id = ct.tag_id AND tg.tenant_id = :t
                          WHERE ct.customer_id = c.id), '{{}}') AS tags,
-                      coalesce((SELECT array_agg(sz.size ORDER BY sz.n DESC, sz.size)
-                         FROM (SELECT pv.option_values->>'size' AS size,
-                                      sum(oi.quantity) AS n
-                                 FROM orders o
-                                 JOIN order_items oi
-                                   ON oi.order_id = o.id AND oi.tenant_id = :t
+                      coalesce((SELECT array_agg(sz.label ORDER BY sz.n DESC, sz.label)
+                         FROM (SELECT CASE WHEN cat.name IS NULL THEN {_SIZE_OPTION_SQL}
+                                           ELSE cat.name || ' · ' || {_SIZE_OPTION_SQL} END
+                                      AS label,
+                                      sum(kept.n) AS n
+                                 FROM (SELECT oi.variant_id AS variant_id,
+                                              sum(oi.quantity) AS n
+                                         FROM orders o
+                                         JOIN order_items oi
+                                           ON oi.order_id = o.id AND oi.tenant_id = :t
+                                        WHERE o.tenant_id = :t AND o.customer_id = c.id
+                                          AND {taken_goods_sql("o")}
+                                        GROUP BY oi.variant_id
+                                       UNION ALL
+                                       SELECT rl.variant_id, -sum(rl.quantity)
+                                         FROM pos_return_lines rl
+                                         JOIN orders o ON o.id = rl.order_id
+                                          AND o.tenant_id = :t
+                                        WHERE rl.tenant_id = :t
+                                          AND o.customer_id = c.id
+                                        GROUP BY rl.variant_id
+                                       UNION ALL
+                                       SELECT (line->>'variant_id')::uuid,
+                                              -sum((line->>'quantity')::int)
+                                         FROM orders o,
+                                              jsonb_array_elements(
+                                                COALESCE(o.extra->'returns', '[]'::jsonb)) rec,
+                                              jsonb_array_elements(
+                                                COALESCE(rec->'lines', '[]'::jsonb)) line
+                                        WHERE o.tenant_id = :t AND o.customer_id = c.id
+                                          AND line->>'variant_id' IS NOT NULL
+                                        GROUP BY (line->>'variant_id')::uuid) kept
                                  JOIN product_variants pv
-                                   ON pv.id = oi.variant_id AND pv.tenant_id = :t
-                                WHERE o.tenant_id = :t AND o.customer_id = c.id
-                                  AND o.status <> 'cancelled'
-                                  AND pv.option_values->>'size' IS NOT NULL
-                                GROUP BY pv.option_values->>'size'
-                                ORDER BY n DESC, size
+                                   ON pv.id = kept.variant_id AND pv.tenant_id = :t
+                                 JOIN products prod
+                                   ON prod.id = pv.product_id AND prod.tenant_id = :t
+                                 LEFT JOIN categories cat
+                                   ON cat.id = prod.category_id AND cat.tenant_id = :t
+                                WHERE {_SIZE_OPTION_SQL} IS NOT NULL
+                                GROUP BY cat.name, {_SIZE_OPTION_SQL}
+                               HAVING sum(kept.n) > 0
+                                ORDER BY n DESC, label
                                 LIMIT 3) sz), '{{}}') AS sizes,
                       coalesce((SELECT array_agg(DISTINCT ci.channel)
                          FROM customer_identities ci
@@ -642,6 +789,7 @@ class CustomerService:
         phone: str | None = None,
         source: str = "csv_import",
         tags: str | None = None,
+        walk_in: bool = False,
     ) -> Customer:
         """Create one customer from a CSV row through the SAME rules (§161/ADR-056).
 
@@ -684,6 +832,10 @@ class CustomerService:
         # ``source`` is provenance, not a column: it rides ``extra`` so the row
         # records where it came in without inventing a schema for a CSV.
         extra: dict = {"source": source} if source else {}
+        if walk_in:
+            # Durable marker: the book excludes the bucket by this, not
+            # by hoping nobody renames it (legacy rows match by shape).
+            extra["walk_in"] = True
         customer = Customer(
             tenant_id=tenant_id,
             name=name,

@@ -18,6 +18,7 @@ from urllib.parse import quote
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.contact_norm import phone_candidates
 from app.modules.customer_accounts.models import (
     CustomerInstallment,
     CustomerInstallmentAllocation,
@@ -478,10 +479,11 @@ class InstallmentService:
                     text(
                         """
                     SELECT i.id, i.customer_id, i.amount, i.paid_amount, i.due_date,
-                           i.cancelled, c.name, c.phone
+                           i.cancelled, c.name, c.phone, c.deleted_at, c.is_blocked
                     FROM customer_installments i
                     JOIN customers c ON c.id = i.customer_id AND c.tenant_id = i.tenant_id
                     WHERE i.tenant_id = :t AND i.id = :iid
+                    FOR UPDATE OF i, c
                     """
                     ),
                     {"t": tenant_id, "iid": installment_id},
@@ -494,21 +496,63 @@ class InstallmentService:
             raise NotFoundError("القسط غير موجود")
         if row["cancelled"] or Decimal(str(row["paid_amount"])) >= Decimal(str(row["amount"])):
             raise ConflictError("هذا القسط مسدد أو ملغي")
+        if row["deleted_at"] is not None or row["is_blocked"]:
+            raise ConflictError("هذا العميل محظور أو محذوف — لا تذكير")
         if not row["phone"]:
             raise ConflictError("لا يوجد رقم هاتف لهذا العميل")
-        consent = (
-            await session.execute(
-                text(
-                    """
-                    SELECT status FROM consents
+        # The decision instant is GREATEST(captured_at, revoked_at) —
+        # revocation is recorded in place, so ordering by captured_at
+        # alone let an older grant outrank a later revocation. Every row
+        # AT the latest instant is read, not one arbitrary row of a tie:
+        # captured_at defaults to the transaction timestamp, so a grant
+        # for the old number and a grant for the current one recorded in
+        # quick succession share an instant, and LIMIT 1 picked between
+        # them by chance. A non-granted row at that instant still wins
+        # (fail closed, the same rule core/consent.py reads).
+        consent_rows = (
+            (
+                await session.execute(
+                    text(
+                        """
+                    SELECT status, proof FROM consents
                     WHERE tenant_id = :t AND customer_id = :cid
                       AND channel = 'whatsapp' AND purpose = 'service_messages'
-                    ORDER BY captured_at DESC LIMIT 1
+                      AND GREATEST(captured_at, COALESCE(revoked_at, captured_at)) = (
+                        SELECT MAX(GREATEST(captured_at,
+                                            COALESCE(revoked_at, captured_at)))
+                        FROM consents
+                        WHERE tenant_id = :t AND customer_id = :cid
+                          AND channel = 'whatsapp'
+                          AND purpose = 'service_messages'
+                      )
                     """
-                ),
-                {"t": tenant_id, "cid": row["customer_id"]},
+                    ),
+                    {"t": tenant_id, "cid": row["customer_id"]},
+                )
             )
-        ).scalar_one_or_none()
+            .mappings()
+            .all()
+        )
+
+        # A grant whose proof names the number it was given for covers
+        # THAT number only: if the customer's number has since changed,
+        # the new holder never consented. (Grants recorded without a
+        # number in proof are the staff-recorded in-store kind and
+        # cover the customer.)
+        def _covers_current_number(consent_row) -> bool:
+            proof = consent_row.get("proof") or {}
+            proof_phone = proof.get("phone") if isinstance(proof, dict) else None
+            return not proof_phone or bool(
+                set(phone_candidates(str(proof_phone))) & set(phone_candidates(row["phone"]))
+            )
+
+        consent = (
+            "granted"
+            if consent_rows
+            and all(r["status"] == "granted" for r in consent_rows)
+            and any(_covers_current_number(r) for r in consent_rows)
+            else None
+        )
         if consent != "granted":
             raise ConflictError(
                 "لا توجد موافقة مسجلة من العميل على رسائل واتساب — سجّل موافقته أولاً"
@@ -541,7 +585,12 @@ class InstallmentService:
             {"installment_id": str(row["id"]), "channel": "whatsapp"},
         )
         await session.flush()
-        digits = "".join(ch for ch in row["phone"] if ch.isdigit())
+        # wa.me needs the international form: a legacy local spelling
+        # (010…) dialled as-is reaches the wrong country. The canonical
+        # candidate is first; fall back to the raw digits only when the
+        # stored value cannot be canonicalised at all.
+        canonical = phone_candidates(row["phone"])
+        digits = "".join(ch for ch in (canonical[0] if canonical else row["phone"]) if ch.isdigit())
         return {
             "customer_id": row["customer_id"],
             "customer_name": row["name"],

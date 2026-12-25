@@ -161,6 +161,7 @@ class ShipmentRetryRequest(BaseModel):
 
 
 class ReturnToShopRequest(BaseModel):
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
     refusal_fee_amount: Decimal | None = Field(default=None, ge=0)
     fee_collected_amount: Decimal | None = Field(default=None, ge=0)
     fee_method: str = Field(default="cod", max_length=31)
@@ -251,6 +252,7 @@ async def return_shipment_to_shop(
         fee_reference=body.fee_reference,
         fee_received_in_shop=body.fee_received_in_shop,
         waive_fee=body.waive_fee,
+        condition=body.condition,
         by_user_id=ctx.user.id,
     )
 

@@ -18,10 +18,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.core.errors import NotFoundError, ValidationError
+from app.core.errors import NotFoundError
 from app.modules.identity.deps import DbSession, TenantContext, require_permission
 from app.modules.privacy.models import Consent, DataSubjectRequest
-from app.modules.privacy.service import ConsentService, DataRequestService, DeletionService
+from app.modules.privacy.service import ConsentService, DataRequestService
 
 router = APIRouter(prefix="/privacy", tags=["privacy"])
 
@@ -47,6 +47,8 @@ class ConsentGrant(BaseModel):
 class DataRequestCreate(BaseModel):
     customer_id: uuid.UUID
     request_type: str = Field(pattern="^(access|export|delete|rectify)$")
+    # Rectify carries {"rectification": {"name"|"phone"|"email"|"locale": …}}.
+    payload_scope: dict = Field(default_factory=dict)
 
 
 def _consent_dict(consent: Consent) -> dict:
@@ -142,6 +144,7 @@ async def open_data_request(ctx: WriteCtx, body: DataRequestCreate):
         customer_id=body.customer_id,
         request_type=body.request_type,
         requested_by_user_id=ctx.user.id,
+        payload_scope=body.payload_scope,
     )
     return _dsr_dict(request)
 
@@ -186,11 +189,12 @@ async def get_data_request(ctx: ReadCtx, request_id: uuid.UUID):
 
 @router.post("/data-requests/{request_id}/execute")
 async def execute_data_request(ctx: WriteCtx, request_id: uuid.UUID):
-    """DESTRUCTIVE — run the §172 deletion-propagation chain for a delete request.
+    """Execute a data-subject request (access/export/rectify/delete).
 
-    Only ``delete`` requests can be executed. This tombstones the customer,
-    hard-deletes derived AI memories, closes pending data-subject requests and
-    writes an audit record + outbox event. It cannot be undone.
+    Delete is DESTRUCTIVE: the §172 chain tombstones and scrubs the
+    customer and cannot be undone. Access/export return the customer's
+    data bundle; rectify applies the corrected fields. A request
+    executes once, from pending/in_progress only.
     """
     request = (
         await ctx.session.execute(
@@ -202,15 +206,12 @@ async def execute_data_request(ctx: WriteCtx, request_id: uuid.UUID):
     ).scalar_one_or_none()
     if request is None:
         raise NotFoundError("طلب بيانات العميل غير موجود")
-    if request.request_type != "delete":
-        raise ValidationError("لا يمكن تنفيذ إلا طلبات الحذف")
-    report = await DeletionService.propagate_customer_deletion(
+    return await DataRequestService.execute(
         ctx.session,
         ctx.tenant_id,
-        request.customer_id,
+        request,
         requested_by_user_id=ctx.user.id,
     )
-    return {"request_id": str(request.id), "report": report}
 
 
 # ------------------------------------- Meta data-deletion callback (public) -----

@@ -407,7 +407,12 @@ describe("homepage container", () => {
   });
 
   it("shows a retryable error when the read fails", async () => {
-    apiCachedMock.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(BUSY);
+    let homepageCalls = 0;
+    apiCachedMock.mockImplementation((path) => {
+      if (path === "/orders/stages") return Promise.reject(new Error("no orders:read"));
+      homepageCalls += 1;
+      return homepageCalls === 1 ? Promise.reject(new Error("boom")) : Promise.resolve(BUSY);
+    });
     accessMock.mockResolvedValue({ permissions: new Set() });
     usageMock.mockReturnValue(null);
     render(
@@ -420,7 +425,7 @@ describe("homepage container", () => {
     await screen.findByTestId("homepage-error");
     fireEvent.click(screen.getByRole("button", { name: "إعادة المحاولة" }));
     await screen.findByTestId("homepage-command-centre");
-    expect(apiCachedMock).toHaveBeenLastCalledWith("/analytics/homepage", { ttlMs: 0 });
+    expect(apiCachedMock).toHaveBeenCalledWith("/analytics/homepage", { ttlMs: 0 });
   });
 });
 
@@ -451,7 +456,7 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
     quiet.incoming = { total_pieces: 0, orders: [] };
     quiet.sizes = { low: 0, out: 0, rows: [] };
     quiet.timeline = [];
-    quiet.today = { ...quiet.today, channels: [] };
+    quiet.today = { ...quiet.today, channels: [], orders: 0, paid_orders: 0 };
     const { container } = renderView(quiet);
     const text = container.textContent;
     for (const line of [
@@ -507,9 +512,10 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
     // never the flat 64px strip HAMED rejected live.
     expect(wrap.querySelector("svg").getAttribute("viewBox")).toBe("0 0 1280 190");
     const axisLabels = [...wrap.querySelectorAll(".hp-chart-axis")].map((node) => node.textContent);
-    // 24 hours labelled every second hour (12) plus the zero grid
-    // label and the named now slot — not the old every-third sparse axis.
-    expect(axisLabels.length).toBeGreaterThanOrEqual(12);
+    // Hours up to now only (17:20 Cairo => 0..17, labelled every second
+    // hour) plus the zero grid label and the named now slot — future
+    // hours are never drawn.
+    expect(axisLabels.length).toBeGreaterThanOrEqual(10);
     expect(wrap.textContent).toContain("الآن");
   });
 
@@ -533,5 +539,64 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
       fireEvent.keyDown(dialog, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     }
+  });
+});
+
+describe("product majors: orders work + no future chart hours", () => {
+  it("shows open order work linking to its stage, and COD with couriers", () => {
+    renderView(BUSY, "ar", {
+      ordersWork: {
+        stages: { confirm: 3, pick: 2, ship: 0, cod: 4, problem: 1, all: 40 },
+        cod_awaiting_settlement_by_currency: { EGP: "4500.00" },
+      },
+    });
+    const strip = screen.getByTestId("homepage-orders-work");
+    expect(strip.textContent).toContain("3 بانتظار التأكيد");
+    expect(strip.textContent).toContain("1 مشكلة محتاجة حل");
+    expect(strip.textContent).toContain("مع المناديب");
+    expect(strip.querySelector('a[href="/orders?stage=confirm"]')).toBeTruthy();
+    expect(strip.querySelector('a[href="/orders?stage=problem"]')).toBeTruthy();
+    expect(strip.querySelector('a[href="/orders?stage=ship"]')).toBeFalsy();
+  });
+
+  it("no work, no strip (never zero filler)", () => {
+    renderView(BUSY, "ar", {
+      ordersWork: { stages: { confirm: 0, pick: 0, ship: 0, cod: 0, problem: 0, all: 0 }, cod_awaiting_settlement_by_currency: {} },
+    });
+    expect(screen.queryByTestId("homepage-orders-work")).toBeNull();
+  });
+
+  it("chart never draws hours after now, even if the payload carries them", () => {
+    const data = structuredClone(BUSY);
+    data.today.hourly = Array.from({ length: 24 }, (_, hour) => ({
+      hour, gross: "100.00", refunded: "0.00", net: "100.00", orders: 1,
+    }));
+    const { container } = renderView(data);
+    // as_of 15:20Z = 17:20 Cairo: hours 0..17 only.
+    expect(container.querySelectorAll(".hp-chart-bar")).toHaveLength(18);
+  });
+});
+
+describe("domain payload consumption", () => {
+  it("hero counts paid invoices; sizes show coverage/returns; broken promise surfaces", () => {
+    const data = structuredClone(BUSY);
+    data.today.paid_orders = 900;
+    data.sizes.rows[0].returned_7d = 5;
+    data.sizes.rows[0].coverage_days = 0;
+    data.sizes.rows[1].coverage_days = 4.5;
+    data.incoming.overdue_promise_orders = 2;
+    data.incoming.overdue_promise_pieces = 140;
+    const { container } = renderView(data);
+    expect(container.textContent).toContain("900 فاتورة مدفوعة");
+    expect(container.textContent).toContain("رجع منه 5 في 7 أيام");
+    expect(container.textContent).toContain("يكفي 4.5 يوم");
+    expect(screen.getByTestId("homepage-incoming-broken-promise").textContent).toContain("140");
+  });
+
+  it("channels card falls back to the order count, never contradicts the hero", () => {
+    const data = structuredClone(BUSY);
+    data.today.channels = [];
+    const { container } = renderView(data);
+    expect(container.textContent).toContain("تفصيل قنواتها لسه ما وصلش");
   });
 });

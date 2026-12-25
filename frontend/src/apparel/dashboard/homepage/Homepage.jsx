@@ -81,7 +81,7 @@ function emptyLine(t, emptyKey) {
  * their natural card. Sections the server withholds (null, by
  * permission) are absent and the grid reflows around them.
  */
-export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
+export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersWork }) {
   const t = useT();
   const { lang } = useI18n();
   const isRtl = lang !== "en";
@@ -100,8 +100,13 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
   const incoming = data.incoming ?? null;
   const timeline = Array.isArray(data.timeline) ? data.timeline : [];
   const channels = Array.isArray(today.channels) ? today.channels : [];
-  const hourly = Array.isArray(today.hourly) ? today.hourly : [];
   const currentHour = hourInZone(data.as_of, timeZone);
+  // Never draw hours that have not happened yet: the server already
+  // stops at the current hour, and the empty/first-day filler below
+  // used to pad a full 24h of future zero bars after "now".
+  const hourly = (Array.isArray(today.hourly) ? today.hourly : []).filter(
+    (row) => currentHour == null || num(row.hour) <= currentHour,
+  );
 
   // Shop money is finance:read server-side: without it today.net (and
   // every money field) is null, and the money cards are absent — never
@@ -177,7 +182,9 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             </div>
           ))}
           <div className="hp-d-chips">
-            <span>{t("home.command.hero.orders")} <b className="num">{formatCount(today.orders)}</b></span>
+            {today.orders != null ? (
+              <span>{t("home.command.hero.orders")} <b className="num">{formatCount(today.orders)}</b></span>
+            ) : null}
             <span>{t("home.command.hero.aov")} <b className="num">{money(today.aov)}</b></span>
             {today.previous_same_time_net != null ? (
               <span>{t("home.command.hero.previous")} <b className="num">{money(today.previous_same_time_net)}</b></span>
@@ -234,16 +241,20 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             nowLabel={t("home.command.chart.now", { value: nowHour ? abbrevNumber(nowHour.net, lang) : "" })}
             emptyLabel={t("home.command.chart.empty")}
           />
+          {/* Peak/now are labelled on the bars themselves; the drawer
+              adds only what the card cannot say (order count), never a
+              second copy of the same figure. */}
           <div className="hp-d-chips">
-            {peakHour ? <span>{hourLabel(peakHour.hour, lang)} <b className="num">{money(peakHour.net)}</b></span> : null}
-            <span>{t("home.command.hero.orders")} <b className="num">{formatCount(hourly.reduce((sum, row) => sum + num(row.orders), 0))}</b></span>
+            {today.orders != null ? (
+              <span>{t("home.command.hero.orders")} <b className="num">{formatCount(hourly.reduce((sum, row) => sum + num(row.orders), 0))}</b></span>
+            ) : null}
           </div>
           <div className="hp-d-hours">
             {[...hourly].sort((a, b) => num(a.hour) - num(b.hour)).map((row) => (
               <span key={row.hour} className={num(row.hour) === currentHour ? "is-now" : ""}>
                 <small>{hourLabel(row.hour, lang)}</small>
                 <b className="num">{abbrevNumber(row.net, lang)}</b>
-                <small className="num">{formatCount(row.orders)}</small>
+                {row.orders != null ? <small className="num">{formatCount(row.orders)}</small> : null}
               </span>
             ))}
           </div>
@@ -276,6 +287,8 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                     {row.size ? <span className="hp-d-tag num">{row.size}</span> : null}
                     {row.color ? <span className="hp-d-tag">{row.color}</span> : null}
                     <span>{t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })}</span>
+                    {num(row.returned_7d) > 0 ? <span>{t("home.command.sizes.returned7", { n: formatCount(row.returned_7d) })}</span> : null}
+                    {row.coverage_days != null ? <span>{t("home.command.sizes.coverage", { n: String(Math.round(num(row.coverage_days) * 10) / 10) })}</span> : null}
                     {num(row.incoming) > 0 ? <span>{t("home.command.sizes.incoming", { n: formatCount(row.incoming) })}</span> : null}
                     {row.revenue_7d != null ? <b className="num">{money(row.revenue_7d)}</b> : null}
                   </div>
@@ -491,6 +504,39 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
   const shiftAbbrev = abbrev(shift?.cash_in ?? "0");
   const totalChannelOrders = channels.reduce((sum, row) => sum + num(row.orders), 0);
 
+  // PM01: the merchant's open order work belongs on the summary screen
+  // (what do I do now), not only inside /orders. Counts come from the
+  // same /orders/stages endpoint the queue uses, so they cannot drift
+  // from the stages they link to. Absent entirely when there is no work
+  // (or no orders:read — the endpoint withholds it), never zero filler.
+  const workStages = ordersWork?.stages || null;
+  const workEntries = workStages
+    ? ["confirm", "pick", "ship", "problem"]
+        .map((stage) => ({ stage, n: num(workStages[stage]) }))
+        .filter((entry) => entry.n > 0)
+    : [];
+  const codAwaiting = Object.entries(ordersWork?.cod_awaiting_settlement_by_currency || {})
+    .filter(([, amount]) => num(amount) > 0);
+  const ordersWorkStrip = workEntries.length || codAwaiting.length ? (
+    <nav className="hp-orders-work" data-testid="homepage-orders-work" aria-label={t("home.command.ordersWork.title")}>
+      <span className="hp-orders-work-title">{t("home.command.ordersWork.title")}</span>
+      {workEntries.map(({ stage, n }) => (
+        <Link
+          key={stage}
+          to={`/orders?stage=${stage}`}
+          className={`hp-orders-work-item ${stage === "problem" ? "is-problem" : ""}`}
+        >
+          {t(`home.command.ordersWork.${stage}`, { n: formatCount(n) })}
+        </Link>
+      ))}
+      {codAwaiting.map(([code, amount]) => (
+        <Link key={code} to="/orders?stage=cod" className="hp-orders-work-item is-cod">
+          {t("home.command.ordersWork.cod", { amount: exactMoney(amount, lang, code) })}
+        </Link>
+      ))}
+    </nav>
+  ) : null;
+
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="hp" data-testid="homepage-command-centre">
       <header className="hp-header">
@@ -552,6 +598,8 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
         ) : null}
       </div>
 
+      {ordersWorkStrip}
+
       <section className={`hp-grid hp-row-hero ${shift && (showMoney || firstDay) ? "" : "is-single"}`}>
         {showMoney || firstDay ? (
         <Card
@@ -594,7 +642,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
               <span className="hp-basis">
                 {t("home.command.hero.basis", {
                   time: formatTime(data.as_of, timeZone),
-                  orders: formatCount(today.orders),
+                  orders: formatCount(today.paid_orders ?? today.orders),
                   aov: money(today.aov),
                 })}
               </span>
@@ -699,7 +747,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
       >
         <>
             <HourlyChart
-              hourly={hourly.length && !firstDay ? hourly : Array.from({ length: 24 }, (_, hour) => ({ hour, net: "0", gross: "0", refunded: "0", orders: 0 }))}
+              hourly={hourly.length && !firstDay ? hourly : Array.from({ length: (currentHour ?? 23) + 1 }, (_, hour) => ({ hour, net: "0", gross: "0", refunded: "0", orders: 0 }))}
               currentHour={currentHour}
               lang={lang}
               ariaLabel={t("home.command.chart.aria", {
@@ -754,7 +802,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                           badge={isOut ? t("home.command.sizes.out") : isLow ? t("home.command.sizes.low") : t("home.command.sizes.stale")}
                           badgeTone={isOut ? "bad" : isLow ? "warn" : "neutral"}
                           label={[row.product_name, row.size, row.color].filter(Boolean).join(" ")}
-                          sub={`${t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })}${num(row.incoming) > 0 ? ` • ${t("home.command.sizes.incoming", { n: formatCount(row.incoming) })}` : ""}`}
+                          sub={`${t("home.command.sizes.sold7", { n: formatCount(row.sold_7d) })}${num(row.returned_7d) > 0 ? ` • ${t("home.command.sizes.returned7", { n: formatCount(row.returned_7d) })}` : ""}${row.coverage_days != null ? ` • ${t("home.command.sizes.coverage", { n: String(Math.round(num(row.coverage_days) * 10) / 10) })}` : ""}${num(row.incoming) > 0 ? ` • ${t("home.command.sizes.incoming", { n: formatCount(row.incoming) })}` : ""}`}
                           value={num(row.on_hand) === 0 ? "0" : t("home.command.sizes.onHand", { n: formatCount(row.on_hand) })}
                         />
                       );
@@ -861,7 +909,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             icon={Truck}
             title={t("home.command.incoming.title")}
             detail={t("home.command.incoming.detail")}
-            problem={!firstDay && delayedOrders.length > 0}
+            problem={!firstDay && (delayedOrders.length > 0 || num(incoming.overdue_promise_orders) > 0)}
             onOpen={open("incoming")}
           >
             {firstDay ? (
@@ -873,6 +921,15 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
             ) : (incoming.orders || []).length ? (
               <>
                 <span className="hp-basis">{t("home.command.incoming.basis")}</span>
+                {num(incoming.overdue_promise_orders) > 0 ? (
+                  <span className="hp-basis hp-basis-problem" data-testid="homepage-incoming-broken-promise">
+                    {t("home.command.incoming.promiseBroken", { n: formatCount(incoming.overdue_promise_orders), pieces: formatCount(incoming.overdue_promise_pieces) })}
+                  </span>
+                ) : num(incoming.due_today_orders) > 0 ? (
+                  <span className="hp-basis">{t("home.command.incoming.promiseToday", { n: formatCount(incoming.due_today_orders) })}</span>
+                ) : num(incoming.no_promise_orders) > 0 ? (
+                  <span className="hp-basis">{t("home.command.incoming.noPromise", { n: formatCount(incoming.no_promise_orders) })}</span>
+                ) : null}
                 <span className="hp-rows">
                     {incoming.orders.slice(0, 3).map((order) => {
                       const delayed = isDelayed(order, data.business_date);
@@ -897,6 +954,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
       </section>
 
       <section className="hp-grid hp-row-3">
+        {today.orders != null ? (
         <Card
           icon={MonitorSmartphone}
           title={t("home.command.channels.title")}
@@ -933,10 +991,19 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage }) {
                 ))}
               </span>
             </>
+          ) : num(today.orders) > 0 ? (
+            <>
+              <span className="hp-value">
+                <span className="num">{formatCount(today.orders)}</span>
+                <span className="hp-unit">{t("home.command.channels.ordersToday")}</span>
+              </span>
+              <span className="hp-basis">{t("home.command.channels.ordersNoBreakdown")}</span>
+            </>
           ) : (
             emptyLine(t, "home.command.channels.empty")
           )}
         </Card>
+        ) : null}
 
         {showAssistant ? (
           <Card
@@ -1092,6 +1159,14 @@ export default function Homepage() {
     };
   }, []);
   const usage = useUsageSummary(mayReadBilling);
+  const [ordersWork, setOrdersWork] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    apiCached("/orders/stages", attempt > 0 ? { ttlMs: 0 } : undefined)
+      .then((payload) => alive && setOrdersWork(payload))
+      .catch(() => alive && setOrdersWork(null));
+    return () => { alive = false; };
+  }, [attempt]);
 
   useEffect(() => {
     let alive = true;
@@ -1164,6 +1239,7 @@ export default function Homepage() {
       usage={usage}
       showAssistant={mayReadBilling}
       onRetryUsage={usage?.retry}
+      ordersWork={ordersWork}
     />
   );
 }

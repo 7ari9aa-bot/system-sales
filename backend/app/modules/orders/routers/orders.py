@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.errors import ValidationError
 from app.modules.orders.money import net_collected, order_balance
+from app.modules.orders.service import ORDER_CHANNELS
 
 from ._deps import (
     IfMatch,
@@ -37,6 +38,9 @@ class StatusChangeRequest(BaseModel):
 
 class ReturnRequest(BaseModel):
     reason: str = Field(default="customer_return", max_length=31)
+    # Inspection state on arrival: sellable goes back on the rail,
+    # quarantine/damaged wait for the inspect door.
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
 
 
 class OrderItemRequest(BaseModel):
@@ -110,6 +114,8 @@ async def list_orders(
     # the phone column at all (substring probing would reconstruct the
     # redacted number). Name/number search stays for orders:read.
     may_read_pii = "pii:read" in getattr(ctx, "permission_codes", set())
+    # COD/deposit/collected values are orders:money, not orders:read.
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
     rows = await OrderService.list_orders(
         ctx.session,
         ctx.tenant_id,
@@ -153,6 +159,9 @@ async def list_orders(
         value = address.get(key) if isinstance(address, dict) else None
         return value.strip() or None if isinstance(value, str) else None
 
+    def _money(value):
+        return str(value) if may_read_money else None
+
     def _row(o):
         position = positions[o.id]
         collected = net_collected(position["settled"], position["refunded"])
@@ -179,12 +188,12 @@ async def list_orders(
             "items_count": summary["items_count"],
             "pieces_count": summary["pieces_count"],
             "items_summary": summary["items_summary"],
-            "net_collected": str(collected),
+            "net_collected": _money(collected),
             # In-shop vs courier-held, and the refund a cancelled/returned
             # order owes: the queue row states all three, so money owed
             # back is visible in the stage where the work sits.
-            "received_in_shop": str(collected - position["cod_awaiting_settlement"]),
-            "refund_due": str(
+            "received_in_shop": _money(collected - position["cod_awaiting_settlement"]),
+            "refund_due": _money(
                 max(collected - position["cod_awaiting_settlement"], Decimal("0.00"))
                 if o.status in ("cancelled", "returned")
                 else max(
@@ -192,14 +201,15 @@ async def list_orders(
                     Decimal("0.00"),
                 )
             ),
-            "refusal_fee_due": str(
+            "refusal_fee_due": _money(
                 (OrderService.refusal_fee_state(o) or {}).get("due", Decimal("0.00"))
             ),
-            "remaining": str(max(balance, Decimal("0.00"))),
-            "overpaid": str(max(-balance, Decimal("0.00"))),
-            "cod_awaiting_settlement": str(position["cod_awaiting_settlement"]),
-            "cod_settled": str(position["cod_settled"]),
-            "cod_refunded": str(position["cod_refunded"]),
+            "remaining": _money(max(balance, Decimal("0.00"))),
+            "overpaid": _money(max(-balance, Decimal("0.00"))),
+            "cod_awaiting_settlement": _money(position["cod_awaiting_settlement"]),
+            "cod_settled": _money(position["cod_settled"]),
+            "cod_refunded": _money(position["cod_refunded"]),
+            "money_redacted": not may_read_money,
             "city": _place(o, "city"),
             "governorate": _place(o, "governorate"),
             "placed_at": o.placed_at.isoformat() if o.placed_at else None,
@@ -220,15 +230,23 @@ async def get_order_stages(ctx: OrdersReadCtx):
     single-currency shop, never a conversion).
     """
     counts = await OrderService.stage_counts(ctx.session, ctx.tenant_id)
+    may_read_money = "orders:money" in getattr(ctx, "permission_codes", set())
     return {
         "stages": {
             stage: counts[stage] for stage in ("confirm", "pick", "ship", "cod", "problem", "all")
         },
-        "cod_awaiting_settlement": str(counts["cod_awaiting_settlement"]),
-        "cod_awaiting_settlement_by_currency": {
-            currency: str(amount)
-            for currency, amount in counts["cod_awaiting_settlement_by_currency"].items()
-        },
+        "cod_awaiting_settlement": (
+            str(counts["cod_awaiting_settlement"]) if may_read_money else None
+        ),
+        "cod_awaiting_settlement_by_currency": (
+            {
+                currency: str(amount)
+                for currency, amount in counts["cod_awaiting_settlement_by_currency"].items()
+            }
+            if may_read_money
+            else {}
+        ),
+        "money_redacted": not may_read_money,
     }
 
 
@@ -309,7 +327,12 @@ async def return_order(
     """
     await _require_not_counter_sale(ctx, order_id)
     saga = await ReturnsService.process_return(
-        ctx.session, ctx.tenant_id, order_id, reason=body.reason, by_user_id=ctx.user.id
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        reason=body.reason,
+        condition=body.condition,
+        by_user_id=ctx.user.id,
     )
     order = await OrderService.get(ctx.session, ctx.tenant_id, order_id, with_items=False)
     return {
@@ -327,18 +350,7 @@ async def create_order(
 ):
     """Transactional order creation: stock reservation + snapshot + outbox."""
     channel = (body.channel or "").strip().lower()
-    if channel and channel not in {
-        "dashboard",
-        "whatsapp",
-        "instagram",
-        "messenger",
-        "facebook",
-        "telegram",
-        "webchat",
-        "website",
-        "draft_cart",
-        "pos",
-    }:
+    if channel and channel not in ORDER_CHANNELS:
         # The work queues claim orders by known origin; an invented
         # channel word would enter them as if its origin were known.
         raise ValidationError(f"unknown order channel: {body.channel!r}")
@@ -350,12 +362,13 @@ async def create_order(
         )
     # The shop's discount ceiling binds this API too: without it, anyone
     # with orders:write could discount 100% here while the till refused
-    # the same discount. A manager (pos:override) is exempt, as at the till.
-    from app.modules.settings.service import SettingsService
-
+    # the same discount. The exemption is this surface's money
+    # authority, orders:money — NOT pos:override, which is the till's
+    # override grant: holding it for voids/shift overrides must not
+    # silently lift the discount cap on manual orders.
     ceiling = None
-    if "pos:override" not in ctx.permission_codes:
-        ceiling = await SettingsService(ctx.session, ctx.tenant_id).value("pos.max_discount_pct")
+    if "orders:money" not in ctx.permission_codes:
+        ceiling = await OrderService.max_discount_pct(ctx.session, ctx.tenant_id)
     order = await OrderService.create_order(
         ctx.session,
         ctx.tenant_id,
@@ -416,6 +429,9 @@ async def create_order(
 class PartialReturnLineRequest(BaseModel):
     order_item_id: uuid.UUID
     quantity: int = Field(gt=0)
+    # quarantine (default) | sellable | damaged — returned apparel
+    # waits for inspection unless staff say sellable explicitly.
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
 
 
 class PartialReturnRequest(BaseModel):
@@ -428,6 +444,7 @@ class OrderExchangeLineRequest(BaseModel):
     order_item_id: uuid.UUID
     quantity: int = Field(gt=0)
     replacement_variant_id: uuid.UUID
+    condition: str = Field(default="quarantine", pattern=r"^(sellable|quarantine|damaged)$")
 
 
 class OrderExchangeRequest(BaseModel):
@@ -452,7 +469,12 @@ async def partial_return_order(
         ctx.tenant_id,
         order_id,
         lines=[
-            {"order_item_id": line.order_item_id, "quantity": line.quantity} for line in body.lines
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "condition": line.condition,
+            }
+            for line in body.lines
         ],
         reason=body.reason,
         idempotency_key=body.idempotency_key,
@@ -478,10 +500,108 @@ async def exchange_order(order_id: uuid.UUID, body: OrderExchangeRequest, ctx: O
                 "order_item_id": line.order_item_id,
                 "quantity": line.quantity,
                 "replacement_variant_id": line.replacement_variant_id,
+                "condition": line.condition,
             }
             for line in body.lines
         ],
         shipping_total=body.shipping_total,
         idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
+
+
+class EditLineRequest(BaseModel):
+    order_item_id: uuid.UUID | None = None
+    variant_id: uuid.UUID
+    quantity: int = Field(gt=0)
+
+
+class EditLinesRequest(BaseModel):
+    lines: list[EditLineRequest] = Field(min_length=1)
+
+
+@router.patch("/orders/{order_id}/items")
+async def edit_order_lines(order_id: uuid.UUID, body: EditLinesRequest, ctx: OrdersWriteCtx):
+    """Replace lines before shipping (size swap / qty / add / drop).
+
+    Same-model swaps keep the agreed price; new models price today.
+    Money differences surface as remaining/refund_due, never silently.
+    """
+    await _require_not_counter_sale(ctx, order_id)
+    return await OrderService.edit_lines(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        [
+            {
+                "order_item_id": line.order_item_id,
+                "variant_id": line.variant_id,
+                "quantity": line.quantity,
+            }
+            for line in body.lines
+        ],
+        by_user_id=ctx.user.id,
+    )
+
+
+class DoorOutcomeRequest(BaseModel):
+    returned_lines: list[PartialReturnLineRequest] = Field(min_length=1)
+    collected_amount: Decimal | None = Field(default=None, ge=0)
+    idempotency_key: str = Field(min_length=8, max_length=127)
+
+
+@router.post("/orders/{order_id}/door-outcome")
+async def door_outcome(order_id: uuid.UUID, body: DoorOutcomeRequest, ctx: OrdersMoneyCtx):
+    """Partial refusal at the door: kept goods delivered, refused
+    pieces quarantined, courier cash recorded as COD-authorized."""
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.process_door_outcome(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        returned_lines=[
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "condition": line.condition,
+            }
+            for line in body.returned_lines
+        ],
+        collected_amount=body.collected_amount,
+        idempotency_key=body.idempotency_key,
+        by_user_id=ctx.user.id,
+    )
+
+
+class InspectLineRequest(BaseModel):
+    order_item_id: uuid.UUID
+    quantity: int = Field(gt=0)
+    outcome: str = Field(pattern=r"^(sellable|damaged)$")
+
+
+class InspectReturnRequest(BaseModel):
+    lines: list[InspectLineRequest] = Field(min_length=1)
+
+
+@router.post("/orders/{order_id}/returns/{return_id}/inspect")
+async def inspect_return(
+    order_id: uuid.UUID, return_id: str, body: InspectReturnRequest, ctx: OrdersMoneyCtx
+):
+    """Inspection outcome for quarantined returned pieces: sellable
+    releases quarantine, damaged stays held, now inspected."""
+    await _require_not_counter_sale(ctx, order_id)
+    return await ReturnsService.inspect_return(
+        ctx.session,
+        ctx.tenant_id,
+        order_id,
+        return_id,
+        lines=[
+            {
+                "order_item_id": line.order_item_id,
+                "quantity": line.quantity,
+                "outcome": line.outcome,
+            }
+            for line in body.lines
+        ],
         by_user_id=ctx.user.id,
     )

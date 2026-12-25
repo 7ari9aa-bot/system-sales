@@ -75,7 +75,9 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             set(),
             {
                 "money": False,
+                "orders": False,
                 "shift": False,
+                "work": False,
                 "supplier_dues": False,
                 "customer_dues": False,
                 "sizes": False,
@@ -87,7 +89,9 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             ALL_PERMISSIONS,
             {
                 "money": True,
+                "orders": True,
                 "shift": True,
+                "work": True,
                 "supplier_dues": True,
                 "customer_dues": True,
                 "sizes": True,
@@ -101,7 +105,9 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             {"inventory:write"},
             {
                 "money": False,
+                "orders": False,
                 "shift": False,
+                "work": False,
                 "supplier_dues": False,
                 "customer_dues": False,
                 "sizes": False,
@@ -113,7 +119,9 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             {"finance:read"},
             {
                 "money": True,
+                "orders": False,
                 "shift": False,
+                "work": False,
                 "supplier_dues": False,
                 "customer_dues": False,
                 "sizes": False,
@@ -125,7 +133,9 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
             {"customers:read"},
             {
                 "money": False,
+                "orders": False,
                 "shift": False,
+                "work": False,
                 "supplier_dues": False,
                 "customer_dues": True,
                 "sizes": False,
@@ -201,6 +211,7 @@ def _sample_payload() -> dict:
             "refunded": "10.00",
             "net": "90.00",
             "orders": 2,
+            "paid_orders": 2,
             "aov": "45.00",
             "previous_same_time_net": "0.00",
             "delta_pct": None,
@@ -765,14 +776,22 @@ async def test_homepage_sections_are_null_without_their_permissions(
     assert payload["incoming"] is None
     # Receipt events name a supplier and a cost: gated with purchasing.
     assert all(event["kind"] != "receipt" for event in payload["timeline"])
-    # Shop money needs finance:read: analytics:read alone (the staff /
-    # cashier grant) counts orders but never prices the shop.
+    # Shop money needs finance:read and order activity needs
+    # orders:read: with neither, counts are null too, not a live feed
+    # for any analytics:read login.
     assert payload["today"]["net"] is None
     assert payload["today"]["gross"] is None
-    assert payload["today"]["orders"] == 2
+    assert payload["today"]["orders"] is None
     assert all(row["net"] is None for row in payload["today"]["hourly"])
     assert all(row["net"] is None for row in payload["today"]["channels"])
     assert all(event["amount"] is None for event in payload["timeline"])
+
+    # orders:read alone (the staff / cashier grant) counts orders but
+    # never prices the shop.
+    counter = await homepage_service.homepage(db, tid, permissions={"orders:read"}, now=NOW)
+    assert counter["today"]["orders"] == 2
+    assert counter["today"]["net"] is None
+    assert counter["today"]["gross"] is None
 
     partial = await homepage_service.homepage(db, tid, permissions={"customers:read"}, now=NOW)
     assert partial["dues"]["supplier"] is None
@@ -821,5 +840,21 @@ async def test_homepage_first_day_for_an_empty_shop(db: AsyncSession, tenant_ctx
     assert payload["dues"]["supplier"]["total"] == "0.00"
     assert payload["dues"]["customer"]["total_owed"] == "0.00"
     assert payload["sizes"] == {"low": 0, "out": 0, "rows": []}
-    assert payload["incoming"] == {"total_pieces": 0, "orders": []}
+    assert payload["incoming"] == {
+        "total_pieces": 0,
+        "orders": [],
+        "overdue_promise_orders": 0,
+        "overdue_promise_pieces": 0,
+        "due_today_orders": 0,
+        "next_promise_date": None,
+        "no_promise_orders": 0,
+    }
+    assert payload["work"]["stages"] == {
+        "confirm": 0,
+        "pick": 0,
+        "ship": 0,
+        "cod": 0,
+        "problem": 0,
+    }
+    assert payload["work"]["deposit_blocked"] == 0
     assert payload["timeline"] == []

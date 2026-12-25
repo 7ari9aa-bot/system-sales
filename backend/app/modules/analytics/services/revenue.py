@@ -61,6 +61,12 @@ _GROSS_MONEY_SQL = f"""
                    AND o.status NOT IN ('cancelled', 'draft')
                    AND o.deleted_at IS NULL
                    AND p.status IN {_GROSS_PAYMENT_STATUSES}
+                   -- Exchange credit is value moved between invoices
+                   -- (counted when the original tender captured) and a
+                   -- refusal fee is not goods revenue: counting either
+                   -- here fabricated sales on the exchange/fee day.
+                   AND p.provider IS DISTINCT FROM 'exchange_credit'
+                   AND p.provider IS DISTINCT FROM 'refusal_fee'
                    AND p.paid_at >= :since
                    AND p.paid_at < :until
                    AND NOT EXISTS (
@@ -96,6 +102,12 @@ _REFUNDED_MONEY_SQL = f"""
           JOIN orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
          WHERE f.tenant_id = :tenant_id
            AND f.status IN {_REFUND_STATUSES}
+           -- The exchange transfer leg (marked exchange_credit:...)
+           -- moved value onto the replacement; it is not money given
+           -- back. A later refund OF the credit payment is real and
+           -- still counts (its marker is absent).
+           AND COALESCE(f.external_reference, '') NOT LIKE 'exchange_credit:%'
+           AND p.provider IS DISTINCT FROM 'refusal_fee'
            AND COALESCE(f.processed_at, f.created_at) >= :since
            AND COALESCE(f.processed_at, f.created_at) < :until
            -- An order SOLD at the till is counted entirely by the till: its return lines

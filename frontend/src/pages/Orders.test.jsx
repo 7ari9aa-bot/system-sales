@@ -9,7 +9,7 @@
 import React from "react";
 vi.setConfig({ testTimeout: 20000 });
 import { expect, test, vi, beforeEach } from "vitest";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
 import Orders from "./Orders";
@@ -677,7 +677,7 @@ test("an over-cap COD amount is refused before it is sent", async () => {
 test("queue matches the approved model: search + new order only, clean rows", async () => {
   renderPage();
   const row = await screen.findByTestId("order-row-ORD-100");
-  expect(screen.getByRole("link", { name: /طلب جديد/ })).toBeTruthy();
+  expect(screen.getByRole("link", { name: /طلب من محادثة/ })).toBeTruthy();
   expect(screen.getByPlaceholderText(/ابحث برقم الطلب/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "تحديث الطابور" })).toBeNull();
   expect(screen.queryByRole("button", { name: /طباعة المعروض/ })).toBeNull();
@@ -706,9 +706,10 @@ test("B1: counts come from stages.stages; model header subline", async () => {
     cod_awaiting_settlement_by_currency: { EGP: "70.00", USD: "10.00" },
   };
   renderPage();
-  const row = await screen.findByTestId("order-row-ORD-100");
-  expect(row.getAttribute("title")).toContain("عباية سودا مطرزة");
-  expect(row.getAttribute("title")).toContain("×2");
+  await screen.findByTestId("order-row-ORD-100");
+  // Items are visible in the row now, not hidden in a tooltip.
+  expect(screen.getByTestId("order-row-items-ORD-100").textContent).toContain("عباية سودا مطرزة");
+  expect(screen.getByTestId("order-row-items-ORD-100").textContent).toContain("×2");
   expect(screen.getByTestId("orders-stage-pick").textContent).toContain("3");
   expect(screen.getByText(/طابور شغل اليوم/)).toBeTruthy();
   expect(screen.queryByText(/نقد محصّل عند شركات الشحن/)).toBeNull();
@@ -1308,4 +1309,37 @@ test("14: exchange picks a replacement variant and states the difference", async
     ).toBe(true),
   );
   expect(await screen.findByText(/على العميل/)).toBeTruthy();
+});
+
+test("COD collection double submit posts once and carries an idempotency key", async () => {
+  renderPage("/orders?stage=ship");
+  fireEvent.click(await screen.findByTestId("order-row-ORD-100"));
+  await screen.findByText("تسجيل شحنة يدوية", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText("شركة الشحن أو المندوب"), {
+    target: { value: "مندوب المتجر" },
+  });
+  fireEvent.change(screen.getByLabelText("رقم التتبع أو البوليصة"), {
+    target: { value: "TRK-1" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "تسجيل الشحنة" }));
+  await screen.findByText("تحصيل الدفع عند الاستلام", { selector: "h3" });
+  fireEvent.change(screen.getByLabelText("المندوب أو رقم البوليصة"), {
+    target: { value: "courier-7" },
+  });
+  const button = screen.getByRole("button", { name: "تسجيل التحصيل" });
+  const form = button.closest("form");
+  // Two submits in the same tick, before any re-render can disable the
+  // button: the synchronous guard, not the busy state, must stop the second.
+  act(() => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await waitFor(() =>
+    expect(
+      apiMock.mock.calls.filter(([p]) => p === `/orders/${A}/cod/collection`).length,
+    ).toBeGreaterThan(0),
+  );
+  const calls = apiMock.mock.calls.filter(([p]) => p === `/orders/${A}/cod/collection`);
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1].headers?.["Idempotency-Key"]).toBeTruthy();
 });

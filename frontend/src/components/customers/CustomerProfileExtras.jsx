@@ -10,11 +10,14 @@ import { useI18n } from "@/lib/i18n";
  * toggling off revokes the latest grant, toggling on records a new one
  * with source "in_store".
  */
+// Only switches a real gate enforces (channel rule: no fake buttons).
+// WhatsApp marketing gates promotional/template sends; ai_processing
+// revocation stops the customer agent. The old service_messages /
+// email / SMS rows toggled a ledger nothing read — removed, not wired
+// to senders that do not exist.
 const CONSENT_ROWS = [
-  { channel: "whatsapp", purpose: "service_messages", ar: "واتساب — تذكيرات ورسائل خدمة", en: "WhatsApp — service & reminders" },
   { channel: "whatsapp", purpose: "marketing", ar: "واتساب — عروض وتسويق", en: "WhatsApp — offers & marketing" },
-  { channel: "email", purpose: "marketing", ar: "بريد — عروض وتسويق", en: "Email — offers & marketing" },
-  { channel: "sms", purpose: "marketing", ar: "رسائل نصية — عروض", en: "SMS — offers" },
+  { channel: "whatsapp", purpose: "ai_processing", ar: "واتساب — الرد الآلي بالذكاء الاصطناعي", en: "WhatsApp — AI auto-replies" },
 ];
 
 export default function CustomerProfileExtras({ customerId, profileExtra, addresses: initialAddresses, canWrite = true, piiRedacted = false }) {

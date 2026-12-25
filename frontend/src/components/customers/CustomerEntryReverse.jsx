@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { formatCurrency } from "@/lib/regional";
 import { ENTRY_LABEL_KEYS, balanceWords, toCents } from "@/lib/customerAccount";
+import { createIntentKeys } from "@/lib/intentKeys";
 
 /**
  * عكس قيد واحد في كشف حساب العميل — the reversal the ledger always
@@ -28,6 +29,9 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const intentKeysRef = useRef(null);
+  if (!intentKeysRef.current) intentKeysRef.current = createIntentKeys("entry-reverse");
   const [error, setError] = useState(null);
 
   const amountCents = toCents(entry.amount) ?? 0;
@@ -53,24 +57,31 @@ export default function CustomerEntryReverse({ entry, customerName, balanceCents
   }, [open, busy]);
 
   async function confirm() {
-    if (busy) return;
+    // Synchronous ref guard: two submits in one tick both see busy=false.
+    if (busyRef.current) return;
     if (!reason.trim()) {
       setError(t("customerAccount.reverse.reasonRequired"));
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
+    const slot = `reverse:${entry.id}`;
+    const body = { reason: reason.trim() };
     try {
       await api(`/customer-accounts/entries/${entry.id}/reverse`, {
         method: "POST",
-        body: { reason: reason.trim() },
+        body,
+        headers: { "Idempotency-Key": intentKeysRef.current.take(slot, body) },
       });
+      intentKeysRef.current.done(slot);
       setOpen(false);
       setReason("");
       onDone?.();
     } catch (err) {
       setError(err?.message || t("customerAccount.reverse.failed"));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }

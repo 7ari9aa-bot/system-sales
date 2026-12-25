@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/dashboard/ui";
 import { api } from "@/lib/api";
+import { createIntentKeys } from "@/lib/intentKeys";
 import { useAuth } from "@/lib/AuthContext";
 import { formatCurrency } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
@@ -62,6 +63,7 @@ import {
   shipBlockers,
   stageForOrder,
 } from "@/lib/ordersAction";
+import { whatsappHref } from "@/lib/phoneLinks";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
 
@@ -226,6 +228,7 @@ export default function Orders() {
   const [detailError, setDetailError] = useState(null);
   const [detailTick, setDetailTick] = useState(0);
   const [busy, setBusy] = useState(null);
+  const busyRef = useRef(false);
   const [actionError, setActionError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [access, setAccess] = useState(null);
@@ -472,9 +475,12 @@ export default function Orders() {
    * staff are told to reload, never that nothing changed.
    */
   async function act(key, run, successAr, successEn) {
-    if (busy) return false;
+    // Synchronous ref guard: two submits in one tick both see busy=null
+    // in state, so state alone let a double submit post money twice.
+    if (busyRef.current) return false;
     // Never act on a detail that belongs to another order.
     if (selectedId && detail && detail.order?.id !== selectedId) return false;
+    busyRef.current = true;
     setBusy(key);
     setActionError(null);
     setNotice(null);
@@ -498,6 +504,7 @@ export default function Orders() {
           /* the original error already says what happened */
         }
       }
+      busyRef.current = false;
       setBusy(null);
       return false;
     }
@@ -512,6 +519,7 @@ export default function Orders() {
           : `${successEn} But the screen could not refresh — reload to see the latest state.`,
       );
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
     return true;
@@ -702,7 +710,7 @@ export default function Orders() {
                     utility on the <a> itself in this theme. */}
                 <span className="inline-flex items-center gap-1.5 text-primary-foreground">
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  {isAr ? "طلب جديد" : "New order"}
+                  {isAr ? "طلب من محادثة" : "Order from a conversation"}
                 </span>
               </Link>
             </header>
@@ -975,18 +983,22 @@ function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSel
 
 function QueueRow({ order, isAr, stageId, onOpen }) {
   const badge = rowBadge(order, isAr, stageId);
-  const age = ageInfo(order.created_at, isAr);
+  const age = ageInfo(order.created_at, isAr, new Date(), stageId);
   const pieces = order.pieces_count ?? order.items_count;
   const money = (value) => formatCurrency(Number(value), false, order.currency);
+  const itemsText = itemsSummaryText(order.items_summary);
+  // Confirmation is a contact step: the row itself carries the WhatsApp
+  // action when the server sent a phone (it only does with pii:read),
+  // instead of forcing staff into every detail to start the call.
+  const wa = stageId === "confirm" ? whatsappHref(order.customer_phone) : null;
   return (
-    <li>
+    <li className="flex items-stretch">
       <button
         type="button"
         onClick={onOpen}
         data-testid={`order-row-${order.number}`}
-        title={itemsSummaryText(order.items_summary) || undefined}
         className={cn(
-          "block w-full px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
+          "block min-w-0 flex-1 px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
           focusRing,
         )}
       >
@@ -1002,6 +1014,20 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
             <bdi>{money(order.grand_total)}</bdi>
           </span>
         </span>
+        {itemsText && (
+          <span
+            data-testid={`order-row-items-${order.number}`}
+            className="mt-0.5 block truncate text-[13px] leading-5 text-foreground/80"
+            title={itemsText}
+          >
+            <bdi>{itemsText}</bdi>
+            {Number(order.items_count) > (order.items_summary?.length || 0) && (
+              <span className="text-muted-foreground">
+                {" "}+{Number(order.items_count) - (order.items_summary?.length || 0)}
+              </span>
+            )}
+          </span>
+        )}
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
           {pieces !== undefined && pieces !== null && (
             <span>
@@ -1043,6 +1069,22 @@ function QueueRow({ order, isAr, stageId, onOpen }) {
             )}
         </span>
       </button>
+      {wa && (
+        <a
+          href={wa}
+          target="_blank"
+          rel="noreferrer"
+          data-testid={`order-row-whatsapp-${order.number}`}
+          title={isAr ? "تأكيد واتساب مع العميل" : "Confirm with the customer on WhatsApp"}
+          aria-label={isAr ? `واتساب ${order.customer_name || order.number}` : `WhatsApp ${order.customer_name || order.number}`}
+          className={cn(
+            "grid w-12 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary",
+            focusRing,
+          )}
+        >
+          <MessageCircle className="h-5 w-5" aria-hidden="true" />
+        </a>
+      )}
     </li>
   );
 }
@@ -1244,7 +1286,21 @@ function OrderDetailBody({
   const [replacementVariants, setReplacementVariants] = useState({});
   const [variantOptions, setVariantOptions] = useState({});
   const [exchangeShipping, setExchangeShipping] = useState("");
-  const returnKeyRef = useRef(null);
+  // One Idempotency-Key per money intention: a retry after a lost reply
+  // replays server-side instead of posting the money twice; editing the
+  // amount/body mints a fresh key by fingerprint.
+  const moneyKeysRef = useRef(null);
+  if (!moneyKeysRef.current) moneyKeysRef.current = createIntentKeys("orders-money");
+  const moneyPost = (slot, path, body, after) => async () => {
+    const answer = await api(path, {
+      method: "POST",
+      body,
+      headers: { "Idempotency-Key": moneyKeysRef.current.take(slot, body) },
+    });
+    moneyKeysRef.current.done(slot);
+    after?.(answer);
+    return answer;
+  };
   const [carrier, setCarrier] = useState("");
   const [tracking, setTracking] = useState("");
   const [shipNote, setShipNote] = useState("");
@@ -1676,6 +1732,10 @@ function OrderDetailBody({
               {isAr ? "طباعة قائمة التجهيز" : "Print picking list"}
             </button>
           )}
+          <button type="button" onClick={() => onPrint("invoice")} className={btnGhost}>
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {isAr ? "طباعة فاتورة الطلب" : "Print order invoice"}
+          </button>
           {!counterSale && !pickup && (
             <button type="button" onClick={() => onPrint("label")} className={btnGhost}>
               <Printer className="h-4 w-4" aria-hidden="true" />
@@ -2452,11 +2512,11 @@ function OrderDetailBody({
                 setFormError(null);
                 act(
                   "refusal-fee-collect",
-                  () =>
-                    api(`/orders/${order.id}/refusal-fee/collect`, {
-                      method: "POST",
-                      body: { amount, method: "cash", received_in_shop: true },
-                    }),
+                  moneyPost(
+                    `${order.id}:refusal-fee-collect`,
+                    `/orders/${order.id}/refusal-fee/collect`,
+                    { amount, method: "cash", received_in_shop: true },
+                  ),
                   "اتسجل تحصيل رسوم الرفض.",
                   "Refusal fee collection recorded.",
                 );
@@ -2490,8 +2550,11 @@ function OrderDetailBody({
                   onClick={() =>
                     act(
                       "refusal-fee-waive",
-                      () =>
-                        api(`/orders/${order.id}/refusal-fee/waive`, { method: "POST" }),
+                      moneyPost(
+                        `${order.id}:refusal-fee-waive`,
+                        `/orders/${order.id}/refusal-fee/waive`,
+                        {},
+                      ),
                       "تم إعفاء العميل من رسوم الرفض.",
                       "Refusal fee waived.",
                     )
@@ -2522,20 +2585,20 @@ function OrderDetailBody({
                   setFormError(null);
                   act(
                     "cod-collection",
-                    async () => {
-                      const answer = await api(`/orders/${order.id}/cod/collection`, {
-                        method: "POST",
-                        body: {
-                          amount,
-                          provider_ref: codRef.trim() || null,
-                          currency: order.currency,
-                        },
-                      });
-                      suppressAmountDefaultRef.current.cod = true;
-                      setCodAmount("");
-                      setCodRef("");
-                      return answer;
-                    },
+                    moneyPost(
+                      `${order.id}:cod-collection`,
+                      `/orders/${order.id}/cod/collection`,
+                      {
+                        amount,
+                        provider_ref: codRef.trim() || null,
+                        currency: order.currency,
+                      },
+                      () => {
+                        suppressAmountDefaultRef.current.cod = true;
+                        setCodAmount("");
+                        setCodRef("");
+                      },
+                    ),
                     "تم تسجيل تحصيل النقد من العميل. ما يزال بانتظار التسوية إلى المتجر.",
                     "Cash collection from the customer recorded. It still awaits settlement to the shop.",
                   );
@@ -2598,19 +2661,19 @@ function OrderDetailBody({
                 setFormError(null);
                 act(
                   `cod-settle-${payment.id}`,
-                  async () => {
-                    const answer = await api(`/orders/${order.id}/cod/settlement`, {
-                      method: "POST",
-                      body: {
-                        payment_id: payment.id,
-                        amount,
-                        provider_ref: (settleRefs[payment.id] || "").trim() || null,
-                      },
-                    });
-                    setSettleAmounts((previous) => ({ ...previous, [payment.id]: "" }));
-                    setSettleRefs((previous) => ({ ...previous, [payment.id]: "" }));
-                    return answer;
-                  },
+                  moneyPost(
+                    `${order.id}:cod-settlement:${payment.id}`,
+                    `/orders/${order.id}/cod/settlement`,
+                    {
+                      payment_id: payment.id,
+                      amount,
+                      provider_ref: (settleRefs[payment.id] || "").trim() || null,
+                    },
+                    () => {
+                      setSettleAmounts((previous) => ({ ...previous, [payment.id]: "" }));
+                      setSettleRefs((previous) => ({ ...previous, [payment.id]: "" }));
+                    },
+                  ),
                   "تمت تسوية النقد إلى المتجر.",
                   "Cash settled into the shop.",
                 );
@@ -2716,22 +2779,22 @@ function OrderDetailBody({
                   setFormError(null);
                   act(
                     "manual-payment",
-                    async () => {
-                      const answer = await api(`/orders/${order.id}/payments`, {
-                        method: "POST",
-                        body: {
-                          method: payMethod,
-                          amount,
-                          currency: order.currency,
-                          provider_ref: payRef.trim() || null,
-                          received_in_shop: inShopAttested,
-                        },
-                      });
-                      suppressAmountDefaultRef.current.pay = true;
-                      setPayAmount("");
-                      setPayRef("");
-                      return answer;
-                    },
+                    moneyPost(
+                      `${order.id}:manual-payment`,
+                      `/orders/${order.id}/payments`,
+                      {
+                        method: payMethod,
+                        amount,
+                        currency: order.currency,
+                        provider_ref: payRef.trim() || null,
+                        received_in_shop: inShopAttested,
+                      },
+                      () => {
+                        suppressAmountDefaultRef.current.pay = true;
+                        setPayAmount("");
+                        setPayRef("");
+                      },
+                    ),
                     "تم تسجيل الدفع المستلم.",
                     "Received payment recorded.",
                   );
@@ -2897,27 +2960,24 @@ function OrderDetailBody({
                       setFormError(null);
                       act(
                         `refund-${payment.id}`,
-                        async () => {
-                          const answer = await api(
-                            `/orders/${order.id}/payments/${payment.id}/refunds`,
-                            {
-                              method: "POST",
-                              body: {
-                                amount,
-                                reason: (refundReasons[payment.id] || "").trim() || null,
-                              },
-                            },
-                          );
-                          setRefundAmounts((previous) => ({
-                            ...previous,
-                            [payment.id]: "",
-                          }));
-                          setRefundReasons((previous) => ({
-                            ...previous,
-                            [payment.id]: "",
-                          }));
-                          return answer;
-                        },
+                        moneyPost(
+                          `${order.id}:refund:${payment.id}`,
+                          `/orders/${order.id}/payments/${payment.id}/refunds`,
+                          {
+                            amount,
+                            reason: (refundReasons[payment.id] || "").trim() || null,
+                          },
+                          () => {
+                            setRefundAmounts((previous) => ({
+                              ...previous,
+                              [payment.id]: "",
+                            }));
+                            setRefundReasons((previous) => ({
+                              ...previous,
+                              [payment.id]: "",
+                            }));
+                          },
+                        ),
                         "تم تسجيل الاسترداد للعميل.",
                         "Refund to the customer recorded.",
                       ).then((ok) => ok && setOpenRefundId(null));
@@ -3166,10 +3226,22 @@ function OrderDetailBody({
                 );
                 return;
               }
-              if (!returnKeyRef.current) {
-                returnKeyRef.current = `orders-ui-${order.id}-${Date.now()}`;
-              }
-              const key = returnKeyRef.current;
+              // Fingerprint-bound to this exact content: a retry of the
+              // same submit replays, an edit after a failure mints a
+              // fresh key (never the old key + new lines). Only the
+              // replacements/shipping that actually go out are signed.
+              const key = moneyKeysRef.current.take(
+                `${order.id}:partial-return`,
+                {
+                  mode: returnMode,
+                  lines,
+                  replacements:
+                    returnMode === "exchange"
+                      ? lines.map((line) => replacementVariants[line.order_item_id] || null)
+                      : null,
+                  shipping: returnMode === "exchange" ? exchangeShipping.trim() : null,
+                },
+              );
               setFormError(null);
               let ok = false;
               if (returnMode === "exchange") {
@@ -3213,7 +3285,7 @@ function OrderDetailBody({
                 );
               }
               if (ok) {
-                returnKeyRef.current = null;
+                moneyKeysRef.current.done(`${order.id}:partial-return`);
                 setReturnQtys({});
                 setReplacementVariants({});
               }
@@ -3979,16 +4051,20 @@ function PrintableSection({ kind, isAr, stage, rows, detail }) {
           </table>
         </div>
       )}
-      {(kind === "picking" || kind === "label") && detail?.order && (
+      {(kind === "picking" || kind === "label" || kind === "invoice") && detail?.order && (
         <div>
           <h1 className="text-[20px] font-bold leading-[28px]">
             {kind === "picking"
               ? isAr
                 ? "قائمة تجهيز"
                 : "Picking list"
-              : isAr
-                ? "ملصق COD"
-                : "COD label"}{" "}
+              : kind === "invoice"
+                ? isAr
+                  ? "فاتورة طلب"
+                  : "Order invoice"
+                : isAr
+                  ? "ملصق COD"
+                  : "COD label"}{" "}
             · {detail.order.number}
           </h1>
           <p className="mt-1 text-[14px] leading-[22px]">
@@ -4015,6 +4091,41 @@ function PrintableSection({ kind, isAr, stage, rows, detail }) {
                     ),
                   detail.order.currency,
                 )}
+              </p>
+            </>
+          )}
+          {kind === "invoice" && (
+            <>
+              <table className="mt-3 w-full border-collapse text-[14px] leading-[22px]">
+                <tbody>
+                  {(detail.order.items || []).map((item) => {
+                    const variant = parseItemVariant(item);
+                    return (
+                      <tr key={item.id} className="border-b border-border">
+                        <td className="py-2 pe-3 font-semibold">{variant.name}</td>
+                        <td className="py-2 pe-3">{variant.variant || "—"}</td>
+                        <td className="py-2 pe-3 tabular-nums">{item.quantity}×</td>
+                        <td className="py-2 pe-3 tabular-nums">{money(item.unit_price, detail.order.currency)}</td>
+                        <td className="py-2 text-end tabular-nums">{money(item.total, detail.order.currency)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="mt-3 text-[16px] font-bold leading-6 tabular-nums">
+                {isAr ? "الإجمالي: " : "Total: "}
+                {money(detail.order.grand_total, detail.order.currency)}
+                {moneyCents(detail.order.discount_total ?? detail.order.discount) !== 0 &&
+                  ` · ${isAr ? "بعد خصم" : "after discount"} ${money(detail.order.discount_total ?? detail.order.discount, detail.order.currency)}`}
+                {!detail.order.channel?.includes("pos") && moneyCents(detail.order.shipping_total ?? detail.order.shipping) !== 0 &&
+                  ` · ${isAr ? "منه شحن" : "incl. shipping"} ${money(detail.order.shipping_total ?? detail.order.shipping, detail.order.currency)}`}
+              </p>
+              <p className="mt-1 text-[14px] leading-[22px] tabular-nums">
+                {isAr ? "وصل المحل: " : "Received in shop: "}
+                {money(detail.order.received_in_shop ?? detail.order.net_collected ?? "0", detail.order.currency)}
+                {" · "}
+                {isAr ? "المتبقي: " : "Remaining: "}
+                {money(detail.order.remaining ?? "0", detail.order.currency)}
               </p>
             </>
           )}

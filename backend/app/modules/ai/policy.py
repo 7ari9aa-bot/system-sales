@@ -124,6 +124,49 @@ _ID_CONTEXT_RE = re.compile(
     r"[^\d]{0,24}(\d{9,14})(?!\d)",
     re.IGNORECASE,
 )
+# A person's name / postal address is PII exactly like a phone, but it has
+# no checksum or numbering plan — the LABEL is the structure. The system
+# itself stamps "اسم العميل: …" into the customer-agent context and tool
+# results carry "customer_name"/"shipping_address" keys, so a detector
+# that only knew emails/phones classified those payloads "internal" and
+# they left raw even under a redaction policy (the name/address egress
+# hole). Labelled values redact to end-of-line / closing quote; an
+# unlabelled name in free prose remains undetectable by regex and is NOT
+# claimed otherwise.
+_LABELLED_PII_RES = (
+    (
+        re.compile(
+            r"(?:اسم العميل|اسم المستلم|customer[_ ]?name|recipient[_ ]?name|full[_ ]?name)"
+            r"\s*[:=]\s*([^\n,;]{2,80})",
+            re.IGNORECASE,
+        ),
+        "[REDACTED_NAME]",
+    ),
+    (
+        re.compile(
+            r"(?:عنوان الشحن|عنوان التوصيل|العنوان|shipping[_ ]?address"
+            r"|delivery[_ ]?address|address)"
+            r"\s*[:=]\s*([^\n;]{4,160})",
+            re.IGNORECASE,
+        ),
+        "[REDACTED_ADDRESS]",
+    ),
+    # JSON tool-result shape: {"customer_name": "…", "shipping_address": {…}}
+    (
+        re.compile(
+            r'"(?:customer_name|recipient_name|full_name)"\s*:\s*"([^"]{2,80})"',
+            re.IGNORECASE,
+        ),
+        "[REDACTED_NAME]",
+    ),
+    (
+        re.compile(
+            r'"(?:shipping_address|delivery_address|address|line1|line2)"\s*:\s*"([^"]{4,160})"',
+            re.IGNORECASE,
+        ),
+        "[REDACTED_ADDRESS]",
+    ),
+)
 _EG_GOVERNORATES = frozenset(
     {
         1,
@@ -219,6 +262,12 @@ def _pii_spans(text: str) -> list[tuple[int, int, str]]:
             add(match.start(), match.end(), "[REDACTED_ID]")
     for match in _ID_CONTEXT_RE.finditer(normalised):
         add(match.start(1), match.end(1), "[REDACTED_ID]")
+    for pattern, label in _LABELLED_PII_RES:
+        for match in pattern.finditer(normalised):
+            value = match.group(1).strip()
+            # A placeholder / already-redacted value is not PII.
+            if value and not value.startswith("[REDACTED"):
+                add(match.start(1), match.end(1), label)
 
     # Resolve overlaps: earliest start wins, longest span breaks ties, so
     # a card that also parses as a phone is masked once, whole.
@@ -352,10 +401,30 @@ def decide(
     policy declares a residency.
     """
     if policy is None:
-        # Fail-open: no policy for this provider ⇒ allowed. See module docstring.
+        # No policy row: ordinary business data flows (shipping enforcement
+        # must not cut off tenants who were never given a policy), but a
+        # RESTRICTED payload — direct identifiers incl. labelled
+        # name/address — is redacted before it leaves. Absence of a policy
+        # is not consent to export raw PII; redaction is the fail-closed
+        # default for the PII half, availability for the rest. After
+        # redaction the payload re-classifies internal and this same
+        # branch allows it.
+        if (
+            _level(data_class) is not None
+            and _level(data_class) > _CLASSIFICATION_ORDER["internal"]
+        ):
+            return PolicyDecision(
+                allowed=False,
+                reason=(
+                    f"no policy for provider '{provider}'; restricted data "
+                    "is redacted by default before egress"
+                ),
+                redact_required=True,
+                policy_id=None,
+            )
         return PolicyDecision(
             allowed=True,
-            reason=f"no policy for provider '{provider}'; allowed by default (fail-open)",
+            reason=f"no policy for provider '{provider}'; allowed by default",
             redact_required=False,
             policy_id=None,
         )
@@ -428,7 +497,13 @@ def decide(
     # clearance after redaction (unmaskable media, business data above a
     # public clearance), the re-evaluation denies.
     data_level = _level(data_class)
+    # An unranked clearance token (typo, legacy value) fails CLOSED to
+    # "internal" instead of skipping the check: a policy row exists, so
+    # someone meant to govern this provider — guessing "cleared for
+    # everything" from an unreadable value is the wrong guess.
     cleared_level = _level(policy.data_classification)
+    if cleared_level is None and (policy.data_classification or "").strip():
+        cleared_level = _CLASSIFICATION_ORDER["internal"]
     if data_level is not None and cleared_level is not None and data_level > cleared_level:
         return PolicyDecision(
             allowed=False,

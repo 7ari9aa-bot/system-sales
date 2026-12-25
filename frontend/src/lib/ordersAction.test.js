@@ -9,6 +9,7 @@ import {
   canReturnOrder,
   confirmBlockers,
   cappedAmount,
+  contentBoundKey,
   centsMoney,
   codStages,
   describeError,
@@ -221,6 +222,10 @@ describe("row reading aids", () => {
     });
     expect(ageInfo("2026-12-21T12:00:00Z", false, now).text).toBe("3 days ago");
     expect(ageInfo(null, true, now).text).toBe("");
+    // Late is per stage: 5h unconfirmed is late, 5h of courier cash is not.
+    expect(ageInfo("2026-12-24T07:00:00Z", true, now, "confirm").late).toBe(true);
+    expect(ageInfo("2026-12-24T07:00:00Z", true, now, "cod").late).toBe(false);
+    expect(ageInfo("2026-12-21T11:00:00Z", true, now, "cod").late).toBe(true);
   });
 
   it("Arabic month dates on the Cairo day", () => {
@@ -284,6 +289,8 @@ describe("row reading aids", () => {
     expect(lines[0]).toContain("رقم الطلب");
     expect(lines[1]).toContain('"أم يوسف, الشاذلي"');
     expect(lines[1]).toContain("تم الشحن");
+    expect(lines[0]).toContain("الأصناف (مقاس/لون)");
+    expect(lines[0]).toContain("استرداد مستحق");
   });
 
   it("message preview names the order and the due amount, sends nothing", () => {
@@ -331,6 +338,10 @@ describe("stageForOrder mirrors the server predicates", () => {
         { title: "طرحة", sku: "SC-9", quantity: 1 },
       ]),
     ).toBe("عباية سودا ×2، طرحة");
+    // Legacy titles without the choice get size/colour appended;
+    // titles already naming them are not doubled.
+    expect(itemsSummaryText([{ title: "هودي", quantity: 1, size: "L", color: "أسود" }])).toBe("هودي - أسود / L");
+    expect(itemsSummaryText([{ title: "هودي - أسود / L", quantity: 1, size: "L", color: "أسود" }])).toBe("هودي - أسود / L");
     expect(itemsSummaryText("legacy string")).toBe("legacy string");
     expect(itemsSummaryText(null)).toBe("");
   });
@@ -349,7 +360,7 @@ describe("stageForOrder mirrors the server predicates", () => {
       [
         {
           number: "=2+5",
-          customer_name: "@SUM(A1:A9)",
+          customer_name: " @SUM(A1:A9)",
           customer_phone: "+20100",
           status: "shipped",
           channel: "whatsapp",
@@ -366,7 +377,7 @@ describe("stageForOrder mirrors the server predicates", () => {
     );
     const row = csv.split("\n")[1];
     expect(row).toContain("'=2+5");
-    expect(row).toContain("'@SUM(A1:A9)");
+    expect(row).toContain("' @SUM(A1:A9)");
     expect(row).toContain("'+20100");
   });
 
@@ -427,5 +438,19 @@ describe("history note localisation", () => {
     expect(localizeHistoryNote("sale recorded", true)).toBe("اتسجلت البيعة");
     expect(localizeHistoryNote("العميل طلب التأجيل", true)).toBe("العميل طلب التأجيل");
     expect(placeLabel({ channel: "pos" }, true)).toBe("في المحل");
+  });
+});
+
+describe("content-bound idempotency key", () => {
+  it("reuses the key for a retry of the same content, remints on edit", () => {
+    let n = 0;
+    const mint = () => `key-${++n}`;
+    const first = contentBoundKey(null, "return:item:1", mint);
+    expect(first.key).toBe("key-1");
+    // Retry after a failed/ambiguous submit: same content, same key.
+    expect(contentBoundKey(first, "return:item:1", mint)).toBe(first);
+    // Edited quantity or mode: a new request needs a new key.
+    expect(contentBoundKey(first, "return:item:2", mint).key).toBe("key-2");
+    expect(contentBoundKey(first, "exchange:item:1", mint).key).toBe("key-3");
   });
 });

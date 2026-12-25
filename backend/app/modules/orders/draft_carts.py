@@ -61,6 +61,7 @@ from app.core.tenancy import resolve_tenant_currency
 from app.modules.orders.models import DraftCart, Order
 from app.modules.orders.routers._deps import OrdersReadCtx, OrdersWriteCtx, get_db, router
 from app.modules.orders.service import OrderService
+from app.modules.orders.service import _inventory_service as _orders_inventory
 from app.modules.orders.website_orders import _storefront_gate
 
 _MAX_LINES = 50
@@ -83,9 +84,9 @@ def _catalog_service():
 
 
 def _inventory_service():
-    from app.modules.inventory.service import InventoryService
-
-    return InventoryService
+    # Through the orders service's one inventory seam, not a second
+    # cross-module edge from this file.
+    return _orders_inventory().InventoryService
 
 
 def _hash_token(token: str) -> str:

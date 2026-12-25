@@ -45,6 +45,8 @@ from app.core.currency import exponent_of
 
 __all__ = [
     "COLLECTED_PAYMENT_STATUSES",
+    "MAX_MONEY",
+    "MAX_TYPED_MONEY",
     "MONEY_QUANTUM",
     "REFUNDED_PAYMENT_STATUSES",
     "REFUND_STATES",
@@ -63,6 +65,14 @@ __all__ = [
 
 # Matches ``model_kit.MONEY`` — ``NUMERIC(14, 2)``.
 MONEY_QUANTUM = Decimal("0.01")
+
+# The largest value a MONEY column (NUMERIC(14, 2)) can hold, and the
+# largest amount a person may type into one component (shipping, tax,
+# discount, a refusal fee): the typed bound is the one `exact_money`
+# already enforced for hand-keyed money, so an unbounded Decimal field
+# can never overflow the column or invent a trillion-pound charge.
+MAX_MONEY = Decimal("999999999999.99")
+MAX_TYPED_MONEY = Decimal("999999999.99")
 
 # Payment statuses whose ``amount`` is money the customer has committed: the
 # gross side of the collected/refunded pair.
@@ -121,6 +131,11 @@ def to_money(value: object, field: str = "amount", quantum: Decimal = MONEY_QUAN
     # than leaking a driver-level error out of the service.
     if not amount.is_finite():
         raise ValueError(f"{field} must be a finite number")
+    # Bounds BEFORE quantize: quantizing 1E+30 raises InvalidOperation,
+    # and a value past the column would overflow NUMERIC(14, 2) at flush
+    # as a driver 500. Both are the caller's bad input (a 422).
+    if abs(amount) > MAX_MONEY:
+        raise ValueError(f"{field} is too large")
     try:
         return amount.quantize(quantum, rounding=ROUND_HALF_UP)
     except InvalidOperation as exc:
@@ -143,7 +158,7 @@ def positive_money(value: object, field: str = "amount") -> Decimal:
     return amount
 
 
-_MAX_EXACT_AMOUNT = Decimal("999999999.99")  # MONEY is Numeric(14, 2)
+_MAX_EXACT_AMOUNT = MAX_TYPED_MONEY
 
 
 def exact_money(value: object, field: str = "amount") -> Decimal:
@@ -260,6 +275,8 @@ def compute_totals(
     for field in ("subtotal", "discount_total", "shipping_total", "tax_total"):
         if parts[field] < 0:
             raise ValueError(f"{field} must not be negative")
+        if parts[field] > MAX_TYPED_MONEY:
+            raise ValueError(f"{field} is too large")
 
     grand = (
         parts["subtotal"] - parts["discount_total"] + parts["shipping_total"] + parts["tax_total"]
@@ -271,6 +288,8 @@ def compute_totals(
             "— a negative total is a refund, and a refund is a money movement "
             "with a row of its own"
         )
+    if grand > MAX_MONEY:
+        raise ValueError("grand_total is too large")
     parts["grand_total"] = grand
     return parts
 
@@ -296,15 +315,29 @@ def reconciliation_refusal(current: str, observed: str) -> str | None:
         )
     if current in REFUNDED_PAYMENT_STATUSES:
         return f"cannot reconcile a {current} payment to '{observed}'"
-    if current == "failed" and observed == "captured":
-        # A capture after a definitive local failure is a provider state change
-        # that needs human eyes — not a silent flip.
-        return "cannot reconcile a failed payment to captured"
+    if current == "failed":
+        # Terminal. failed -> pending -> captured was a two-step
+        # resurrection around the old failed -> captured refusal: a
+        # definitive failure needs a NEW payment intent, never a flip.
+        return f"cannot reconcile a failed payment to '{observed}'"
     if observed in REFUNDED_PAYMENT_STATUSES:
         return (
             f"provider reported '{observed}' — record the refund through "
             "register_refund so it reconciles against the capture"
         )
+    # The only forward moves left: pending/unknown resolve to
+    # authorized/captured/failed (unknown may also stay unknown, handled
+    # above), and an authorization captures. authorized -> failed would
+    # vanish committed money (courier COD cash, a provider hold) with no
+    # refund row; unknown -> pending re-opens a lost result for a blind
+    # retry. Both are refused.
+    allowed = {
+        "pending": {"authorized", "captured", "failed", "unknown"},
+        "unknown": {"authorized", "captured", "failed"},
+        "authorized": {"captured"},
+    }
+    if observed not in allowed.get(current, set()):
+        return f"cannot reconcile a {current} payment to '{observed}'"
     return None
 
 

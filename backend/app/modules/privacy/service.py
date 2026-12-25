@@ -236,6 +236,141 @@ class DeletionService:
         customer.is_blocked = True
         report["steps"].append({"step": "domain_tombstone", "done": True})
 
+        # 1b) The tombstone alone kept the person's name/phone/email on
+        # the row, their channel identities, addresses, staff notes,
+        # leads and order snapshots intact — "deleted" in name only.
+        # Erasure scrubs the identifying fields everywhere they were
+        # copied, keeping only the anonymised financial skeleton
+        # (order totals, ledger amounts) legal retention requires.
+        avatar_keys = [
+            row[0]
+            for row in (
+                await session.execute(
+                    text(
+                        "SELECT extra->>'avatar_key' FROM customer_identities "
+                        "WHERE tenant_id = :t AND customer_id = :c "
+                        "AND extra->>'avatar_key' IS NOT NULL"
+                    ),
+                    {"t": tenant_id, "c": customer_id},
+                )
+            ).all()
+            if row[0]
+        ]
+        if isinstance(customer.extra, dict) and customer.extra.get("avatar_key"):
+            avatar_keys.append(customer.extra["avatar_key"])
+        captured_phone = customer.phone
+        customer.name = "عميل محذوف"
+        customer.phone = None
+        customer.email = None
+        customer.locale = None
+        customer.extra = {}
+        customer.last_seen_at = None
+        await session.flush()
+        scrub_steps = [
+            (
+                "identities_deleted",
+                "DELETE FROM customer_identities WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            (
+                "addresses_deleted",
+                "DELETE FROM addresses WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            ("notes_deleted", "DELETE FROM notes WHERE tenant_id = :t AND customer_id = :c"),
+            (
+                "customer_events_deleted",
+                "DELETE FROM customer_events WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            ("leads_deleted", "DELETE FROM leads WHERE tenant_id = :t AND customer_id = :c"),
+            (
+                "conversation_notes_deleted",
+                "DELETE FROM conversation_notes WHERE tenant_id = :t AND conversation_id IN "
+                "(SELECT id FROM conversations WHERE customer_id = :c)",
+            ),
+            (
+                "merge_candidates_deleted",
+                "DELETE FROM identity_merge_candidates WHERE tenant_id = :t "
+                "AND (customer_a_id = :c OR customer_b_id = :c)",
+            ),
+            (
+                "consents_revoked_proof_scrubbed",
+                "UPDATE consents SET status = 'revoked', "
+                "revoked_at = COALESCE(revoked_at, now()), proof = CAST(:erased AS jsonb) "
+                "WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            (
+                "order_snapshots_scrubbed",
+                "UPDATE orders SET shipping_address = NULL, extra = CAST(:erased AS jsonb) "
+                "WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            (
+                "shipment_labels_scrubbed",
+                "UPDATE shipments SET label_url = NULL, tracking_number = NULL "
+                "WHERE tenant_id = :t AND order_id IN "
+                "(SELECT id FROM orders WHERE tenant_id = :t AND customer_id = :c)",
+            ),
+        ]
+        for step_name, sql in scrub_steps:
+            result = await session.execute(
+                text(sql), {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'}
+            )
+            report["steps"].append({"step": step_name, "rows": result.rowcount or 0})
+        # POS receipts snapshot the buyer name/phone (orders/models
+        # customer_name/customer_phone live on the receipt table in some
+        # schemas) — probe columns, never assume.
+        for table in ("pos_receipts",):
+            cols = (
+                (
+                    await session.execute(
+                        text(
+                            "SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = :tbl AND column_name IN "
+                            "('customer_name', 'customer_phone')"
+                        ),
+                        {"tbl": table},
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if cols:
+                assignments = ", ".join(f"{col} = NULL" for col in cols)
+                result = await session.execute(
+                    text(
+                        f"UPDATE {table} SET {assignments} WHERE tenant_id = :t "
+                        "AND order_id IN (SELECT id FROM orders "
+                        "WHERE tenant_id = :t AND customer_id = :c)"
+                    ),
+                    {"t": tenant_id, "c": customer_id},
+                )
+                report["steps"].append(
+                    {"step": "receipt_snapshots_scrubbed", "rows": result.rowcount or 0}
+                )
+        if captured_phone:
+            result = await session.execute(
+                text(
+                    "DELETE FROM draft_carts WHERE tenant_id = :t "
+                    "AND regexp_replace(COALESCE(customer_phone, ''), '\\D', '', 'g') = "
+                    "regexp_replace(:phone, '\\D', '', 'g')"
+                ),
+                {"t": tenant_id, "phone": captured_phone},
+            )
+            report["steps"].append({"step": "draft_carts_deleted", "rows": result.rowcount or 0})
+        if avatar_keys:
+            from app.core.storage import get_storage
+
+            try:
+                unreleased = list(await get_storage().delete_objects(avatar_keys) or [])
+            except Exception as exc:  # reported leak, not a failed erasure
+                unreleased = list(avatar_keys)
+                logger.warning("privacy.avatar_release.unreachable error=%s", exc)
+            report["steps"].append(
+                {
+                    "step": "avatar_objects_released",
+                    "released": len(avatar_keys) - len(unreleased),
+                    "failed": unreleased,
+                }
+            )
+
         # 2) Derived data: AI memories (hard delete — §131 minimal retention)
         result = await session.execute(
             text("DELETE FROM memories WHERE tenant_id = :t AND customer_id = :c"),
@@ -296,12 +431,15 @@ class DeletionService:
         # integrity for orders/conversations), but strip PII from body text.
         result = await session.execute(
             text(
-                "UPDATE messages SET body = '[REDACTED]', media_url = NULL "
+                "UPDATE messages SET body = '[REDACTED]', media_url = NULL, "
+                "payload = CAST(:erased AS jsonb), "
+                "provider_metadata = CAST(:erased AS jsonb), "
+                "template_vars = CAST(:erased AS jsonb) "
                 "WHERE tenant_id = :t AND conversation_id IN ("
                 "  SELECT id FROM conversations WHERE customer_id = :c"
                 ")"
             ),
-            {"t": tenant_id, "c": customer_id},
+            {"t": tenant_id, "c": customer_id, "erased": '{"erased": true}'},
         )
         report["steps"].append({"step": "transcripts_anonymized", "rows": result.rowcount or 0})
 
@@ -461,6 +599,7 @@ class DeletionService:
             text(
                 "UPDATE data_subject_requests SET status = 'completed', "
                 "completed_at = now() WHERE tenant_id = :t AND customer_id = :c "
+                "AND request_type = 'delete' "
                 "AND status IN ('pending', 'in_progress')"
             ),
             {"t": tenant_id, "c": customer_id},
@@ -501,16 +640,202 @@ class DataRequestService:
         customer_id: uuid.UUID,
         request_type: str,
         requested_by_user_id: uuid.UUID | None = None,
+        payload_scope: dict | None = None,
     ) -> DataSubjectRequest:
         if request_type not in ("access", "export", "delete", "rectify"):
             raise ValidationError(f"invalid request type: {request_type}")
+        # The customer must exist in THIS tenant: a request against a
+        # foreign/ghost id used to be accepted and then parked forever
+        # (or, worse, executed against nothing while reporting success).
+        exists = (
+            await session.execute(
+                text("SELECT 1 FROM customers WHERE tenant_id = :t AND id = :c"),
+                {"t": tenant_id, "c": customer_id},
+            )
+        ).scalar_one_or_none()
+        if exists is None:
+            raise NotFoundError("العميل غير موجود")
         request = DataSubjectRequest(
             tenant_id=tenant_id,
             customer_id=customer_id,
             request_type=request_type,
             requested_by_user_id=requested_by_user_id,
             status="pending",
+            payload_scope=payload_scope or {},
         )
         session.add(request)
         await session.flush()
         return request
+
+    @staticmethod
+    async def execute(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        request: DataSubjectRequest,
+        *,
+        requested_by_user_id: uuid.UUID | None = None,
+    ) -> dict:
+        """Execute one DSAR of ANY type, once, from a live status.
+
+        Previously only ``delete`` could execute (access/export/rectify
+        were refused forever) and execute ignored status, so a rejected
+        or completed request could be run again. Now: pending/in_progress
+        only; access/export return the customer's data bundle; rectify
+        applies the corrected fields carried in ``payload_scope``;
+        delete runs the §172 chain. Every execution is audited and the
+        request closes with its outcome.
+        """
+        from app.core.audit import write_audit_row
+
+        if request.status not in ("pending", "in_progress"):
+            raise ValidationError(f"طلب بيانات العميل في حالة {request.status} ولا يمكن تنفيذه")
+        request.status = "in_progress"
+        await session.flush()
+        try:
+            if request.request_type == "delete":
+                result = await DeletionService.propagate_customer_deletion(
+                    session,
+                    tenant_id,
+                    request.customer_id,
+                    requested_by_user_id=requested_by_user_id,
+                )
+                # The deletion chain closes pending delete requests,
+                # including this one.
+                await session.refresh(request)
+                return {"request_id": str(request.id), "report": result}
+            if request.request_type in ("access", "export"):
+                bundle = await DataRequestService._customer_bundle(
+                    session, tenant_id, request.customer_id
+                )
+                request.status = "completed"
+                request.completed_at = datetime.now(UTC)
+                request.result_ref = f"inline:{request.request_type}:{request.id}"
+                request.error = None
+                await session.flush()
+                await write_audit_row(
+                    session,
+                    tenant_id,
+                    requested_by_user_id,
+                    action=f"privacy.dsar_{request.request_type}_executed",
+                    resource_type="customer",
+                    resource_id=str(request.customer_id),
+                    after={"request_id": str(request.id), "counts": bundle["counts"]},
+                )
+                return {"request_id": str(request.id), "data": bundle}
+            if request.request_type == "rectify":
+                changes = (request.payload_scope or {}).get("rectification") or {}
+                applied = await DataRequestService._rectify(
+                    session, tenant_id, request.customer_id, changes
+                )
+                request.status = "completed"
+                request.completed_at = datetime.now(UTC)
+                request.error = None
+                await session.flush()
+                await write_audit_row(
+                    session,
+                    tenant_id,
+                    requested_by_user_id,
+                    action="privacy.dsar_rectify_executed",
+                    resource_type="customer",
+                    resource_id=str(request.customer_id),
+                    after={"request_id": str(request.id), "fields": sorted(applied)},
+                )
+                return {"request_id": str(request.id), "rectified": applied}
+            raise ValidationError(f"invalid request type: {request.request_type}")
+        except Exception as exc:
+            request.status = "failed"
+            request.error = f"{type(exc).__name__}: {exc}"[:500]
+            await session.flush()
+            raise
+
+    @staticmethod
+    async def _rectify(session, tenant_id, customer_id, changes: dict) -> dict:
+        """Apply corrected identity fields; nothing else is rectifiable here."""
+        allowed = {"name", "phone", "email", "locale"}
+        unknown = set(changes) - allowed
+        if unknown:
+            raise ValidationError(f"حقول لا يمكن تصحيحها من هنا: {sorted(unknown)}")
+        if not changes:
+            raise ValidationError("طلب التصحيح بلا حقول مصححة")
+        customer = await _customer_service().get_for_erasure(session, tenant_id, customer_id)
+        if customer.deleted_at is not None:
+            raise ValidationError("customer already deleted")
+        applied = {}
+        for field, value in changes.items():
+            value = str(value).strip() if value is not None else None
+            if field == "name" and not value:
+                raise ValidationError("الاسم لا يمكن أن يكون فارغًا")
+            setattr(customer, field, value or None)
+            applied[field] = value
+        await session.flush()
+        return applied
+
+    @staticmethod
+    async def _customer_bundle(session, tenant_id, customer_id) -> dict:
+        """Everything held about one customer, for access/export DSARs."""
+        import json as _json
+
+        def rows(sql, params):
+            return session.execute(text(sql), params)
+
+        params = {"t": tenant_id, "c": customer_id}
+        customer = (
+            (
+                await rows(
+                    "SELECT id, name, phone, email, locale, is_blocked, extra, "
+                    "created_at, deleted_at FROM customers "
+                    "WHERE tenant_id = :t AND id = :c",
+                    params,
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if customer is None:
+            raise NotFoundError("العميل غير موجود")
+
+        async def fetch(sql):
+            result = await rows(sql, params)
+            return [dict(row) for row in result.mappings().all()]
+
+        bundle = {
+            "customer": dict(customer),
+            "identities": await fetch(
+                "SELECT channel, external_id, extra FROM customer_identities "
+                "WHERE tenant_id = :t AND customer_id = :c"
+            ),
+            "addresses": await fetch(
+                "SELECT label, line1, line2, city, region, postal_code, country "
+                "FROM addresses WHERE tenant_id = :t AND customer_id = :c"
+            ),
+            "consents": await fetch(
+                "SELECT channel, purpose, status, source, captured_at, revoked_at "
+                "FROM consents WHERE tenant_id = :t AND customer_id = :c "
+                "ORDER BY captured_at"
+            ),
+            "orders": await fetch(
+                "SELECT number, status, currency, grand_total, channel, "
+                "shipping_address, placed_at FROM orders "
+                "WHERE tenant_id = :t AND customer_id = :c ORDER BY placed_at"
+            ),
+            "conversations": await fetch(
+                "SELECT id, channel, status, created_at FROM conversations "
+                "WHERE tenant_id = :t AND customer_id = :c"
+            ),
+            "messages": await fetch(
+                "SELECT m.direction, m.sender_type, m.body, m.content_type, "
+                "m.created_at FROM messages m JOIN conversations cv "
+                "ON cv.id = m.conversation_id "
+                "WHERE m.tenant_id = :t AND cv.customer_id = :c "
+                "ORDER BY m.created_at LIMIT 5000"
+            ),
+            "notes": await fetch(
+                "SELECT body, created_at FROM notes WHERE tenant_id = :t AND customer_id = :c"
+            ),
+        }
+        # JSON-safe: UUID/datetime/Decimal via default=str round-trip.
+        bundle = _json.loads(_json.dumps(bundle, default=str))
+        bundle["counts"] = {
+            key: (len(value) if isinstance(value, list) else 1) for key, value in bundle.items()
+        }
+        return bundle

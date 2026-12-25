@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.audit import write_audit_row
+from app.core.field_auth import scrub_phone_text
 from app.modules.activity.service import EXPORT_CAP, KINDS, ActivityService, Cursor
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
@@ -360,6 +361,13 @@ _CSV_HEADERS = {
 }
 
 
+def _csv_cell(value: object) -> str:
+    """Text a spreadsheet never runs as a formula (leading whitespace
+    is trimmed by Excel/Sheets before the decision, so check lstripped)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@", "|") else text
+
+
 @router.get("/export.csv")
 async def export_csv(
     ctx: ExportCtx,
@@ -388,21 +396,27 @@ async def export_csv(
     buf.write("\ufeff")  # BOM so Excel reads Arabic headers correctly
     writer = csv.writer(buf)
     writer.writerow(_CSV_HEADERS[locale])
+    # §146: subject/detail/before/after are prose and can carry a
+    # customer phone typed into a note. activity:export alone does not
+    # buy phone numbers — without pii:read they are scrubbed, exactly
+    # like the customers CSV blanks its contact columns.
+    reveal_pii = "pii:read" in getattr(ctx, "permission_codes", set())
+    cell = (lambda v: v or "") if reveal_pii else scrub_phone_text
     for r in rows:
         writer.writerow(
             [
                 r["occurred_at"].isoformat(),
-                r["kind"],
-                r["doc"] or "",
-                r["actor_name"] or "",
-                r["approver_name"] or "",
-                r["subject"] or "",
-                r["before_value"] or "",
-                r["after_value"] or "",
+                _csv_cell(r["kind"]),
+                _csv_cell(r["doc"] or ""),
+                _csv_cell(r["actor_name"] or ""),
+                _csv_cell(r["approver_name"] or ""),
+                _csv_cell(cell(r["subject"])),
+                _csv_cell(cell(r["before_value"])),
+                _csv_cell(cell(r["after_value"])),
                 "" if r["amount"] is None else f"{Decimal(str(r['amount'])):.2f}",
                 "" if r["quantity"] is None else r["quantity"],
-                r["reason"] or "",
-                r["detail"] or "",
+                _csv_cell(cell(r["reason"])),
+                _csv_cell(cell(r["detail"])),
                 "1" if r["severity"] == "exception" else "",
             ]
         )

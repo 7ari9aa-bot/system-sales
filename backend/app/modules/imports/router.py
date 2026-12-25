@@ -377,7 +377,9 @@ async def cancel(session_id: uuid.UUID, ctx: Ctx):
 def _csv_cell(value: object) -> str:
     """A cell a spreadsheet shows as text and never runs as a formula (CSV injection)."""
     text = "" if value is None else str(value)
-    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+    # Leading whitespace is trimmed by spreadsheets before the formula
+    # decision, so check the lstripped value (" =2+5" executed).
+    return "'" + text if text.lstrip(" \t\r\n")[:1] in ("=", "+", "-", "@", "|") else text
 
 
 @router.get("/sessions/{session_id}/errors.csv")
