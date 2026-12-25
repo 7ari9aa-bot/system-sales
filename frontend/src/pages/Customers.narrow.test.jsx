@@ -20,7 +20,7 @@ const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
   cleanup();
   window.matchMedia = (query) => ({
-    matches: query.includes("639px"),
+    matches: query.includes("1023px"),
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),

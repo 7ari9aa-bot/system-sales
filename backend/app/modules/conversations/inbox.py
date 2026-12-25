@@ -203,7 +203,24 @@ class InboxQuery:
         elif assignee_user_id is not None:
             where.append("c.assignee_user_id = :assignee_user_id")
             params["assignee_user_id"] = str(assignee_user_id)
-        if before_id is not None:
+        if before_id is not None and waiting_only:
+            # Waiting view sorts oldest-waiting first (below), so its
+            # keyset runs the other way: strictly after the cursor row.
+            where.append(
+                "("
+                "  (c.last_message_at IS NOT NULL"
+                "   AND (c.last_message_at, c.id) >"
+                "       (CAST(:before_at AS timestamptz), CAST(:before_id AS uuid)))"
+                "  OR ("
+                "     c.last_message_at IS NULL"
+                "     AND (CAST(:before_at AS timestamptz) IS NOT NULL"
+                "          OR c.id > CAST(:before_id AS uuid))"
+                "  )"
+                ")"
+            )
+            params["before_at"] = before_at
+            params["before_id"] = str(before_id)
+        elif before_id is not None:
             # The sort is `last_message_at DESC NULLS LAST, id DESC`, so "after
             # the cursor row" has two shapes: still inside the dated rows (a
             # row-constructor compare) or already in the never-messaged tail
@@ -233,6 +250,14 @@ class InboxQuery:
             params["before_at"] = before_at
             params["before_id"] = str(before_id)
 
+        # The waiting view is a work queue: oldest waiting first, so the
+        # customer nearest the 24h window closing is answered first.
+        # Every other view stays newest-first like the real apps.
+        order_by = (
+            "c.last_message_at ASC NULLS LAST, c.id ASC"
+            if waiting_only
+            else "c.last_message_at DESC NULLS LAST, c.id DESC"
+        )
         sql = text(
             f"""
             SELECT
@@ -312,7 +337,7 @@ class InboxQuery:
                      LIMIT 1
               ) sla ON TRUE
              WHERE {" AND ".join(where)}
-             ORDER BY c.last_message_at DESC NULLS LAST, c.id DESC
+             ORDER BY {order_by}
              LIMIT :limit
             """
         )

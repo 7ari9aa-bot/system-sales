@@ -696,8 +696,8 @@ test("queue matches the approved model: search + new order only, clean rows", as
   expect(row.textContent).toContain("COD");
   expect(row.textContent).toContain("2 قطعة");
   expect(row.textContent).not.toContain("0100 123 4567");
-  expect(row.textContent).not.toContain("ORD-100");
-  expect(row.textContent).not.toContain("واتساب");
+  expect(row.textContent).toContain("ORD-100"); // row identifies the order
+    expect(row.textContent).toContain("واتساب"); // and its channel
   expect(row.textContent).not.toContain("قيد التجهيز");
   // Print/CSV live in the detail.
   fireEvent.click(row);
@@ -992,12 +992,12 @@ test("M5: search input syncs when ?q= changes externally", async () => {
   await waitFor(() => expect(input.value).toBe("سارة"));
 });
 
-test("unknown channel falls back to its raw value in the detail, not the row", async () => {
+test("unknown channel falls back to its raw value in the row and detail", async () => {
   ordersById[A].channel = "tiktok_shop";
   listRows = [A];
   renderPage("/orders?stage=all");
   const row = await screen.findByTestId("order-row-ORD-100");
-  expect(row.textContent).not.toContain("tiktok_shop");
+  expect(row.textContent).toContain("tiktok_shop"); // raw channel fallback in the row too
   fireEvent.click(row);
   expect(await screen.findByText(/tiktok_shop/)).toBeTruthy();
 });

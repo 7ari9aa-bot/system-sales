@@ -110,3 +110,13 @@ async def test_due_7_segment_and_money_sorts(db, tenant_ctx) -> None:
         before_value=extras[first[0].id]["account_balance"],
     )
     assert first[0].id not in {c.id for c in second}
+
+
+async def test_page_extras_segment_status_and_last_item(db, tenant_ctx) -> None:
+    """The badge is the server's (same predicates as the chips); a
+    customer who never bought is no_purchase with no last item."""
+    plain = await _customer(db, tenant_ctx)
+    extras = await CustomerService.page_extras(db, tenant_ctx.tenant_id, [plain.id])
+    assert extras[plain.id]["segment_status"] == "no_purchase"
+    assert extras[plain.id]["last_item"] is None
+    assert extras[plain.id]["colors"] == []

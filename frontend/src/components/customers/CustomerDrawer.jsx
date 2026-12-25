@@ -590,22 +590,6 @@ export default function CustomerDrawer({
 
         {/* Tabs Bar */}
         <div role="tablist" aria-label={isAr ? "أقسام سجل العميل" : "Customer record sections"} className="flex items-center gap-1 overflow-x-auto px-4 sm:px-6 border-b border-border bg-card text-[14px] font-medium shrink-0 scrollbar-thin">
-          {showAccountTab && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "account"}
-            onClick={() => setActiveTab("account")}
-            className={cn(
-              "whitespace-nowrap py-3 px-3 border-b-2 transition-colors",
-              activeTab === "account"
-                ? "border-primary text-primary font-semibold"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
-          </button>
-          )}
           <button
             type="button"
             role="tab"
@@ -649,6 +633,22 @@ export default function CustomerDrawer({
           >
             {isAr ? "النشاط" : "Activity"}
           </button>
+          {showAccountTab && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "account"}
+            onClick={() => setActiveTab("account")}
+            className={cn(
+              "whitespace-nowrap py-3 px-3 border-b-2 transition-colors",
+              activeTab === "account"
+                ? "border-primary text-primary font-semibold"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {isAr ? "حساب العميل (دين/عربون)" : "Account (debt/deposit)"}
+          </button>
+          )}
         </div>
 
         {/* Tab Body */}

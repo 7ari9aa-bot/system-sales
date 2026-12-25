@@ -725,6 +725,45 @@ class CustomerService:
                                HAVING sum(kept.n) > 0
                                 ORDER BY n DESC, label
                                 LIMIT 3) sz), '{{}}') AS sizes,
+                      CASE
+                        WHEN coalesce(ord.orders_count, 0) = 0 THEN 'no_purchase'
+                        WHEN ord.orders_count >= 3
+                             AND ord.last_purchase_at >= now() - interval '90 days'
+                          THEN 'loyal'
+                        WHEN ord.orders_count >= 2
+                             AND ord.last_purchase_at < now() - interval '45 days'
+                             AND ord.last_purchase_at >= now() - interval '120 days'
+                          THEN 'at_risk'
+                        WHEN ord.last_purchase_at < now() - interval '120 days'
+                          THEN 'lapsed'
+                        ELSE 'customer' END AS segment_status,
+                      (SELECT jsonb_build_object('title', li.title, 'size', li.size,
+                                                 'color', li.color)
+                         FROM (SELECT oi.title AS title,
+                                      {_SIZE_OPTION_SQL} AS size,
+                                      {_COLOR_OPTION_SQL} AS color
+                                 FROM orders o
+                                 JOIN order_items oi ON oi.order_id = o.id
+                                  AND oi.tenant_id = :t
+                                 LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+                                  AND pv.tenant_id = :t
+                                WHERE o.tenant_id = :t AND o.customer_id = c.id
+                                  AND {taken_goods_sql("o")}
+                                ORDER BY o.created_at DESC, oi.id DESC LIMIT 1) li)
+                        AS last_item,
+                      coalesce((SELECT array_agg(cl.label ORDER BY cl.n DESC, cl.label)
+                         FROM (SELECT {_COLOR_OPTION_SQL} AS label,
+                                      sum(oi.quantity) AS n
+                                 FROM orders o
+                                 JOIN order_items oi ON oi.order_id = o.id
+                                  AND oi.tenant_id = :t
+                                 JOIN product_variants pv ON pv.id = oi.variant_id
+                                  AND pv.tenant_id = :t
+                                WHERE o.tenant_id = :t AND o.customer_id = c.id
+                                  AND {taken_goods_sql("o")}
+                                  AND {_COLOR_OPTION_SQL} IS NOT NULL
+                                GROUP BY label ORDER BY n DESC, label LIMIT 3) cl), '{{}}')
+                        AS colors,
                       coalesce((SELECT array_agg(DISTINCT ci.channel)
                          FROM customer_identities ci
                         WHERE ci.tenant_id = :t AND ci.customer_id = c.id),
@@ -784,6 +823,9 @@ class CustomerService:
                 "orders_count": int(row["orders_count"] or 0),
                 "tags": list(row["tags"] or []),
                 "sizes": list(row["sizes"] or []),
+                "colors": list(row["colors"] or []),
+                "segment_status": row["segment_status"],
+                "last_item": dict(row["last_item"]) if row["last_item"] else None,
                 "channels": list(row["channels"] or []),
             }
             for row in rows

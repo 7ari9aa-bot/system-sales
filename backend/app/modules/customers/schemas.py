@@ -219,7 +219,15 @@ class CustomerSummary(BaseModel):
     # actually buys (top 3 by quantity) and the channels they are
     # known on. Debt/deposit stays off the list surface.
     sizes: list[str] = []
+    colors: list[str] = []
     channels: list[str] = []
+    # The row's segment badge, decided by the server with the same
+    # predicates as the segment chips/summary — the browser used to
+    # recompute it and could disagree with the chip that filters to it.
+    segment_status: str | None = None
+    # Last piece actually taken (title · colour / size), so the list
+    # answers "what did they take last" without opening every profile.
+    last_item: dict | None = None
     is_archived: bool = False
 
 

@@ -729,7 +729,8 @@ export function InboxProvider({ children }) {
   // The server already applied search+filter to this channel's list; the
   // local pass only covers demo rows and the instant before the debounced
   // server answer lands, with Arabic-normalized matching incl. phone.
-  const filtered = conversations.filter((conversation) => {
+  const pool = filter === "waiting" ? [...conversations].sort((a, b) => new Date(a.lastCustomerMessageAt || a.lastAt || 0) - new Date(b.lastCustomerMessageAt || b.lastAt || 0)) : conversations;
+  const filtered = pool.filter((conversation) => {
     const matchesFilter = filter === "all"
       || (filter === "waiting" && !["closed", "resolved", "waiting_approval", "approval"].includes(conversation.status))
       || (filter === "unread" && (conversation.unread > 0 || conversation.markedUnread))
@@ -741,10 +742,9 @@ export function InboxProvider({ children }) {
     const hay = normalizeSearch(`${conversation.customer} ${conversation.phone || ""} ${conversation.handle || ""}`);
     return matchesFilter && (!needle || hay.includes(needle));
   });
+  // No Primary/General/Requests: the Instagram API does not provide them.
   const instagramFolders = [
-    { id: "primary", label: lang === "ar" ? "رئيسي" : "Primary" },
-    { id: "general", label: lang === "ar" ? "عام" : "General" },
-    { id: "requests", label: lang === "ar" ? "طلبات" : "Requests" },
+    { id: "primary", label: lang === "ar" ? "الكل" : "All" },
     { id: "archived", label: lang === "ar" ? "المؤرشفة" : "Archived" },
   ];
   // The fallback pool is deliberately NOT the filtered view: switching a
@@ -757,7 +757,7 @@ export function InboxProvider({ children }) {
   const visibleConversations = isInstagram
     ? instagramFolder === "archived"
       ? filtered.filter((conversation) => conversation.archivedAt)
-      : filtered.filter((conversation) => !conversation.archivedAt && (conversation.folder || "primary") === instagramFolder)
+      : filtered.filter((conversation) => !conversation.archivedAt)
     : filtered;
   // WhatsApp lists are ordered pinned-first and hide archived chats, so the
   // fallback "first row" must be the first row the person can actually see.
