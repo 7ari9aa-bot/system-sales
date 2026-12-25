@@ -46,13 +46,29 @@ function OrbFallback({ look, meter, tint = "" }) {
   React.useEffect(() => {
     const node = ref.current;
     if (!node) return undefined;
+    // Idle circle (sidebar dock, no live meter): static paint. A 60fps
+    // rAF loop rewriting a 150px-blur box-shadow every frame taxed the
+    // whole dashboard's control feel even with no call running
+    // (HAMED 2026-12-25: التحكم تقيل). Animate only with a real meter.
+    if (!meter?.read) return undefined;
     if (typeof requestAnimationFrame !== "function") return undefined;
     let raf = 0;
     let alive = true;
-    const step = () => {
+    let lastPaint = 0;
+    let lastKey = "";
+    const step = (now = 0) => {
       if (!alive) return;
-      const levels = meter?.read?.() ?? { mic: 0, assistant: 0 };
+      raf = requestAnimationFrame(step);
+      // ~30fps is plenty for a glow; skip hidden tabs entirely.
+      if (now - lastPaint < 33 || (typeof document !== "undefined" && document.hidden)) return;
+      lastPaint = now;
+      const levels = meter.read() ?? { mic: 0, assistant: 0 };
       const frame = fallbackFrame({ look, levels });
+      // Quantised key: identical frames write no style at all, so a
+      // silent call costs no repaint.
+      const key = `${frame.scale.toFixed(2)}|${frame.opacity.toFixed(2)}|${frame.glow.toFixed(2)}|${frame.halo.toFixed(2)}|${frame.speaking}`;
+      if (key === lastKey) return;
+      lastKey = key;
       node.style.transform = `scale(${frame.scale.toFixed(3)})`;
       node.style.opacity = frame.opacity.toFixed(3);
       node.style.boxShadow = `0 0 ${(60 + frame.glow * 90).toFixed(0)}px ${(12 + frame.halo * 28).toFixed(0)}px ${color}${frame.speaking ? "88" : "55"}`;
@@ -64,7 +80,6 @@ function OrbFallback({ look, meter, tint = "" }) {
         ring.style.transform = `scale(${(1 + frame.halo * 0.28).toFixed(3)})`;
         ring.style.opacity = (0.25 + frame.halo * 0.55).toFixed(2);
       }
-      raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => {

@@ -5,6 +5,7 @@
 @plugin "tailwindcss-animate";
 @source "../index.html";
 @source "./**/*.{ts,tsx,js,jsx}";
+@source not "./**/*.test.{ts,tsx,js,jsx}";
 
 @custom-variant dark (&:where(.dark *):not(:where(.cashier-root, .cashier-root *)));
 
