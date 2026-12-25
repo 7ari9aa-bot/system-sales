@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.core.pagination import decode_cursor, encode_cursor
@@ -807,6 +808,48 @@ def _decoded_filename(raw: str | None) -> str | None:
     from urllib.parse import unquote
 
     return unquote(raw) if raw else None
+
+
+class StartConversationRequest(BaseModel):
+    channel: str = Field(max_length=31)
+    phone: str = Field(min_length=7, max_length=32)
+    name: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/conversations/start", status_code=201)
+async def start_conversation(
+    body: StartConversationRequest,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Start a chat the API actually allows starting.
+
+    Only WhatsApp can initiate (an approved template outside the 24h
+    window); Instagram/Messenger/Telegram cannot message first, so they
+    are refused honestly instead of drawing a dead new-chat button.
+    """
+    if body.channel != "whatsapp":
+        raise ValidationError(
+            "this channel cannot start a conversation; the customer must write first"
+        )
+    from app.modules.customers.services.customer import CustomerService
+
+    digits = re.sub(r"\D", "", body.phone)
+    if not 7 <= len(digits) <= 15:
+        raise ValidationError("that phone number cannot be used")
+    customer = await CustomerService.get_or_create_by_identity(
+        ctx.session,
+        ctx.tenant_id,
+        "whatsapp",
+        digits,
+        name=(body.name or "").strip() or None,
+        phone=body.phone,
+    )
+    if customer.is_blocked:
+        raise ValidationError("that customer is unavailable")
+    conversation = await ConversationService.get_or_create(
+        ctx.session, ctx.tenant_id, customer_id=customer.id, channel="whatsapp"
+    )
+    return {"conversation_id": str(conversation.id), "customer_id": str(customer.id)}
 
 
 @router.post("/conversations/{conversation_id}/messages", status_code=201)

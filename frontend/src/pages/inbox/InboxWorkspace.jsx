@@ -9,6 +9,7 @@ import MessengerRowText from "@/components/inbox/MessengerRowText";
 import ChatList from "@/components/inbox/whatsapp/ChatList";
 import IncomingCall from "@/components/inbox/whatsapp/IncomingCall";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 import { CHAT_LIST_MIN_WIDTH, CHAT_LIST_MAX_WIDTH, useInbox } from "./InboxProvider";
 import ContextMenuPortal from "@/components/inbox/ContextMenuPortal";
 
@@ -75,6 +76,7 @@ export default function InboxWorkspace({ embedded = false }) {
     pendingApproval,
     pendingDecision,
     query,
+    reloadInbox,
     reloadApprovals,
     selectConversation,
     sending,
@@ -200,6 +202,11 @@ export default function InboxWorkspace({ embedded = false }) {
                 lang={lang}
                 ConversationAvatar={ConversationAvatar}
                 onOpen={(conversation) => { selectConversation(conversation); setMobileChatOpen(true); }}
+                onStartChat={async ({ phone, name }) => {
+                  const started = await api("/conversations/start", { method: "POST", body: { channel: "whatsapp", phone, name: name || null } });
+                  await reloadInbox();
+                  if (started?.conversation_id) { setActiveId(started.conversation_id); setMobileChatOpen(true); }
+                }}
                 onChange={changeListState}
                 footer={(loadingMoreInbox || inboxMoreError || inboxCursor) ? (
                   <div className="px-3 py-2 text-center text-[11.5px] text-muted-foreground">

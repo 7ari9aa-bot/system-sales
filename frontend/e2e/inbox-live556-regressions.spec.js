@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+
+// Live retest after PR #556 + WhatsApp filters/new-chat (2026-12-25). Mocked HTTP only.
+const ORIGIN = process.env.BASE_URL || "http://127.0.0.1:4173";
+const now = () => new Date().toISOString();
+const SHOTS = "../inbox-live556-shots";
+
+async function boot(page, channel, path) {
+  const rows = [{
+    id: "c1", channel, status: "open", customer_id: "cu1",
+    customer_name: "[تجريبي] ملك أحمد", customer_phone: "201001234567",
+    customer_handle: "malak.shop", unread_count: 12, assignee_user_id: null,
+    last_message_at: now(), last_customer_message_at: now(),
+    last_message_preview: "تمام، المقاس L جاهز", last_message_direction: "inbound",
+    last_message_content_type: "text", pinned_at: null, muted_until: null,
+    archived_at: null, marked_unread: false,
+  }];
+  const messages = [
+    { id: "m1", direction: "inbound", sender_type: "customer", body: "السلام عليكم، الهودي متاح؟", created_at: now(), status: "received", content_type: "text", reactions: [] },
+  ];
+  await page.setViewportSize({ width: 1920, height: 852 });
+  await page.addInitScript(() => { try { localStorage.setItem("fihrist:inboxChatListWidth", "280"); } catch {} });
+  await page.context().addCookies([{ name: "csrf_token", value: "ui-test", url: new URL(ORIGIN).origin }]);
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const p = url.pathname.replace("/api/v1", "");
+    const send = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+    if (p === "/realtime/stream-token") return send({ stream_token: "e2e" });
+    if (p === "/realtime/events") return route.fulfill({ status: 200, contentType: "text/event-stream", body: 'data: {"error":"e2e"}\n\n' });
+    if (p === "/auth/me") return send({ id: "u", email: "m@example.com", full_name: "M", is_platform_admin: false, tenants: [{ id: "t", name: "Shop", slug: "shop", role_code: "owner" }] });
+    if (p === "/channels/status") return send([{ channel, provider: channel, connected: true, account_name: "shop" }]);
+    if (p === "/inbox") return send({ items: url.searchParams.get("channel") && url.searchParams.get("channel") !== channel ? [] : rows, next_cursor: null, counts: { total: 1, waiting: 1, approvals: 2, mine: 0, unassigned: 1 } });
+    if (p === "/conversations/start") return send({ conversation_id: "c1", customer_id: "cu1" }, 201);
+    if (p === "/conversations/c1/messages" && route.request().method() === "GET") return send({ items: messages, next_cursor: null });
+    if (p.endsWith("/refresh-profile")) return send({ updated: false });
+    return send({ items: [], next_cursor: null });
+  });
+  await page.goto(path || `/inbox?channel=${channel}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+}
+
+test("WhatsApp: All/Unread + dropdown one row; + opens working new-chat", async ({ page }) => {
+  await boot(page, "whatsapp");
+  await expect(page.getByTestId("chat-filters")).toBeVisible({ timeout: 15_000 });
+  const filters = await page.getByTestId("chat-filters").boundingBox();
+  expect(filters.height).toBeLessThan(48);
+  await page.getByTestId("tab-more").click();
+  await expect(page.getByTestId("tab-waiting")).toBeVisible();
+  await expect(page.getByTestId("tab-approvals")).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/whatsapp-filters-dropdown-1920x852.png` });
+  await page.getByTestId("tab-waiting").click();
+  await expect(page.getByTestId("tab-more")).toContainText(/بانتظار الرد|Waiting/);
+  await page.getByTestId("new-chat").click();
+  await expect(page.getByTestId("new-chat-panel")).toBeVisible();
+  await page.getByTestId("new-chat-phone").fill("+201009876543");
+  await page.screenshot({ path: `${SHOTS}/whatsapp-new-chat-1920x852.png` });
+  await page.getByTestId("new-chat-start").click();
+  await expect(page.getByTestId("new-chat-panel")).toHaveCount(0);
+});
+
+test("Messenger: attachment menu anchored beside its button", async ({ page }) => {
+  await boot(page, "messenger");
+  await expect(page.getByText("الهودي متاح؟")).toBeVisible({ timeout: 15_000 });
+  const button = page.getByRole("button", { name: /إرفاق ملف|Attach a file/ });
+  const btnBox = await button.boundingBox();
+  await button.click();
+  const menu = page.getByTestId("channel-attachment-menu");
+  await expect(menu).toBeVisible();
+  const menuBox = await menu.boundingBox();
+  // Same side: menu's right edge near the button (Arabic composer start side).
+  expect(Math.abs(menuBox.x - btnBox.x)).toBeLessThan(80);
+  await page.screenshot({ path: `${SHOTS}/messenger-attach-anchored-1920x852.png` });
+});
+
+test("Instagram Direct: empty search keeps the open thread", async ({ page }) => {
+  await boot(page, "instagram", "/instagram/direct/t/c1");
+  await expect(page.getByText("الهودي متاح؟")).toBeVisible({ timeout: 15_000 });
+  const search = page.getByLabel(/بحث في المحادثات|Search chats/);
+  await search.fill("zzz-no-match");
+  await expect(page.getByTestId("inbox-empty-text")).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByText("الهودي متاح؟")).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/instagram-direct-search-keeps-thread-1920x852.png` });
+});

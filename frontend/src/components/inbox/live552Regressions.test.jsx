@@ -32,13 +32,13 @@ describe("live-test failures after PR #551/#552", () => {
     expect(out).toContain("الصوتية بتتبعت من غير تعليق");
   });
 
-  test("all six WhatsApp filters wrap into view instead of clipping in a scroll strip", () => {
+  test("WhatsApp filters: All/Unread + dropdown, one row, no clipping", () => {
     const out = renderToStaticMarkup(
       <ChatList rows={[]} lang="ar" onOpen={() => {}} onChange={() => {}} />,
     );
-    expect(out).toContain("flex flex-wrap");
+    expect(out).toContain("flex-nowrap");
     expect(out).not.toContain("overflow-x-auto");
-    for (const id of ["all", "unread", "waiting", "approvals", "mine", "unassigned"]) {
+    for (const id of ["all", "unread", "more"]) {
       expect(out).toContain(`data-testid="tab-${id}"`);
     }
   });

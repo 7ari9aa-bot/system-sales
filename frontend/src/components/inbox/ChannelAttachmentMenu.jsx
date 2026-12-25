@@ -80,7 +80,7 @@ export default function ChannelAttachmentMenu({
         role="menu"
         data-testid="channel-attachment-menu"
         aria-label={isAr ? "خيارات المرفقات" : "Attachment options"}
-        className="absolute bottom-16 left-3 sm:left-6 z-40 p-2.5 rounded-2xl bg-white dark:bg-card border border-[var(--wa-bg-chip)] dark:border-border shadow-2xl flex flex-col gap-3 animate-in fade-in-50 slide-in-from-bottom-2 duration-150"
+        className={cn("absolute bottom-16 z-40", isAr ? "right-3 sm:right-6" : "left-3 sm:left-6", "p-2.5 rounded-2xl bg-white dark:bg-card border border-[var(--wa-bg-chip)] dark:border-border shadow-2xl flex flex-col gap-3 animate-in fade-in-50 slide-in-from-bottom-2 duration-150")}
       >
         <div className="flex flex-col gap-3 min-w-[190px]">
           {items.map((it) => {

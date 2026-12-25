@@ -72,7 +72,7 @@ test("WhatsApp: avatar initials in list, compact filters all visible", async ({ 
   await expect(page.getByTestId("chat-filters")).toBeVisible({ timeout: 15_000 });
   const filters = await page.getByTestId("chat-filters").boundingBox();
   expect(filters.height).toBeLessThan(80);
-  for (const id of ["all", "unread", "waiting", "approvals", "mine", "unassigned"]) {
+  for (const id of ["all", "unread", "more"]) {
     await expect(page.getByTestId(`tab-${id}`)).toBeVisible();
   }
   await expect(page.getByTestId("avatar-initials").first()).toHaveText("مأ");

@@ -398,6 +398,37 @@ async def page_field_matrix(
     }
 
 
+def _require_post_control_scope(creds: dict) -> None:
+    """Pin/hide need pages_manage_posts on the recorded grant.
+
+    The connection flow already asks for it (meta_scopes.FACEBOOK_PAGE_SCOPES);
+    a Page linked before that, or with the box unticked, meets Meta's bare
+    "Insufficient permissions" 400. Name the fix instead: reconnect Facebook
+    and grant it. A manual token recorded no grant, so Meta decides.
+    """
+    connection = creds.get("_connection") if isinstance(creds.get("_connection"), dict) else {}
+    granted = connection.get("granted_scopes")
+    if isinstance(granted, list) and "pages_manage_posts" not in granted:
+        raise ConflictError(
+            "pinning or hiding a post needs the pages_manage_posts permission: "
+            "reconnect Facebook in Settings > Channels and grant it"
+        )
+
+
+async def _post_control(call) -> None:
+    from app.core.errors import ExternalProviderError
+
+    try:
+        await call
+    except ExternalProviderError as exc:
+        if "permission" in str(exc).lower():
+            raise ConflictError(
+                "Meta refused: this Page connection lacks pages_manage_posts. "
+                "Reconnect Facebook in Settings > Channels and grant it"
+            ) from exc
+        raise
+
+
 @router.post("/facebook/posts/{post_id}/pin")
 async def pin_post(
     post_id: str,
@@ -405,7 +436,8 @@ async def pin_post(
     ctx: TenantContext = Depends(require_permission("conversations:write")),
 ):
     creds = await _credentials(ctx, send=True)
-    await facebook_pages.set_post_pinned(creds, post_id, body.on)
+    _require_post_control_scope(creds)
+    await _post_control(facebook_pages.set_post_pinned(creds, post_id, body.on))
     return {"post_id": post_id, "pinned": body.on}
 
 
@@ -416,7 +448,8 @@ async def hide_post(
     ctx: TenantContext = Depends(require_permission("conversations:write")),
 ):
     creds = await _credentials(ctx, send=True)
-    await facebook_pages.set_post_hidden(creds, post_id, body.on)
+    _require_post_control_scope(creds)
+    await _post_control(facebook_pages.set_post_hidden(creds, post_id, body.on))
     return {"post_id": post_id, "hidden": body.on}
 
 

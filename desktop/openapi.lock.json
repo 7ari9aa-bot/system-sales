@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 921,
-    "sha256": "46b07c9138f5fb7fd4fc11157e1f0d8f5b23c6f8fa603455ddcd0066833827a7",
+    "operations": 922,
+    "sha256": "56058de0492eedcd55f06e5d774809b62622003e6fcbecc4e670d3468d926363",
     "typed_operations": 485
   },
   "spec": {
@@ -33236,6 +33236,39 @@
           "title": "SpecOut",
           "type": "object"
         },
+        "StartConversationRequest": {
+          "properties": {
+            "channel": {
+              "maxLength": 31,
+              "title": "Channel",
+              "type": "string"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            },
+            "phone": {
+              "maxLength": 32,
+              "minLength": 7,
+              "title": "Phone",
+              "type": "string"
+            }
+          },
+          "required": [
+            "channel",
+            "phone"
+          ],
+          "title": "StartConversationRequest",
+          "type": "object"
+        },
         "StartSessionRequest": {
           "additionalProperties": false,
           "properties": {
@@ -58948,6 +58981,112 @@
             }
           },
           "summary": "Reconcile Messages",
+          "tags": [
+            "inbox"
+          ]
+        }
+      },
+      "/api/v1/conversations/start": {
+        "post": {
+          "description": "Start a chat the API actually allows starting.\n\nOnly WhatsApp can initiate (an approved template outside the 24h\nwindow); Instagram/Messenger/Telegram cannot message first, so they\nare refused honestly instead of drawing a dead new-chat button.",
+          "operationId": "start_conversation_api_v1_conversations_start_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartConversationRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Start Conversation",
           "tags": [
             "inbox"
           ]
