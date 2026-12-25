@@ -43,6 +43,11 @@ def _variant_out(variant, extra: dict | None = None) -> dict:
         # the products table could show combinations but never stock.
         out["unit_cost"] = extra.get("unit_cost")
         out["stock"] = int(extra.get("stock") or 0)
+        # Pieces a new order can actually take: on-hand minus
+        # quarantined (awaiting inspection) minus active reservations.
+        # ``stock`` alone promised the last M three times over — to the
+        # till, to a reserved COD order, and to the inbox.
+        out["available"] = int(extra.get("available") or 0)
     return out
 
 

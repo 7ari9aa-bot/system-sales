@@ -96,16 +96,62 @@ def walk_in_sql(alias: str = "customers") -> str:
     )
 
 
+def _kept_pieces_sql(alias: str) -> str:
+    """Pieces of ``alias`` the customer still holds, as a SQL expression.
+
+    Lines minus both return doors (order return records, till return
+    lines), plus what an exchange replacement of this order kept —
+    the replacement is the same purchase, so its kept pieces are
+    this purchase's kept pieces. A fully-returned order (every piece
+    back through partial returns, a till return, or an exchange
+    whose replacement also came back) kept NOTHING: status alone
+    still said delivered/completed, so it counted as a purchase and
+    made repeat returners "regulars".
+    """
+    a = alias
+    return (
+        f"((SELECT COALESCE(sum(oi.quantity), 0) FROM order_items oi "
+        f"WHERE oi.tenant_id = {a}.tenant_id AND oi.order_id = {a}.id) "
+        f"- (SELECT COALESCE(sum((line->>'quantity')::int), 0) "
+        f"FROM jsonb_array_elements(COALESCE({a}.extra->'returns', '[]'::jsonb)) rec, "
+        f"jsonb_array_elements(COALESCE(rec->'lines', '[]'::jsonb)) line) "
+        f"- (SELECT COALESCE(sum(rl.quantity), 0) FROM pos_return_lines rl "
+        f"WHERE rl.tenant_id = {a}.tenant_id AND rl.order_id = {a}.id) "
+        f"+ (SELECT COALESCE(sum(kept.n), 0) FROM ("
+        f"SELECT (SELECT COALESCE(sum(ri.quantity), 0) FROM order_items ri "
+        f"WHERE ri.tenant_id = {a}.tenant_id AND ri.order_id = repl.id) "
+        f"- (SELECT COALESCE(sum((l2->>'quantity')::int), 0) "
+        f"FROM jsonb_array_elements(COALESCE(repl.extra->'returns', '[]'::jsonb)) r2, "
+        f"jsonb_array_elements(COALESCE(r2->'lines', '[]'::jsonb)) l2) "
+        f"- (SELECT COALESCE(sum(rl2.quantity), 0) FROM pos_return_lines rl2 "
+        f"WHERE rl2.tenant_id = {a}.tenant_id AND rl2.order_id = repl.id) AS n "
+        f"FROM orders repl WHERE repl.tenant_id = {a}.tenant_id "
+        f"AND repl.deleted_at IS NULL "
+        f"AND (repl.extra->>'exchange_of_order_id' = {a}.id::text "
+        f"OR EXISTS (SELECT 1 FROM pos_receipts sr "
+        f"JOIN pos_receipts rr ON rr.id = sr.exchange_return_receipt_id "
+        f"AND rr.tenant_id = {a}.tenant_id "
+        f"WHERE sr.tenant_id = {a}.tenant_id AND sr.kind = 'sale' "
+        f"AND sr.order_id = repl.id AND rr.order_id = {a}.id))"
+        f") kept))"
+    )
+
+
 def actual_purchase_sql(alias: str = "o") -> str:
     """ONE definition of an actual purchase, as a predicate on ``alias``.
 
-    Goods actually taken: delivered/completed, or handed over at the
-    till (a sale receipt — till orders sit at confirmed). Pending /
-    confirmed / processing / shipped are promises that may still be
-    refused at the door; cancelled/returned/refunded kept nothing.
-    An exchange replacement is the SAME purchase wearing another size,
-    so it never counts as a new purchase (its kept pieces still count
-    for taste, netted against the returned ones).
+    Goods actually taken AND KEPT: delivered/completed, or handed
+    over at the till (a sale receipt — till orders sit at confirmed),
+    with at least one piece still held (``_kept_pieces_sql`` — a
+    fully-returned order kept nothing whatever its status says).
+    Pending / confirmed / processing / shipped are promises that may
+    still be refused at the door; cancelled/returned/refunded kept
+    nothing. An exchange replacement is the SAME purchase wearing
+    another size, so it never counts as a new purchase (its kept
+    pieces still count for taste, netted against the returned ones,
+    and for the original's kept count above). An order with no
+    recorded lines cannot prove it kept nothing, so it keeps the
+    status-only reading (legacy rows).
     """
     return (
         f"({alias}.deleted_at IS NULL "
@@ -116,7 +162,10 @@ def actual_purchase_sql(alias: str = "o") -> str:
         f"AND COALESCE({alias}.extra->>'exchange_of_order_id', '') = '' "
         f"AND NOT EXISTS (SELECT 1 FROM pos_receipts xr "
         f"WHERE xr.tenant_id = {alias}.tenant_id AND xr.order_id = {alias}.id "
-        f"AND xr.kind = 'sale' AND xr.exchange_return_receipt_id IS NOT NULL))"
+        f"AND xr.kind = 'sale' AND xr.exchange_return_receipt_id IS NOT NULL) "
+        f"AND (NOT EXISTS (SELECT 1 FROM order_items oi0 "
+        f"WHERE oi0.tenant_id = {alias}.tenant_id AND oi0.order_id = {alias}.id) "
+        f"OR {_kept_pieces_sql(alias)} > 0))"
     )
 
 
@@ -518,6 +567,95 @@ class CustomerService:
             stmt = stmt.order_by(Customer.created_at.desc(), Customer.id.desc())
         stmt = stmt.limit(limit).offset(offset)
         return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def refusal_history(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> dict:
+        """COD refusal history for one customer — ONE definition, read by
+        the customer profile and by inbox create-order alike.
+
+        A refusal is the customer turning the parcel (or part of it)
+        away at the door: a shipment failed with reason ``refused``
+        (full), or a recorded door partial refusal. ``address_wrong``
+        / ``no_answer`` / ``damaged`` are delivery failures, not
+        refusals, and never count here — punishing a customer for the
+        courier's wrong address is how a shop loses a good buyer.
+
+        Default policy (documented decision, HAMED may override):
+        warn staff when a refusal happened in the last 180 days,
+        warn strongly at two or more; never auto-block and never
+        invent a deposit — the merchant's deposit policy stays the
+        only deposit rule, this history only informs the human
+        confirming the order. Unpaid refusal fees are stated as due.
+        """
+        rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT kind, order_number, at FROM (
+                      SELECT 'full' AS kind, o.number AS order_number,
+                             max(COALESCE(s.updated_at, s.created_at)) AS at
+                        FROM orders o
+                        JOIN shipments s ON s.order_id = o.id
+                         AND s.tenant_id = :t AND s.failure_reason = 'refused'
+                       WHERE o.tenant_id = :t AND o.customer_id = :c
+                         AND o.deleted_at IS NULL
+                       GROUP BY o.id, o.number
+                      UNION ALL
+                      SELECT 'partial' AS kind, o.number AS order_number,
+                             (rec->>'recorded_at')::timestamptz AS at
+                        FROM orders o,
+                             jsonb_array_elements(
+                                 COALESCE(o.extra->'returns', '[]'::jsonb)) rec
+                       WHERE o.tenant_id = :t AND o.customer_id = :c
+                         AND o.deleted_at IS NULL
+                         AND rec->>'kind' = 'door_partial_refusal'
+                    ) events
+                    ORDER BY at DESC NULLS LAST
+                    """
+                ),
+                {"t": tenant_id, "c": customer_id},
+            )
+        ).all()
+        fee_due = (
+            await session.execute(
+                text(
+                    """
+                    SELECT COALESCE(sum(
+                        (o.extra->'refusal_fee'->>'amount')::numeric
+                        - COALESCE((o.extra->'refusal_fee'->>'collected')::numeric, 0)
+                    ), 0)
+                      FROM orders o
+                     WHERE o.tenant_id = :t AND o.customer_id = :c
+                       AND o.deleted_at IS NULL
+                       AND o.extra->'refusal_fee'->>'status' = 'due'
+                    """
+                ),
+                {"t": tenant_id, "c": customer_id},
+            )
+        ).scalar_one()
+        from datetime import UTC, timedelta
+
+        cutoff = datetime.now(UTC) - timedelta(days=180)
+        events = [
+            {
+                "kind": row.kind,
+                "order_number": row.order_number,
+                "at": row.at.isoformat() if row.at else None,
+            }
+            for row in rows
+        ]
+        recent = sum(1 for row in rows if row.at is not None and row.at >= cutoff)
+        return {
+            "full": sum(1 for row in rows if row.kind == "full"),
+            "partial": sum(1 for row in rows if row.kind == "partial"),
+            "total": len(rows),
+            "recent_180d": recent,
+            "last_at": events[0]["at"] if events else None,
+            "fee_due": str(fee_due or 0),
+            "warn": recent >= 1,
+            "strong_warn": recent >= 2,
+            "events": events[:10],
+        }
 
     @staticmethod
     async def summary_stats(session: AsyncSession, tenant_id: UUID) -> dict:

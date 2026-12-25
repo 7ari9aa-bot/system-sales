@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 947,
-    "sha256": "83b52b730e772f57425f87f6e1205698bcae2b71b3f95282c6fd20bd94bc08a5",
-    "typed_operations": 485
+    "operations": 951,
+    "sha256": "9e6ab6eeed6b5c2af2967cf474372768aa3ad6a4c3b65ad86af2b63d6e768a1d",
+    "typed_operations": 486
   },
   "spec": {
     "components": {
@@ -9736,6 +9736,19 @@
                 "sizes_by_category": []
               }
             },
+            "refusals": {
+              "$ref": "#/components/schemas/CustomerRefusalHistory",
+              "default": {
+                "events": [],
+                "fee_due": "0",
+                "full": 0,
+                "partial": 0,
+                "recent_180d": 0,
+                "strong_warn": false,
+                "total": 0,
+                "warn": false
+              }
+            },
             "returns": {
               "items": {
                 "$ref": "#/components/schemas/Customer360Return"
@@ -10789,6 +10802,96 @@
           "title": "CustomerProfileBody",
           "type": "object"
         },
+        "CustomerRefusalEvent": {
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "At"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "order_number": {
+              "title": "Order Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "order_number"
+          ],
+          "title": "CustomerRefusalEvent",
+          "type": "object"
+        },
+        "CustomerRefusalHistory": {
+          "description": "COD door refusals (full + partial), one definition shared by\nthe profile and inbox create-order. ``warn``/``strong_warn`` are\nthe documented default policy: a refusal in 180 days warns, two\nwarn strongly, nothing auto-blocks or invents a deposit.",
+          "properties": {
+            "events": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/CustomerRefusalEvent"
+              },
+              "title": "Events",
+              "type": "array"
+            },
+            "fee_due": {
+              "default": "0",
+              "title": "Fee Due",
+              "type": "string"
+            },
+            "full": {
+              "default": 0,
+              "title": "Full",
+              "type": "integer"
+            },
+            "last_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last At"
+            },
+            "partial": {
+              "default": 0,
+              "title": "Partial",
+              "type": "integer"
+            },
+            "recent_180d": {
+              "default": 0,
+              "title": "Recent 180D",
+              "type": "integer"
+            },
+            "strong_warn": {
+              "default": false,
+              "title": "Strong Warn",
+              "type": "boolean"
+            },
+            "total": {
+              "default": 0,
+              "title": "Total",
+              "type": "integer"
+            },
+            "warn": {
+              "default": false,
+              "title": "Warn",
+              "type": "boolean"
+            }
+          },
+          "title": "CustomerRefusalHistory",
+          "type": "object"
+        },
         "CustomerSizeCategory": {
           "properties": {
             "category": {
@@ -11706,6 +11809,58 @@
             "deposit_value"
           ],
           "title": "DepositPolicyCreateRequest",
+          "type": "object"
+        },
+        "DepositQuoteRequest": {
+          "properties": {
+            "grand_total": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Grand Total"
+            },
+            "shipping_total": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shipping Total"
+            },
+            "subtotal": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Subtotal"
+            }
+          },
+          "required": [
+            "subtotal",
+            "grand_total"
+          ],
+          "title": "DepositQuoteRequest",
           "type": "object"
         },
         "DeregisterRequest": {
@@ -17085,6 +17240,41 @@
           "title": "HomepageChannelOut",
           "type": "object"
         },
+        "HomepageCurrencyOut": {
+          "description": "One currency's money today. The headline is the tenant row only;\nother currencies are stated, never converted or folded in.",
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "gross": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Gross",
+              "type": "string"
+            },
+            "net": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Net",
+              "type": "string"
+            },
+            "refunded": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Refunded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "currency",
+            "gross",
+            "refunded",
+            "net"
+          ],
+          "title": "HomepageCurrencyOut",
+          "type": "object"
+        },
         "HomepageCustomerDueOut": {
           "properties": {
             "customer_id": {
@@ -17398,6 +17588,43 @@
             "orders"
           ],
           "title": "HomepageIncomingOut",
+          "type": "object"
+        },
+        "HomepageKindsOut": {
+          "description": "Tenant-currency money by kind: till invoices (goods handed\nover) vs captured payments (may be a deposit on an undelivered\nparcel). The hero is money taken, not sales invoiced.",
+          "properties": {
+            "captured_gross": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Captured Gross",
+              "type": "string"
+            },
+            "captured_refunded": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Captured Refunded",
+              "type": "string"
+            },
+            "till_gross": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Till Gross",
+              "type": "string"
+            },
+            "till_refunded": {
+              "description": "An amount as a Decimal STRING at the money scale (ADR-001/§47). Absent money is null, never \"0.00\".",
+              "pattern": "^-?\\d+\\.\\d{2}$",
+              "title": "Till Refunded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "till_gross",
+            "captured_gross",
+            "till_refunded",
+            "captured_refunded"
+          ],
+          "title": "HomepageKindsOut",
           "type": "object"
         },
         "HomepageOut": {
@@ -17858,7 +18085,7 @@
           "type": "object"
         },
         "HomepageTodayOut": {
-          "description": "Today so far in the tenant's day, against yesterday at the same time.\n\n``aov`` is the net average PAID invoice: net over ``paid_orders``\n(invoices money arrived for today), never over placed-but-unpaid\norders. ``delta_pct`` is a one-decimal string, or null when\nyesterday's same-time net was not positive. Gross/refunded/net are\nthe analytics revenue definitions.",
+          "description": "Today so far in the tenant's day, against yesterday at the same time.\n\n``aov`` is the net average PAID invoice: net over ``paid_orders``\n(invoices money arrived for today), never over placed-but-unpaid\norders. ``delta_pct`` is a one-decimal string, or null when\nyesterday's same-time net was not positive. Gross/refunded/net are\nthe analytics revenue definitions IN THE TENANT CURRENCY ONLY;\n``by_currency`` states every currency that moved and ``kinds``\nsplits till vs captured, so the headline never silently sums\nunlike money.",
           "properties": {
             "aov": {
               "anyOf": [
@@ -17872,6 +18099,14 @@
                 }
               ],
               "title": "Aov"
+            },
+            "by_currency": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/HomepageCurrencyOut"
+              },
+              "title": "By Currency",
+              "type": "array"
             },
             "channels": {
               "items": {
@@ -17912,6 +18147,16 @@
               },
               "title": "Hourly",
               "type": "array"
+            },
+            "kinds": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HomepageKindsOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "net": {
               "anyOf": [
@@ -29664,6 +29909,39 @@
             "due_next_7_days"
           ],
           "title": "ReceivablesOut",
+          "type": "object"
+        },
+        "ReceiveLineRequest": {
+          "properties": {
+            "order_item_id": {
+              "format": "uuid",
+              "title": "Order Item Id",
+              "type": "string"
+            },
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "title": "Quantity",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "order_item_id",
+            "quantity"
+          ],
+          "title": "ReceiveLineRequest",
+          "type": "object"
+        },
+        "ReceiveReturnRequest": {
+          "properties": {
+            "lines": {
+              "items": {
+                "$ref": "#/components/schemas/ReceiveLineRequest"
+              },
+              "title": "Lines",
+              "type": "array"
+            }
+          },
+          "title": "ReceiveReturnRequest",
           "type": "object"
         },
         "ReconnectCapabilityOut": {
@@ -67940,6 +68218,114 @@
           ]
         }
       },
+      "/api/v1/customers/{customer_id}/refusal-history": {
+        "get": {
+          "description": "COD door-refusal history (full/partial, 180-day warning policy).\n\nThe inbox create-order form reads this before booking another COD\nparcel for a customer who keeps turning parcels away; the same\nfacts ride the 360 profile. No PII beyond order numbers.",
+          "operationId": "get_customer_refusal_history_api_v1_customers__customer_id__refusal_history_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "customer_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Customer Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CustomerRefusalHistory"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Customer Refusal History",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
       "/api/v1/customers/{customer_id}/tags": {
         "get": {
           "operationId": "list_customer_tags_api_v1_customers__customer_id__tags_get",
@@ -98374,6 +98760,112 @@
           ]
         }
       },
+      "/api/v1/orders/deposit-quote": {
+        "post": {
+          "description": "Deposit the active policy will require for this cart, before an\norder exists (inbox create-order). The amount is a customer-facing\nprice term staff must quote in the chat — unlike collected money\non an order, redacting it would defeat the endpoint.",
+          "operationId": "quote_deposit_api_v1_orders_deposit_quote_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositQuoteRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Quote Deposit",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
       "/api/v1/orders/draft-carts": {
         "get": {
           "operationId": "list_draft_carts_api_v1_orders_draft_carts_get",
@@ -98805,6 +99297,114 @@
             }
           },
           "summary": "Cancel Draft Cart",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/returns/inspection-queue": {
+        "get": {
+          "description": "Returned pieces waiting on a human: awaiting shop receipt\n(door-refused, still with the courier) and awaiting inspection\n(quarantined in the building). Declared before ``/orders/{id}``.",
+          "operationId": "get_inspection_queue_api_v1_orders_returns_inspection_queue_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Inspection Queue",
           "tags": [
             "orders"
           ]
@@ -99563,7 +100163,7 @@
       },
       "/api/v1/orders/{order_id}/door-outcome": {
         "post": {
-          "description": "Partial refusal at the door: kept goods delivered, refused\npieces quarantined, courier cash recorded as COD-authorized.",
+          "description": "Partial refusal at the door: kept goods delivered, courier cash\nrecorded as COD-authorized. Refused pieces stay with the courier —\nno restock until the shop receives the parcel (``.../receive``).",
           "operationId": "door_outcome_api_v1_orders__order_id__door_outcome_post",
           "parameters": [
             {
@@ -100943,6 +101543,131 @@
             }
           },
           "summary": "Inspect Return",
+          "tags": [
+            "orders"
+          ]
+        }
+      },
+      "/api/v1/orders/{order_id}/returns/{return_id}/receive": {
+        "post": {
+          "description": "Book door-refused pieces into the shop: the only restock, into\nquarantine. Before this they are with the courier and inspection\nrefuses them.",
+          "operationId": "receive_return_api_v1_orders__order_id__returns__return_id__receive_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "return_id",
+              "required": true,
+              "schema": {
+                "title": "Return Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiveReturnRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Receive Return",
           "tags": [
             "orders"
           ]

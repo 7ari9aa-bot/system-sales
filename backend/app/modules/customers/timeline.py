@@ -137,6 +137,7 @@ class Customer360Service:
         tasks = await Customer360Service._tasks(session, tenant_id, customer_id, limit)
         payments = await Customer360Service._payments(session, tenant_id, customer_id)
         apparel = await Customer360Service._apparel(session, tenant_id, customer_id)
+        refusals = await CustomerService.refusal_history(session, tenant_id, customer_id)
 
         timeline = Customer360Service._merge_timeline(
             events=events,
@@ -211,6 +212,7 @@ class Customer360Service:
             "exchanges_total": apparel["exchanges_total"],
             "last_items": apparel["last_items"],
             "merge_pending": apparel["merge_pending"],
+            "refusals": refusals,
             "conversations": conversations,
             "tasks": tasks,
             "payments": payments,

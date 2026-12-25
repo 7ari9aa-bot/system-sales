@@ -22,6 +22,7 @@ evidence about stock, not an instruction about money.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import uuid
@@ -441,6 +442,7 @@ class ReturnsService:
                     "amount": str(_money(item.total)),
                     "condition": _condition(condition),
                     "inspected_quantity": 0,
+                    "received_quantity": int(item.quantity),
                 }
                 for item in items
             ],
@@ -492,6 +494,19 @@ PARTIAL_RETURNABLE_STATUSES = frozenset({"delivered", "completed"})
 
 def _money(value: object) -> Decimal:
     return Decimal(str(value or 0)).quantize(Decimal("0.01"))
+
+
+def _received_quantity(line: dict) -> int:
+    """Pieces of this return line physically in the shop.
+
+    Legacy records predate the field and were restocked when recorded,
+    so a missing value reads as fully received — never as missing
+    stock that receipt would then double-book.
+    """
+    raw = line.get("received_quantity")
+    if raw is None:
+        return int(line.get("quantity") or 0)
+    return int(raw or 0)
 
 
 async def _prepare_return_lines(
@@ -755,7 +770,18 @@ def _record_return(
     credit_applied: Decimal | None = None,
     request_fingerprint: str | None = None,
     shipping_total: object = None,
+    awaiting_shop_receipt: bool = False,
 ) -> dict[str, Any]:
+    # ``awaiting_shop_receipt``: the pieces are still with the courier
+    # (door refusal). They are NOT restocked and NOT inspectable until
+    # ``receive_return`` books them into quarantine at the shop door —
+    # restocking at the customer's door promised pieces the shop does
+    # not hold and let inspection "release" stock never received.
+    # Every other return door is recorded with the goods in hand, so
+    # received == quantity there. Legacy records carry no
+    # ``received_quantity`` and were restocked when recorded: readers
+    # treat a missing value as fully received.
+    recorded_at = _now().isoformat()
     record: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "kind": kind,
@@ -772,6 +798,7 @@ def _record_return(
                 "amount": str(entry["amount"]),
                 "condition": entry.get("condition") or "quarantine",
                 "inspected_quantity": 0,
+                "received_quantity": 0 if awaiting_shop_receipt else entry["quantity"],
                 **(
                     {"replacement_variant_id": str(entry["replacement_variant_id"])}
                     if entry.get("replacement_variant_id")
@@ -786,7 +813,8 @@ def _record_return(
         "replacement_total": str(replacement.grand_total) if replacement else None,
         "credit_applied": str(credit_applied) if credit_applied is not None else None,
         "recorded_by": str(by_user_id) if by_user_id else None,
-        "recorded_at": _now().isoformat(),
+        "recorded_at": recorded_at,
+        "shop_received_at": None if awaiting_shop_receipt else recorded_at,
     }
     order.extra = {
         **(order.extra or {}),
@@ -1277,13 +1305,21 @@ class PartialReturnsService:
         Shipped orders only. Refused pieces are valued exactly like a
         partial return (discount-shared, shipping stays — who bears
         shipping on a partial refusal is a policy question, default
-        keeps the partial-return rule), restocked into quarantine
-        unless named sellable, and the order total drops by their
-        value BEFORE the courier cash is recorded, so the COD cap is
-        the kept goods. The order lands ``delivered``; cash the
+        keeps the partial-return rule) and the order total drops by
+        their value BEFORE the courier cash is recorded, so the COD
+        cap is the kept goods. The order lands ``delivered``; cash the
         courier took is the existing COD-authorized fact (courier
         holds it until settlement). All-refused is not this door —
         that is return-to-shop with its refusal-fee path.
+
+        The refused pieces are still WITH THE COURIER: they are not
+        restocked, not quarantined and not inspectable here, whatever
+        condition the caller claims — nobody at the shop has seen
+        them. ``receive_return`` books them into quarantine when the
+        parcel physically reaches the shop; only then inspection.
+        Reservations convert (the kept goods are sold, the refused
+        ones leave on-hand until receipt puts them back), so a later
+        COD settlement cannot deduct the refused pieces again.
         """
         if not (idempotency_key or "").strip():
             raise ValidationError("a door outcome needs an idempotency_key")
@@ -1330,7 +1366,9 @@ class PartialReturnsService:
                 "everything was refused — return the parcel to the shop "
                 "(refusal-fee path), not a partial door outcome"
             )
-        await _restock_returned(session, tenant_id, order, prepared, by_user_id=by_user_id)
+        for entry in prepared:
+            entry["condition"] = "quarantine"
+        await OrderService._convert_reservations(session, tenant_id, order.id, by_user_id)
         returned_amount = _apply_returned_value(order, prepared)
         record = _record_return(
             order,
@@ -1341,6 +1379,7 @@ class PartialReturnsService:
             by_user_id=by_user_id,
             reason="door_partial_refusal",
             request_fingerprint=fingerprint,
+            awaiting_shop_receipt=True,
         )
         await session.flush()
         if collected_amount is not None and _money(collected_amount) > 0:
@@ -1392,6 +1431,181 @@ class PartialReturnsService:
         return await _result_facts(session, tenant_id, order, record)
 
     @staticmethod
+    async def receive_return(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        order_id: uuid.UUID,
+        return_id: str,
+        *,
+        lines: list[dict] | None = None,
+        by_user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Book door-refused pieces into the shop — the only restock.
+
+        Until this runs the pieces are with the courier: on-hand does
+        not carry them and inspection refuses them. Receipt moves
+        them in AND quarantines them in the same step (back in the
+        building, not back on the rail). ``lines`` names a partial
+        receipt (a piece missing from the parcel stays outstanding);
+        omitted means everything still outstanding arrived. Receiving
+        what already arrived is a replay, not a second restock.
+        """
+        order = await OrderService.get(
+            session, tenant_id, order_id, with_items=False, for_update=True
+        )
+        records = copy.deepcopy(list((order.extra or {}).get("returns") or []))
+        record = next((r for r in records if str(r.get("id")) == str(return_id)), None)
+        if record is None:
+            raise ValidationError(f"return {return_id} is not on this order")
+        by_item = {str(line.get("order_item_id")): line for line in record.get("lines") or []}
+        wanted: dict[str, int] = {}
+        if lines:
+            for raw in lines:
+                item_id = str(raw.get("order_item_id") or "")
+                if item_id not in by_item:
+                    raise ValidationError(f"order item {item_id} is not on this return")
+                quantity = raw.get("quantity")
+                if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+                    raise ValidationError("receipt quantity must be a positive whole number")
+                wanted[item_id] = wanted.get(item_id, 0) + quantity
+        else:
+            wanted = {
+                item_id: int(line.get("quantity") or 0) - _received_quantity(line)
+                for item_id, line in by_item.items()
+            }
+        warehouse_id = await _order_warehouse_id(session, tenant_id, order)
+        InventoryService = _inventory_service().InventoryService
+        received_now: list[dict[str, Any]] = []
+        for item_id, quantity in wanted.items():
+            if quantity <= 0:
+                continue
+            line = by_item[item_id]
+            outstanding = int(line.get("quantity") or 0) - _received_quantity(line)
+            if quantity > outstanding:
+                raise ConflictError(
+                    f"cannot receive {quantity}: {outstanding} still outstanding "
+                    "on this return (the rest already arrived)"
+                )
+            await InventoryService.move(
+                session,
+                tenant_id,
+                uuid.UUID(str(line["variant_id"])),
+                warehouse_id,
+                direction="in",
+                quantity=quantity,
+                reason="return",
+                reference_type="order",
+                reference_id=order.id,
+            )
+            await InventoryService.quarantine_units(
+                session,
+                tenant_id,
+                uuid.UUID(str(line["variant_id"])),
+                warehouse_id,
+                quantity,
+            )
+            line["received_quantity"] = _received_quantity(line) + quantity
+            line["condition"] = "quarantine"
+            received_now.append({"order_item_id": item_id, "quantity": quantity})
+        if all(
+            _received_quantity(line) >= int(line.get("quantity") or 0)
+            for line in record.get("lines") or []
+        ):
+            record["shop_received_at"] = record.get("shop_received_at") or _now().isoformat()
+        order.extra = {**(order.extra or {}), "returns": records}
+        await session.flush()
+        if received_now:
+            await write_audit_row(
+                session,
+                tenant_id,
+                by_user_id,
+                action="order.return_received_in_shop",
+                resource_type="order",
+                resource_id=str(order.id),
+                before=None,
+                after={"return_id": str(return_id), "lines": received_now},
+            )
+        return {
+            "return_id": str(return_id),
+            "order_id": str(order.id),
+            "received": received_now,
+            "shop_received_at": record.get("shop_received_at"),
+            "lines": record.get("lines") or [],
+        }
+
+    @staticmethod
+    async def inspection_queue(
+        session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 50
+    ) -> dict[str, Any]:
+        """Every return piece waiting on a human, across orders.
+
+        Two queues in one read, named separately because the work
+        differs: ``awaiting_receipt`` (door-refused, still with the
+        courier — chase/book the parcel) and ``awaiting_inspection``
+        (in the building, quarantined, uninspected). Before this the
+        only way to find quarantined pieces was opening each order.
+        """
+        rows = (
+            await session.execute(
+                text(
+                    """
+                    SELECT o.id AS order_id, o.number AS order_number,
+                           o.customer_id AS customer_id, rec AS record
+                      FROM orders o,
+                           jsonb_array_elements(
+                               COALESCE(o.extra->'returns', '[]'::jsonb)) AS rec
+                     WHERE o.tenant_id = :tid AND o.deleted_at IS NULL
+                       AND EXISTS (
+                           SELECT 1
+                             FROM jsonb_array_elements(
+                                 COALESCE(rec->'lines', '[]'::jsonb)) AS line
+                            WHERE COALESCE(line->>'condition', 'quarantine') <> 'sellable'
+                              AND COALESCE((line->>'received_quantity')::int,
+                                           (line->>'quantity')::int, 0)
+                                  < (line->>'quantity')::int
+                               OR (COALESCE(line->>'condition', 'quarantine') <> 'sellable'
+                                   AND COALESCE((line->>'received_quantity')::int,
+                                                (line->>'quantity')::int, 0)
+                                       > COALESCE((line->>'inspected_quantity')::int, 0))
+                       )
+                     ORDER BY rec->>'recorded_at' ASC NULLS LAST, o.number
+                     LIMIT :limit
+                    """
+                ),
+                {"tid": tenant_id, "limit": max(1, min(limit, 200))},
+            )
+        ).all()
+        awaiting_receipt: list[dict[str, Any]] = []
+        awaiting_inspection: list[dict[str, Any]] = []
+        for row in rows:
+            record = row.record or {}
+            for line in record.get("lines") or []:
+                if line.get("condition", "quarantine") == "sellable":
+                    continue
+                quantity = int(line.get("quantity") or 0)
+                received = _received_quantity(line)
+                inspected = int(line.get("inspected_quantity") or 0)
+                base = {
+                    "order_id": str(row.order_id),
+                    "order_number": row.order_number,
+                    "customer_id": str(row.customer_id),
+                    "return_id": record.get("id"),
+                    "kind": record.get("kind"),
+                    "recorded_at": record.get("recorded_at"),
+                    "order_item_id": line.get("order_item_id"),
+                    "variant_id": line.get("variant_id"),
+                    "title": line.get("title"),
+                }
+                if received < quantity:
+                    awaiting_receipt.append({**base, "quantity": quantity - received})
+                if received > inspected:
+                    awaiting_inspection.append({**base, "quantity": received - inspected})
+        return {
+            "awaiting_receipt": awaiting_receipt,
+            "awaiting_inspection": awaiting_inspection,
+        }
+
+    @staticmethod
     async def inspect_return(
         session: AsyncSession,
         tenant_id: uuid.UUID,
@@ -1414,7 +1628,7 @@ class PartialReturnsService:
         order = await OrderService.get(
             session, tenant_id, order_id, with_items=False, for_update=True
         )
-        records = list((order.extra or {}).get("returns") or [])
+        records = copy.deepcopy(list((order.extra or {}).get("returns") or []))
         record = next((r for r in records if str(r.get("id")) == str(return_id)), None)
         if record is None:
             raise ValidationError(f"return {return_id} is not on this order")
@@ -1435,7 +1649,13 @@ class PartialReturnsService:
                 raise ValidationError("inspection quantity must be a positive whole number")
             if line.get("condition", "quarantine") == "sellable":
                 raise ConflictError("these pieces were received sellable — nothing to inspect")
-            awaiting = int(line.get("quantity") or 0) - int(line.get("inspected_quantity") or 0)
+            received = _received_quantity(line)
+            if received <= int(line.get("inspected_quantity") or 0):
+                raise ConflictError(
+                    "these pieces have not been received in the shop yet — "
+                    "book the parcel in first, then inspect"
+                )
+            awaiting = received - int(line.get("inspected_quantity") or 0)
             if quantity > awaiting:
                 raise ConflictError(
                     f"cannot inspect {quantity}: {awaiting} still awaiting inspection"
@@ -1468,5 +1688,7 @@ class PartialReturnsService:
 
 ReturnsService.process_partial_return = staticmethod(PartialReturnsService.process_partial_return)
 ReturnsService.process_exchange = staticmethod(PartialReturnsService.process_exchange)
+ReturnsService.receive_return = staticmethod(PartialReturnsService.receive_return)
+ReturnsService.inspection_queue = staticmethod(PartialReturnsService.inspection_queue)
 ReturnsService.inspect_return = staticmethod(PartialReturnsService.inspect_return)
 ReturnsService.process_door_outcome = staticmethod(PartialReturnsService.process_door_outcome)

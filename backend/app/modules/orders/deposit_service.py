@@ -223,6 +223,41 @@ class DepositService:
         }
 
     @staticmethod
+    async def quote_deposit(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        subtotal: object,
+        shipping_total: object = None,
+        grand_total: object,
+    ) -> dict[str, Any]:
+        """Deposit required for a cart that is not an order yet.
+
+        The inbox create-order form must tell staff (and through them
+        the customer) what deposit the policy will demand BEFORE the
+        order exists — discovering it at the confirm gate, after
+        promising the customer COD, is the failure this closes. Same
+        ``deposit_for`` computation the gate enforces.
+        """
+        currency = await resolve_tenant_currency(session, tenant_id)
+        policy = await DepositService.get_active(session, tenant_id)
+        deposit = currency_amount(0, "deposit", currency)
+        if policy:
+            deposit = deposit_for(
+                DepositRule.from_policy(policy),
+                currency=currency,
+                subtotal=subtotal,
+                shipping_total=shipping_total,
+                grand_total=grand_total,
+            )
+        return {
+            "currency": currency,
+            "deposit": deposit,
+            "policy_version": policy.version if policy else None,
+            "deposit_type": policy.deposit_type if policy else None,
+        }
+
+    @staticmethod
     async def _collected_and_refunded(
         session: AsyncSession, tenant_id: uuid.UUID, order_id: uuid.UUID
     ) -> tuple[Decimal, Decimal]:

@@ -33,13 +33,19 @@ from ._common import (  # noqa: E402
 # reader and the combined summary below — the same rule as
 # ``_REFUNDED_MONEY_SQL``: the gross and refunded families drifted apart once
 # already, and a fragment copied in two places is how it happens again.
-# The fragment returns ``(at, amount, order_id, channel)`` rows; the caller
-# aggregates them. ``order_id``/``channel`` ride along so the homepage can
-# split the SAME money by channel and name it on the timeline without a
-# second copy of these predicates drifting from the summary's.
+# The fragment returns ``(at, amount, order_id, channel, currency, source)``
+# rows; the caller aggregates them. ``order_id``/``channel`` ride along so
+# the homepage can split the SAME money by channel and name it on the
+# timeline without a second copy of these predicates drifting from the
+# summary's. ``currency``/``source`` ride along for the same reason: the
+# hero summed till invoices and captured payments across currencies
+# into one "net sales" figure — a USD payment added to EGP sales as if
+# it were pounds, and a deposit on an undelivered parcel read as a
+# sale. The split is stated, never re-derived.
 _GROSS_MONEY_SQL = f"""
                 SELECT r.issued_at AS at, o.grand_total AS amount,
-                       o.id AS order_id, o.channel AS channel
+                       o.id AS order_id, o.channel AS channel,
+                       o.currency AS currency, 'till' AS source
                   FROM pos_receipts r
                   JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
                  WHERE r.tenant_id = :tenant_id
@@ -50,7 +56,8 @@ _GROSS_MONEY_SQL = f"""
                    AND r.issued_at < :until
                 UNION ALL
                 SELECT p.paid_at AS at, p.amount AS amount,
-                       o.id AS order_id, o.channel AS channel
+                       o.id AS order_id, o.channel AS channel,
+                       p.currency AS currency, 'captured' AS source
                   FROM order_payments p
                   JOIN orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
                  WHERE p.tenant_id = :tenant_id
@@ -86,7 +93,8 @@ _GROSS_MONEY_SQL = f"""
 # One fragment is what stops the two readers from disagreeing again.
 _REFUNDED_MONEY_SQL = f"""
         SELECT r.issued_at AS at, rl.refund_total AS amount,
-               rl.order_id AS order_id, o.channel AS channel
+               rl.order_id AS order_id, o.channel AS channel,
+               COALESCE(o.currency, 'EGP') AS currency, 'till' AS source
           FROM pos_return_lines rl
           JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
           LEFT JOIN orders o ON o.id = rl.order_id AND o.tenant_id = rl.tenant_id
@@ -96,7 +104,8 @@ _REFUNDED_MONEY_SQL = f"""
            AND r.issued_at < :until
         UNION ALL
         SELECT COALESCE(f.processed_at, f.created_at) AS at, f.amount AS amount,
-               p.order_id AS order_id, o.channel AS channel
+               p.order_id AS order_id, o.channel AS channel,
+               p.currency AS currency, 'captured' AS source
           FROM refunds f
           JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
           JOIN orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id

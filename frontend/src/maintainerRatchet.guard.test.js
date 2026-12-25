@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 // lib/i18n (see frontend/AGENTS.md "Translation"), never new inline pairs.
 const BASELINE = {
   // file: [maxLines, maxUseState, maxInlineIsAr]
-  "src/pages/Orders.jsx": [3806, 63, 179],
+  "src/pages/Orders.jsx": [3763, 63, 178],
   "src/pages/Customers.jsx": [1141, 27, 92],
   "src/components/customers/CustomerDrawer.jsx": [1293, 19, 117],
   "src/components/inbox/ChannelChat.jsx": [2425, 46, 0],

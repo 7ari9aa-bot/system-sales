@@ -514,6 +514,29 @@ class CustomerLastItem(BaseModel):
     created_at: str | None = None
 
 
+class CustomerRefusalEvent(BaseModel):
+    kind: str  # full | partial
+    order_number: str
+    at: str | None = None
+
+
+class CustomerRefusalHistory(BaseModel):
+    """COD door refusals (full + partial), one definition shared by
+    the profile and inbox create-order. ``warn``/``strong_warn`` are
+    the documented default policy: a refusal in 180 days warns, two
+    warn strongly, nothing auto-blocks or invents a deposit."""
+
+    full: int = 0
+    partial: int = 0
+    total: int = 0
+    recent_180d: int = 0
+    last_at: str | None = None
+    fee_due: str = "0"
+    warn: bool = False
+    strong_warn: bool = False
+    events: list[CustomerRefusalEvent] = []
+
+
 class Customer360(BaseModel):
     customer: Customer360Profile
     tags: list[TagOut]
@@ -530,6 +553,7 @@ class Customer360(BaseModel):
     exchanges_total: int = 0
     last_items: list[CustomerLastItem] = []
     merge_pending: int = 0
+    refusals: CustomerRefusalHistory = CustomerRefusalHistory()
     stats: Customer360Stats
     timeline: list[TimelineEntry]
 

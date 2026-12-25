@@ -124,26 +124,45 @@ export function appendDeltaMessages(existing, fresh) {
 // local echoes newer than the page stay after it. The poll also keeps
 // older loaded pages before the fresh window; the initial load does not.
 export function reconcileFreshMessages(existing, fresh, { keepOlder = false } = {}) {
-  const messages = fresh || [];
+  // One id, one row — in every bucket. The old partition let an
+  // unsaved echo older than the fresh window land in BOTH `older`
+  // (createdAt before the window) and `echoes` (unsaved), and an
+  // empty fresh page put every loaded message in both, so the thread
+  // rendered duplicates. Buckets are now disjoint by construction:
+  // echoes are claimed first, older excludes anything claimed, and
+  // duplicate ids inside either input collapse to the first copy.
+  const seen = new Set();
+  const messages = (fresh || []).filter((m) => {
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
   const freshIds = new Set(messages.map((m) => m.id));
-  const localById = new Map((existing || []).map((m) => [m.id, m]));
+  const localById = new Map();
+  for (const m of existing || []) {
+    if (!localById.has(m.id)) localById.set(m.id, m);
+  }
+  const local = [...localById.values()];
   const merged = messages.map((m) => {
-    const local = localById.get(m.id);
-    if (!local) return m;
+    const known = localById.get(m.id);
+    if (!known) return m;
     return {
       ...m,
-      ...(local.myReaction && !m.myReaction ? { myReaction: local.myReaction, reactions: local.reactions } : {}),
-      ...(local.quickReplies?.length && !m.quickReplies?.length ? { quickReplies: local.quickReplies } : {}),
+      ...(known.myReaction && !m.myReaction ? { myReaction: known.myReaction, reactions: known.reactions } : {}),
+      ...(known.quickReplies?.length && !m.quickReplies?.length ? { quickReplies: known.quickReplies } : {}),
     };
   });
+  const lastFreshAt = String(messages.at(-1)?.createdAt || "");
+  const echoes = local.filter(
+    (m) => !freshIds.has(m.id) && (m.unsaved || (messages.length > 0 && String(m.createdAt || "") > lastFreshAt)),
+  );
+  const echoIds = new Set(echoes.map((m) => m.id));
   const older = keepOlder
-    ? (existing || []).filter(
-      (m) => !freshIds.has(m.id) && (!messages.length || String(m.createdAt || "") < String(messages[0].createdAt || "")),
+    ? local.filter(
+      (m) => !freshIds.has(m.id) && !echoIds.has(m.id)
+        && (!messages.length || String(m.createdAt || "") < String(messages[0].createdAt || "")),
     )
     : [];
-  const echoes = (existing || []).filter(
-    (m) => !freshIds.has(m.id) && (m.unsaved || String(m.createdAt || "") > String(messages.at(-1)?.createdAt || "")),
-  );
   return [...older, ...merged, ...echoes];
 }
 

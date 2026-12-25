@@ -446,6 +446,20 @@ async def get_customer_360(
     )
 
 
+@router.get(
+    "/customers/{customer_id}/refusal-history",
+    response_model=schemas.CustomerRefusalHistory,
+)
+async def get_customer_refusal_history(ctx: ReadCtx, customer_id: UUID):
+    """COD door-refusal history (full/partial, 180-day warning policy).
+
+    The inbox create-order form reads this before booking another COD
+    parcel for a customer who keeps turning parcels away; the same
+    facts ride the 360 profile. No PII beyond order numbers."""
+    await CustomerService.get(ctx.session, ctx.tenant_id, customer_id)
+    return await CustomerService.refusal_history(ctx.session, ctx.tenant_id, customer_id)
+
+
 @router.patch("/customers/{customer_id}", response_model=schemas.CustomerSummary)
 async def update_customer(
     customer_id: UUID,

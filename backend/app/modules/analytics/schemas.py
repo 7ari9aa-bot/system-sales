@@ -487,6 +487,27 @@ class HomepageChannelOut(BaseModel):
     net: MoneyStr | None
 
 
+class HomepageCurrencyOut(BaseModel):
+    """One currency's money today. The headline is the tenant row only;
+    other currencies are stated, never converted or folded in."""
+
+    currency: str
+    gross: MoneyStr
+    refunded: MoneyStr
+    net: MoneyStr
+
+
+class HomepageKindsOut(BaseModel):
+    """Tenant-currency money by kind: till invoices (goods handed
+    over) vs captured payments (may be a deposit on an undelivered
+    parcel). The hero is money taken, not sales invoiced."""
+
+    till_gross: MoneyStr
+    captured_gross: MoneyStr
+    till_refunded: MoneyStr
+    captured_refunded: MoneyStr
+
+
 class HomepageTodayOut(BaseModel):
     """Today so far in the tenant's day, against yesterday at the same time.
 
@@ -494,7 +515,10 @@ class HomepageTodayOut(BaseModel):
     (invoices money arrived for today), never over placed-but-unpaid
     orders. ``delta_pct`` is a one-decimal string, or null when
     yesterday's same-time net was not positive. Gross/refunded/net are
-    the analytics revenue definitions.
+    the analytics revenue definitions IN THE TENANT CURRENCY ONLY;
+    ``by_currency`` states every currency that moved and ``kinds``
+    splits till vs captured, so the headline never silently sums
+    unlike money.
     """
 
     # Shop money: null without finance:read. Order counts: null
@@ -516,6 +540,8 @@ class HomepageTodayOut(BaseModel):
             "null if that base was not positive."
         ),
     )
+    by_currency: list[HomepageCurrencyOut] = []
+    kinds: HomepageKindsOut | None = None
     hourly: list[HomepageHourOut]
     channels: list[HomepageChannelOut]
 

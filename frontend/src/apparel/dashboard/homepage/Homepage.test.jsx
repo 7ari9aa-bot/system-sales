@@ -204,7 +204,7 @@ describe("homepage command centre", () => {
 
   it("opens the hero drawer with the exact figure, traps focus, Escape returns focus", async () => {
     renderView();
-    const hero = screen.getAllByRole("button", { name: /صافي مبيعات اليوم/ })[0];
+    const hero = screen.getAllByRole("button", { name: /صافي فلوس اليوم/ })[0];
     hero.focus();
     fireEvent.click(hero);
     const dialog = await screen.findByRole("dialog");
@@ -278,7 +278,7 @@ describe("homepage command centre", () => {
     staff.timeline = staff.timeline.map((event) => ({ ...event, amount: null }));
     const { container } = renderView(staff, "ar", { showAssistant: false });
     const text = container.textContent;
-    expect(text).not.toContain("صافي مبيعات اليوم");
+    expect(text).not.toContain("صافي فلوس اليوم");
     expect(text).not.toContain("مبيعات اليوم بالساعة");
     expect(text).not.toContain("1.28");
     expect(text).not.toContain("176.2");
@@ -315,7 +315,7 @@ describe("homepage command centre", () => {
   it("renders in English, LTR, with the same figures", () => {
     const { container } = renderView(BUSY, "en");
     expect(container.textContent).toContain("Shop command centre");
-    expect(container.textContent).toContain("Today's net sales so far");
+    expect(container.textContent).toContain("Today's net money taken so far");
     expect(container.textContent).toContain("6% below yesterday");
     expect(container.querySelector('[dir="ltr"]')).toBeTruthy();
   });
@@ -522,7 +522,7 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
   it("each card drawer has its own shape, not one generic profile", async () => {
     renderView();
     const cases = [
-      [/صافي مبيعات اليوم/, ".hp-d-net-hero"],
+      [/صافي فلوس اليوم/, ".hp-d-net-hero"],
       [/الوردية والخزنة/, ".hp-d-session"],
       [/مبيعات اليوم بالساعة/, ".hp-d-hours"],
       [/المقاسات اللي بتتحرك/, ".hp-d-stock"],

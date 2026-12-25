@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import { telHref, whatsappHref } from "@/lib/phoneLinks";
 import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
 import useDrawerFocus from "@/lib/useDrawerFocus";
-import CustomerAccountPanel from "./CustomerAccountPanel";
+import CustomerAccountPanel from "./CustomerAccountPanel"; import CustomerRefusals from "./CustomerRefusals";
 import CustomerProfileExtras from "./CustomerProfileExtras";
 import { channelLabel, formatDate, orderStatusLabel } from "./customerDrawerFormat";
 
@@ -263,7 +263,7 @@ export default function CustomerDrawer({
   const exchanges = record?.exchanges || [];
   const exchangesTotal = record?.exchanges_total ?? exchanges.length;
   const lastItems = record?.last_items || [];
-  const mergePending = Number(record?.merge_pending || 0);
+  const mergePending = Number(record?.merge_pending || 0); const refusals = record?.refusals || null;
   const lastOrderAt = record?.stats?.last_order_at || null;
   // Total orders is the server's count, not the length of the page it returned: the
   // drawer asks for at most 50 orders, so a customer with more showed "Total Orders: 50"
@@ -822,7 +822,7 @@ export default function CustomerDrawer({
                     </p>
                   </div>
                   )}
-                  {mergePending > 0 && (
+                  <CustomerRefusals refusals={refusals} />{mergePending > 0 && (
                   <div className="rounded-xl border border-warning/40 bg-warning/5 p-4 flex items-center justify-between gap-3">
                     <p className="text-[14px]">
                       {isAr ? "يوجد سجل آخر قد يكون نفس العميل — الدمج قرارك بعد المراجعة." : "Another record may be this same customer — merging is your call after review."}

@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n";
 import { mayWriteOrders } from "@/lib/ordersAction";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { formatCurrency } from "@/lib/regional";
+import { moneyCents } from "@/lib/money";
 
 /**
  * «إنشاء طلب» from an open inbox conversation (A3).
@@ -22,6 +23,33 @@ import { formatCurrency } from "@/lib/regional";
  * may have booked it) — a warning, not a block, because a second order
  * can be legitimate.
  */
+
+// Egypt's governorates — delivery orders name one explicitly: the
+// courier price and the confirm gate both key off place, and a free
+// -text city alone ("المنصورة") never said which governorate's fee
+// was agreed. Stored on shipping_address.governorate.
+export const EGYPT_GOVERNORATES = [
+  "القاهرة", "الجيزة", "الإسكندرية", "الدقهلية", "البحر الأحمر", "البحيرة",
+  "الفيوم", "الغربية", "الإسماعيلية", "المنوفية", "المنيا", "القليوبية",
+  "الوادي الجديد", "السويس", "أسوان", "أسيوط", "بني سويف", "بورسعيد",
+  "دمياط", "الشرقية", "جنوب سيناء", "كفر الشيخ", "مطروح", "الأقصر",
+  "قنا", "شمال سيناء", "سوهاج",
+];
+
+/** Egyptian mobile, however staff typed it (+20 / 0020 / spaces /
+ * Arabic-Indic digits). Returns the national 01… form or "". */
+export function normalizeEgyptianMobile(raw) {
+  const digits = String(raw || "")
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[^\d]/g, "");
+  const national = digits.startsWith("0020")
+    ? digits.slice(4)
+    : digits.startsWith("20") && digits.length === 12
+      ? digits.slice(2)
+      : digits;
+  const withZero = national.startsWith("1") && national.length === 10 ? `0${national}` : national;
+  return /^01[0125]\d{8}$/.test(withZero) ? withZero : "";
+}
 
 function variantLabel(product, variant) {
   const options = Object.values(variant.option_values || {}).filter(Boolean).join(" / ");
@@ -43,6 +71,10 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
   const [pickupPointId, setPickupPointId] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
+  const [governorate, setGovernorate] = useState("");
+  const [phone, setPhone] = useState("");
+  const [refusals, setRefusals] = useState(null);
+  const [depositQuote, setDepositQuote] = useState(null);
   const [shippingFee, setShippingFee] = useState("");
   const [note, setNote] = useState("");
   const [existing, setExisting] = useState([]);
@@ -79,6 +111,36 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
     return () => clearTimeout(timer);
   }, [open, query]);
 
+  // Deposit the policy will demand, quoted before the order exists so
+  // staff can tell the customer in this chat — not discovered at the
+  // confirm gate after promising COD.
+  useEffect(() => {
+    if (!open || lines.length === 0) {
+      setDepositQuote(null);
+      return undefined;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const subtotal = lines.reduce(
+          (sum, line) => sum + Number(line.price || 0) * line.quantity,
+          0
+        );
+        const feeNumber = Number(shippingFee || 0);
+        const shipping = fulfillment === "delivery" && Number.isFinite(feeNumber) && feeNumber >= 0
+          ? feeNumber
+          : 0;
+        const quote = await api("/orders/deposit-quote", {
+          method: "POST",
+          body: { subtotal, shipping_total: shipping, grand_total: subtotal + shipping },
+        });
+        setDepositQuote(quote);
+      } catch {
+        setDepositQuote(null);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [open, lines, fulfillment, shippingFee]);
+
   if (!conversation?.customerId || !mayWriteOrders(access)) return null;
 
   const openForm = async () => {
@@ -89,6 +151,10 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
     setResults([]);
     setAddress("");
     setCity("");
+    setGovernorate("");
+    setPhone(conversation.phone || "");
+    setRefusals(null);
+    setDepositQuote(null);
     setShippingFee("");
     setNote("");
     setError("");
@@ -96,12 +162,18 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
     setExisting([]);
     setOpen(true);
     try {
-      const [warehouseData, ordersData] = await Promise.all([
+      const [warehouseData, ordersData, refusalData] = await Promise.all([
         api("/warehouses"),
+        // Shipped counts too: a parcel already with the courier is
+        // exactly the duplicate a second booking would double-ship.
         api(
-          `/orders?conversation_id=${encodeURIComponent(conversation.id)}&status=pending,confirmed,processing&limit=5`
+          `/orders?conversation_id=${encodeURIComponent(conversation.id)}&status=pending,confirmed,processing,shipped&limit=5`
+        ),
+        api(`/customers/${encodeURIComponent(conversation.customerId)}/refusal-history`).catch(
+          () => null
         ),
       ]);
+      setRefusals(refusalData);
       const active = (Array.isArray(warehouseData) ? warehouseData : []).filter(
         (warehouse) => warehouse.is_active !== false
       );
@@ -114,12 +186,22 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
   };
 
   const addLine = (product, variant) => {
+    // Available = on-hand minus quarantined minus reserved (server
+    // stated). Unknown (old payload) never blocks; known zero does.
+    const available = Number.isFinite(Number(variant.available)) && variant.available != null
+      ? Number(variant.available)
+      : null;
+    if (available != null && available <= 0) return;
     setLines((prev) => {
       const found = prev.find((line) => line.variant_id === variant.id);
       if (found) {
         return prev.map((line) =>
           line.variant_id === variant.id
-            ? { ...line, quantity: Math.min(1000, line.quantity + 1) }
+            ? {
+                ...line,
+                available,
+                quantity: Math.min(available ?? 1000, 1000, line.quantity + 1),
+              }
             : line
         );
       }
@@ -131,6 +213,7 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
           label: variantLabel(product, variant),
           price: variant.price,
           quantity: 1,
+          available,
         },
       ];
     });
@@ -141,12 +224,20 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
   const approxTotal =
     lines.reduce((sum, line) => sum + Number(line.price || 0) * line.quantity, 0) +
     (fulfillment === "delivery" && feeValid ? fee : 0);
+  const normalizedPhone = normalizeEgyptianMobile(phone);
+  const overStock = lines.some(
+    (line) => line.available != null && line.quantity > line.available
+  );
+
   const canCreate =
     lines.length > 0 &&
     !creating &&
     !created &&
     feeValid &&
-    (fulfillment === "pickup" ? Boolean(pickupPointId) : address.trim().length > 0);
+    !overStock &&
+    (fulfillment === "pickup"
+      ? Boolean(pickupPointId)
+      : address.trim().length > 0 && Boolean(governorate) && Boolean(normalizedPhone));
 
   const create = async () => {
     setCreating(true);
@@ -164,7 +255,12 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
           pickup_warehouse_id: fulfillment === "pickup" ? pickupPointId : null,
           shipping_address:
             fulfillment === "delivery"
-              ? { address: address.trim(), ...(city.trim() ? { city: city.trim() } : {}) }
+              ? {
+                  address: address.trim(),
+                  governorate,
+                  phone: normalizedPhone,
+                  ...(city.trim() ? { city: city.trim() } : {}),
+                }
               : null,
           shipping_total: fulfillment === "delivery" && fee > 0 ? fee : null,
           note: note.trim() || null,
@@ -237,6 +333,26 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
                     })}
                   </p>
                 )}
+                {refusals?.warn && (
+                  <p className="mt-3 rounded-xl border border-warning/40 bg-warning/15 p-3 text-[12.5px] leading-5 text-warning">
+                    {t(
+                      refusals.strong_warn
+                        ? "inbox.createOrder.refusalStrong"
+                        : "inbox.createOrder.refusalWarn",
+                      {
+                        n: refusals.recent_180d,
+                        date: refusals.last_at
+                          ? new Date(refusals.last_at).toLocaleDateString()
+                          : "—",
+                      }
+                    )}
+                    {moneyCents(refusals.fee_due) > 0
+                      ? ` ${t("inbox.createOrder.refusalFeeDue", {
+                          amount: formatCurrency(Number(refusals.fee_due)),
+                        })}`
+                      : ""}
+                  </p>
+                )}
 
                 <label className="mt-4 block text-[12.5px] font-medium">
                   {t("inbox.createOrder.search")}
@@ -261,11 +377,21 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
                             </span>
                             <span className="text-[12.5px] text-muted-foreground">
                               {formatCurrency(Number(variant.price || 0))}
+                              {variant.available != null
+                                ? ` · ${
+                                    Number(variant.available) > 0
+                                      ? t("inbox.createOrder.available", {
+                                          n: Number(variant.available),
+                                        })
+                                      : t("inbox.createOrder.outOfStock")
+                                  }`
+                                : ""}
                             </span>
                             <button
                               type="button"
+                              disabled={variant.available != null && Number(variant.available) <= 0}
                               onClick={() => addLine(product, variant)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary"
+                              className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:border-primary disabled:opacity-50"
                             >
                               <Plus className="h-3.5 w-3.5" />
                               {t("inbox.createOrder.add")}
@@ -383,6 +509,36 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
                           className={`${inputClass} mt-1.5`}
                         />
                       </label>
+                      <label className="block text-[12.5px] font-medium">
+                        {t("inbox.createOrder.governorate")}
+                        <select
+                          value={governorate}
+                          onChange={(e) => setGovernorate(e.target.value)}
+                          className={`${inputClass} mt-1.5`}
+                        >
+                          <option value="">{t("inbox.createOrder.chooseGovernorate")}</option>
+                          {EGYPT_GOVERNORATES.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block text-[12.5px] font-medium">
+                        {t("inbox.createOrder.phone")}
+                        <input
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          inputMode="tel"
+                          dir="ltr"
+                          className={`${inputClass} mt-1.5`}
+                        />
+                        <span className="mt-1 block text-[11.5px] font-normal text-muted-foreground">
+                          {phone && !normalizedPhone
+                            ? t("inbox.createOrder.phoneInvalid")
+                            : t("inbox.createOrder.phoneHint")}
+                        </span>
+                      </label>
                     </>
                   )}
                   <label className="block text-[12.5px] font-medium sm:col-span-2">
@@ -396,6 +552,24 @@ export default function CreateOrderFromConversation({ conversation, channel }) {
                   </label>
                 </div>
 
+                {overStock && (
+                  <p className="mt-3 text-[12.5px] text-destructive">
+                    {t("inbox.createOrder.overStock", {
+                      n: Math.min(
+                        ...lines
+                          .filter((line) => line.available != null)
+                          .map((line) => line.available)
+                      ),
+                    })}
+                  </p>
+                )}
+                {depositQuote && moneyCents(depositQuote.deposit) > 0 && (
+                  <p className="mt-3 rounded-xl border border-border bg-surface p-3 text-[12.5px] leading-5">
+                    {t("inbox.createOrder.depositRequired", {
+                      amount: formatCurrency(Number(depositQuote.deposit)),
+                    })}
+                  </p>
+                )}
                 {error && <p className="mt-3 text-[12.5px] text-destructive">{error}</p>}
 
                 <div className="mt-4 flex flex-wrap items-center gap-3">
