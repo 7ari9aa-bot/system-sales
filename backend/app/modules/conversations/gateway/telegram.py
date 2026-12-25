@@ -7,6 +7,8 @@ Outbound: sendMessage via the Bot API.
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 
 from app.core.circuit_breaker import PROVIDER_TELEGRAM, get_breaker
@@ -119,6 +121,70 @@ class TelegramAdapter(ChannelAdapter):
                     },
                 )
             ]
+        reaction = payload.get("message_reaction")
+        if isinstance(reaction, dict) and isinstance(reaction.get("chat"), dict):
+            chat = reaction["chat"]
+            sender = reaction.get("user") or {}
+            new = reaction.get("new_reaction") or []
+            emoji = ""
+            for item in new:
+                if isinstance(item, dict) and item.get("type") == "emoji":
+                    emoji = str(item.get("emoji") or "")
+                    break
+            chat_id = str(chat.get("id"))
+            name = " ".join(
+                x for x in (sender.get("first_name"), sender.get("last_name")) if x
+            ) or chat.get("title")
+            return [
+                InboundMessage(
+                    channel=self.name,
+                    channel_message_id=f"{chat_id}:reaction:{reaction.get('message_id')}:{sender.get('id')}:{reaction.get('date')}",
+                    customer_ref=chat_id,
+                    customer_name=name,
+                    username=sender.get("username"),
+                    body=emoji,
+                    media_url=None,
+                    media_type=None,
+                    content_type="reaction",
+                    reply_to_message_id=f"{chat_id}:{reaction.get('message_id')}",
+                    raw={
+                        "_telegram": {
+                            "chat_id": chat_id,
+                            "chat_type": chat.get("type"),
+                            "sender_name": name,
+                        }
+                    },
+                )
+            ]
+        poll_answer = payload.get("poll_answer")
+        if isinstance(poll_answer, dict):
+            sender = poll_answer.get("user") or {}
+            chat_id = str(sender.get("id") or "")
+            if chat_id:
+                name = " ".join(x for x in (sender.get("first_name"), sender.get("last_name")) if x)
+                options = poll_answer.get("option_ids") or []
+                return [
+                    InboundMessage(
+                        channel=self.name,
+                        channel_message_id=f"{chat_id}:poll:{poll_answer.get('poll_id')}",
+                        customer_ref=chat_id,
+                        customer_name=name,
+                        username=sender.get("username"),
+                        body="[إجابة استطلاع: "
+                        + ", ".join(str(int(o) + 1) for o in options if isinstance(o, int))
+                        + "]",
+                        media_url=None,
+                        media_type=None,
+                        content_type="unsupported",
+                        raw={
+                            "_telegram": {
+                                "chat_id": chat_id,
+                                "poll_id": poll_answer.get("poll_id"),
+                                "option_ids": options,
+                            }
+                        },
+                    )
+                ]
         # A post in the store's OWN channel is not a customer conversation.
         if payload.get("channel_post") or payload.get("edited_channel_post"):
             return []
@@ -155,6 +221,11 @@ class TelegramAdapter(ChannelAdapter):
                 "chat_id": chat_id,
                 "chat_type": chat.get("type"),
                 "edited": edited,
+                "sender_name": " ".join(
+                    x for x in (sender.get("first_name"), sender.get("last_name")) if x
+                )
+                or None,
+                "sender_id": str(sender.get("id")) if sender.get("id") is not None else None,
                 **({"file_id": file_id, "media_kind": media_kind} if file_id else {}),
             },
         }
@@ -255,6 +326,94 @@ class TelegramAdapter(ChannelAdapter):
         async with httpx.AsyncClient(timeout=30) as client:
             return await _run(client)
 
+    async def _api(self, token: str, method: str, payload: dict, _client=None) -> dict:
+        """One Bot API call; 429 waits Telegram's own retry_after (capped) and retries."""
+
+        async def run(client):
+            for attempt in range(3):
+                resp = await client.post(f"{API_BASE}/bot{token}/{method}", json=payload)
+                try:
+                    data = resp.json()
+                except ValueError:
+                    data = {}
+                if resp.status_code == 429 or (
+                    isinstance(data, dict) and data.get("error_code") == 429
+                ):
+                    wait = (
+                        (data.get("parameters") or {}).get("retry_after")
+                        if isinstance(data, dict)
+                        else None
+                    ) or 1
+                    if attempt < 2:
+                        await asyncio.sleep(min(float(wait), 10.0))
+                        continue
+                if resp.status_code >= 400 or not isinstance(data, dict) or not data.get("ok"):
+                    raise ExternalProviderError(
+                        f"telegram {method} failed: {resp.status_code} {str(data)[:200]}"
+                    )
+                return data
+            raise ExternalProviderError(f"telegram {method} rate limited")
+
+        if _client is not None:
+            return await run(_client)
+        async with httpx.AsyncClient(timeout=30) as client:
+            return await run(client)
+
+    def _token(self, credentials):
+        token = credentials.get("bot_token") or credentials.get("api_key")
+        if not token:
+            raise ExternalProviderError("telegram integration missing bot_token")
+        return token
+
+    async def answer_callback(self, credentials, callback_id: str, _client=None) -> None:
+        await self._api(
+            self._token(credentials),
+            "answerCallbackQuery",
+            {"callback_query_id": callback_id},
+            _client,
+        )
+
+    async def send_chat_action(
+        self, credentials, chat_id: str, action: str = "typing", _client=None
+    ) -> None:
+        await self._api(
+            self._token(credentials),
+            "sendChatAction",
+            {"chat_id": chat_id, "action": action},
+            _client,
+        )
+
+    async def set_reaction(
+        self, credentials, chat_id: str, message_id: str, emoji: str, _client=None
+    ) -> None:
+        reaction = [{"type": "emoji", "emoji": emoji}] if emoji else []
+        await self._api(
+            self._token(credentials),
+            "setMessageReaction",
+            {"chat_id": chat_id, "message_id": int(message_id), "reaction": reaction},
+            _client,
+        )
+
+    async def edit_message(
+        self, credentials, chat_id: str, message_id: str, text: str, _client=None
+    ) -> None:
+        await self._api(
+            self._token(credentials),
+            "editMessageText",
+            {"chat_id": chat_id, "message_id": int(message_id), "text": text[:4096]},
+            _client,
+        )
+
+    async def delete_message(
+        self, credentials, chat_id: str, message_id: str, _client=None
+    ) -> None:
+        await self._api(
+            self._token(credentials),
+            "deleteMessage",
+            {"chat_id": chat_id, "message_id": int(message_id)},
+            _client,
+        )
+
     async def send(
         self,
         credentials: ProviderCredentials,
@@ -265,14 +424,55 @@ class TelegramAdapter(ChannelAdapter):
         token = credentials.get("bot_token")
         if not token:
             raise ExternalProviderError("telegram integration missing bot_token")
+        if message.meta.get("reaction_to_provider_id") is not None or message.meta.get(
+            "telegram_reaction"
+        ):
+            target = str(message.meta.get("reaction_to_provider_id") or "").rsplit(":", 1)[-1]
+            emoji = message.body or ""
+            from app.modules.conversations.gateway.whatsapp import REACTION_REMOVED
+
+            if emoji == REACTION_REMOVED:
+                emoji = ""
+            await self.set_reaction(credentials, message.customer_ref, target, emoji, _client)
+            return ""
         markup = message.meta.get("reply_markup")
+        quick = message.meta.get("quick_replies") or []
+        if quick and not markup:
+            markup = {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": str(q.get("title") if isinstance(q, dict) else q)[:64],
+                            "callback_data": str(q.get("payload") if isinstance(q, dict) else q)[
+                                :64
+                            ],
+                        }
+                    ]
+                    for q in quick[:8]
+                ]
+            }
         reply_to = str(message.meta.get("reply_to_provider_id") or "")
         # Stored ids are chat-scoped ("<chat>:<id>"); Bot API wants the bare id.
         reply_id = reply_to.rsplit(":", 1)[-1] if reply_to else ""
         reply_params = {"message_id": int(reply_id)} if reply_id.isdigit() else None
         # (Bot API method, its parameters) for each call this message needs, in order.
         calls: list[tuple[str, dict]] = []
-        if message.media_url:
+        poll = message.meta.get("telegram_poll")
+        if isinstance(poll, dict):
+            calls.append(
+                (
+                    "sendPoll",
+                    {
+                        "chat_id": message.customer_ref,
+                        "question": str(poll.get("question") or "")[:300],
+                        "options": [
+                            {"text": str(o)[:100]} for o in (poll.get("options") or [])[:10]
+                        ],
+                        "is_anonymous": False,
+                    },
+                )
+            )
+        elif message.media_url:
             method = send_method(message.meta.get("media_type"))
             try:
                 check_file(
@@ -309,21 +509,7 @@ class TelegramAdapter(ChannelAdapter):
             calls[0][1]["reply_parameters"] = reply_params
 
         async def _call(client: httpx.AsyncClient, method: str, payload: dict) -> str:
-            response = await client.post(f"{API_BASE}/bot{token}/{method}", json=payload)
-            # A provider that REJECTS the send is a provider FAILURE, so it must be
-            # raised INSIDE the breaker. Wrapping only the request meant a provider
-            # answering 500 to every call was recorded as a SUCCESS and the breaker
-            # never opened — the single case it exists for.
-            if response.status_code >= 400:
-                raise ExternalProviderError(
-                    f"telegram send failed: {response.status_code} {response.text[:200]}"
-                )
-            # Bot API answers 200 with {"ok": false, "description": ...} for a
-            # rejected send, and an intermediary can answer 200 with HTML. Both
-            # must be raised here too, or they count as breaker SUCCESSES.
-            data = parse_provider_body(response, "telegram send")
-            if not data.get("ok"):
-                raise ExternalProviderError(f"telegram send failed: {str(data)[:200]}")
+            data = await self._api(token, method, payload, client)
             try:
                 message_id = data["result"]["message_id"]
             except (KeyError, TypeError) as exc:

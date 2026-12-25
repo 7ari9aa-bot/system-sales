@@ -301,6 +301,14 @@ class IngestService:
                     pass
             if kept:
                 provider_metadata = {**(provider_metadata or {}), **kept}
+        if message.channel == "telegram" and isinstance(raw_meta, dict):
+            kept_tg = {
+                k: raw_meta[k]
+                for k in ("chat_type", "sender_name", "sender_id", "poll_id", "option_ids")
+                if raw_meta.get(k) is not None
+            }
+            if kept_tg:
+                provider_metadata = {**(provider_metadata or {}), "telegram": kept_tg}
         referral = cls._referral_details(message)
         if referral:
             # Meta extends the messaging window to 7 days for a conversation that began from a
@@ -1861,6 +1869,8 @@ class IngestService:
                 )
                 if conversation_id is not None:
                     accepted += 1
+            if channel == "telegram":
+                await IngestService.apply_telegram_events(session, tenant_id, payload)
             await IngestService.apply_status_updates(
                 session, tenant_id, adapter.parse_status_updates(payload)
             )
@@ -2200,6 +2210,49 @@ class IngestService:
             logger.warning("webhook.failure_bookkeeping_failed event=%s", event_id, exc_info=True)
 
     @staticmethod
+    @staticmethod
+    async def apply_telegram_events(session, tenant_id, payload: dict) -> None:
+        """Callback acknowledgement + block/unblock the bot (my_chat_member).
+
+        Without answerCallbackQuery the customer's client spins forever on
+        the button; without recording a block, staff keep writing to someone
+        who blocked the bot and every send fails unexplained.
+        """
+        from app.modules.conversations.gateway.base import ProviderCredentials
+        from app.modules.conversations.gateway.registry import get_adapter
+        from app.modules.customers.models import Customer, CustomerIdentity
+
+        callback = payload.get("callback_query")
+        if isinstance(callback, dict) and callback.get("id"):
+            try:
+                creds = await _channel_credentials(session, tenant_id, "telegram") or {}
+                adapter = get_adapter("telegram")
+                if adapter is not None and creds:
+                    await adapter.answer_callback(ProviderCredentials(creds), str(callback["id"]))
+            except Exception:  # noqa: BLE001 - ack is a courtesy, ingest already landed
+                logger.warning(
+                    "telegram.answer_callback_failed tenant=%s", tenant_id, exc_info=True
+                )
+        member = payload.get("my_chat_member")
+        if isinstance(member, dict) and isinstance(member.get("chat"), dict):
+            chat = member["chat"]
+            new_status = (member.get("new_chat_member") or {}).get("status") or ""
+            if chat.get("type") == "private" and new_status in ("kicked", "member"):
+                identity = (
+                    await session.execute(
+                        select(CustomerIdentity).where(
+                            CustomerIdentity.tenant_id == tenant_id,
+                            CustomerIdentity.channel == "telegram",
+                            CustomerIdentity.external_id == str(chat.get("id")),
+                        )
+                    )
+                ).scalar_one_or_none()
+                if identity is not None:
+                    customer = await session.get(Customer, identity.customer_id)
+                    if customer is not None and customer.tenant_id == tenant_id:
+                        customer.is_blocked = new_status == "kicked"
+                        await session.flush()
+
     async def apply_status_updates(session, tenant_id: uuid.UUID, updates) -> None:
         """Delivery receipts: update our outbound message rows by provider id.
 

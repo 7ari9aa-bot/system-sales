@@ -112,6 +112,8 @@ function toMessage(message, lang = "ar") {
     reactions: Array.isArray(message.reactions) ? message.reactions : [],
     myReaction: message.my_reaction || "",
     quickReplies: Array.isArray(message.quick_replies) ? message.quick_replies : [],
+    telegramSender: message.telegram_sender || "",
+    telegramPoll: message.telegram_poll || null,
     interactive: message.interactive || null,
     order: message.order || null,
     call: message.call || null,

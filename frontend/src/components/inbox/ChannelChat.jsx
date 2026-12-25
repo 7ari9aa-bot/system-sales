@@ -194,6 +194,9 @@ export default function ChannelChat({
   const messengerGifInput = useRef(null);
   const igFileInput = useRef(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState("");
   const [quickReplies, setQuickReplies] = useState([]);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -362,7 +365,7 @@ export default function ChannelChat({
   const typingSentAtRef = useRef(null);
   useEffect(() => {
     if (!(isWhatsApp || isInstagram || isMessenger) || !supportsReadSignal(conversation)) return;
-    if (!shouldSignalTyping({ text, lastSentAt: typingSentAtRef.current, lastCustomerMessageAt: conversation.lastCustomerMessageAt })) return;
+    if (!shouldSignalTyping({ text, lastSentAt: typingSentAtRef.current, lastCustomerMessageAt: conversation.lastCustomerMessageAt, channel: conversation.channel || conversation.channelId })) return;
     typingSentAtRef.current = Date.now();
     api(`/conversations/${conversation.id}/read-signal`, { method: "POST", body: readSignalBody(true) }).catch(() => {});
   }, [text, isWhatsApp, isInstagram, conversation?.id, conversation?.lastCustomerMessageAt]);
@@ -498,8 +501,8 @@ export default function ChannelChat({
   async function submitMessage(overrideBody) {
     const body = String(overrideBody ?? text).trim();
     if (!body || sending || !conversation) return;
-    const buttons = (isInstagram || channel.id === "messenger") ? quickReplies.map((t) => t.trim()).filter(Boolean) : [];
-    if ((isInstagram || channel.id === "messenger") && quickReplies.length && quickReplyProblem(quickReplies, lang)) return;
+    const buttons = (isInstagram || channel.id === "messenger" || channel.id === "telegram") ? quickReplies.map((t) => t.trim()).filter(Boolean) : [];
+    if ((isInstagram || channel.id === "messenger" || channel.id === "telegram") && quickReplies.length && quickReplyProblem(quickReplies, lang)) return;
     const opts = { ...(replyingTo ? { replyTo: replyingTo } : {}), ...(buttons.length ? { quickReplies: buttons } : {}) };
     const sent = await onSend?.(conversation.id, body, Object.keys(opts).length ? opts : undefined);
     if (sent !== false) {
@@ -1341,6 +1344,18 @@ export default function ChannelChat({
             onOpenContact={openShareContact}
           />
         ) : isTelegram ? (
+          <>
+          {quickOpen && <IgQuickReplies items={quickReplies} onChange={setQuickReplies} onClose={() => setQuickOpen(false)} lang={lang} channel="telegram" />}
+          {pollOpen && (
+            <div data-testid="telegram-poll-panel" className="inbox-menu-in mb-2 rounded-xl bg-[var(--tg-panel)] p-3 shadow" dir={lang === "ar" ? "rtl" : "ltr"}>
+              <input value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} placeholder={lang === "ar" ? "سؤال الاستطلاع" : "Poll question"} className="mb-2 w-full rounded-lg border px-3 py-2 text-[14px]" />
+              <textarea value={pollOptions} onChange={(e) => setPollOptions(e.target.value)} placeholder={lang === "ar" ? "كل اختيار في سطر" : "One option per line"} rows={3} className="w-full rounded-lg border px-3 py-2 text-[14px]" />
+              <div className="mt-2 flex gap-2">
+                <button type="button" data-testid="telegram-poll-send" className="inbox-press rounded-full bg-[var(--tg-accent)] px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50" disabled={!pollQuestion.trim() || pollOptions.split("\n").filter((o) => o.trim()).length < 2} onClick={async () => { try { await api(`/conversations/${conversation.id}/telegram/poll`, { method: "POST", body: { question: pollQuestion.trim(), options: pollOptions.split("\n").map((o) => o.trim()).filter(Boolean) } }); setPollOpen(false); setPollQuestion(""); setPollOptions(""); } catch { setAttachError(lang === "ar" ? "تعذر إرسال الاستطلاع" : "Could not send poll"); } }}>{lang === "ar" ? "إرسال الاستطلاع" : "Send poll"}</button>
+                <button type="button" className="rounded-full px-3 py-1.5 text-[13px]" onClick={() => setPollOpen(false)}>{lang === "ar" ? "إلغاء" : "Cancel"}</button>
+              </div>
+            </div>
+          )}
           <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-[var(--tg-panel)] px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px var(--ch-shadow-ring)" }}>
             <button
               type="button"
@@ -1370,19 +1385,24 @@ export default function ChannelChat({
             >
               <Smile className="h-[21px] w-[21px]" />
             </button>
+            <button type="button" data-testid="telegram-poll-toggle" onClick={() => { setPollOpen((v) => !v); setQuickOpen(false); }} className="shrink-0 rounded-full px-2 py-1 text-[12px] font-semibold text-[var(--tg-muted)] hover:bg-[var(--tg-hover)]">{lang === "ar" ? "استطلاع" : "Poll"}</button>
             {text.trim() && (
+              <>
+              <button type="button" data-testid="telegram-quick-toggle" aria-pressed={quickOpen} onClick={() => { if (!quickOpen && !quickReplies.length) setQuickReplies([""]); setQuickOpen((v) => !v); setPollOpen(false); }} className="shrink-0 rounded-full px-2 py-1 text-[12px] font-semibold text-[var(--tg-accent)] hover:bg-[var(--tg-hover)]">{lang === "ar" ? "أزرار" : "Buttons"}</button>
               <button
                 type="button"
                 onClick={() => { void submitMessage(); }}
-                disabled={sending}
+                disabled={sending || Boolean(quickReplyProblem(quickReplies, lang))}
                 aria-label={t("inbox.send")}
                 title={t("inbox.send")}
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--tg-accent)] hover:bg-[var(--tg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tg-accent)]"
               >
                 <ArrowUpRight className="h-[19px] w-[19px]" />
               </button>
+              </>
             )}
           </div>
+          </>
         ) : isInstagram ? (
           isRecordingVoice ? (
             <MessengerVoiceRecorder
@@ -2009,6 +2029,47 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   );
 }
 
+function TelegramBubble({ m, th, lang, conversation, mediaUrl, isAudio, onOpenImage, onReply, onReact, onRetry }) {
+  const [menuPoint, setMenuPoint] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(m.text || "");
+  const [gone, setGone] = useState(false);
+  const out = m.side === "out";
+  const ar = lang === "ar";
+  if (gone || m.deleted) return <div className={cn("flex", out ? "justify-end" : "justify-start")}><div className="rounded-xl px-3 py-2 text-[13px] italic opacity-60" style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText }}>{ar ? "تم حذف الرسالة" : "Message deleted"}</div></div>;
+  const reactions = Array.isArray(m.reactions) ? m.reactions.filter(Boolean) : [];
+  return (
+    <div className={cn("flex", out ? "justify-end" : "justify-start")}>
+      <div data-testid="telegram-bubble" onContextMenu={(e) => { e.preventDefault(); setMenuPoint({ x: e.clientX, y: e.clientY }); }} className={cn("inbox-msg-in relative max-w-[82%] rounded-xl px-3 py-2 text-[14px] leading-[1.38] shadow-[0_1px_2px_var(--ch-shadow-tg)] sm:max-w-[72%]", out ? "rounded-br-[4px]" : "rounded-bl-[4px]")} style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText }}>
+        {!out && m.telegramSender && <div className="mb-0.5 text-[12.5px] font-semibold text-[var(--tg-accent)]" dir="auto">{m.telegramSender}</div>}
+        {editing ? (
+          <div dir={ar ? "rtl" : "ltr"}>
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} className="w-full min-w-[220px] rounded-lg border px-2 py-1 text-[14px] text-black" />
+            <div className="mt-1 flex gap-2">
+              <button type="button" data-testid="telegram-edit-save" className="rounded-full bg-[var(--tg-accent)] px-3 py-1 text-[12px] font-semibold text-white" onClick={async () => { try { await api(`/conversations/${conversation.id}/messages/${m.id}`, { method: "PATCH", body: { body: draft.trim() } }); m.text = draft.trim(); m.edited = true; setEditing(false); } catch { /* keep editing */ } }}>{ar ? "حفظ" : "Save"}</button>
+              <button type="button" className="rounded-full px-3 py-1 text-[12px]" onClick={() => setEditing(false)}>{ar ? "إلغاء" : "Cancel"}</button>
+            </div>
+          </div>
+        ) : m.telegramPoll ? (
+          <div dir="auto"><div className="font-semibold">📊 {m.telegramPoll.question}</div>{(m.telegramPoll.options || []).map((o, i) => <div key={i} className="mt-1 rounded-lg bg-black/5 px-2 py-1 text-[13px]">{o}</div>)}</div>
+        ) : <GenericBubbleBody m={m} out={out} lang={lang} mediaUrl={mediaUrl} isAudio={isAudio} checkColor={th.checkColor} onOpenImage={onOpenImage} />}
+        {Array.isArray(m.quickReplies) && m.quickReplies.length > 0 && <div className="mt-1.5 space-y-1">{m.quickReplies.map((q, i) => <div key={i} className="rounded-lg bg-black/5 px-2 py-1 text-center text-[13px] font-medium">{q}</div>)}</div>}
+        {reactions.length > 0 && <div data-testid="telegram-reactions" className="mt-1 flex gap-1">{reactions.map((r, i) => <span key={i} className="rounded-full bg-black/10 px-1.5 py-0.5 text-[12px]">{typeof r === "string" ? r : r.emoji}</span>)}</div>}
+        {menuPoint && (
+          <ContextMenuPortal point={menuPoint} onClose={() => setMenuPoint(null)} testId="telegram-message-menu" dir={ar ? "rtl" : "ltr"} ariaLabel={ar ? "خيارات الرسالة" : "Message options"} className="inbox-menu-in w-[240px] rounded-xl bg-[var(--tg-panel)] p-1.5 shadow-xl">
+            {onReact && <div className="flex justify-between px-1 pb-1">{["❤️", "👍", "👎", "🔥", "🎉", "😁"].map((emoji) => <button key={emoji} type="button" data-testid={`telegram-react-${emoji}`} aria-label={emoji} className={cn("grid h-8 w-8 place-items-center rounded-full text-[18px] hover:scale-125 hover:bg-[var(--tg-hover)] transition-transform", m.myReaction === emoji && "bg-[var(--tg-hover)]")} onClick={() => { setMenuPoint(null); onReact(m.myReaction === emoji ? "" : emoji); }}>{emoji}</button>)}</div>}
+            {onReply && <button type="button" role="menuitem" className="flex w-full rounded-lg px-3 py-2 text-start text-[14px] hover:bg-[var(--tg-hover)]" onClick={() => { setMenuPoint(null); onReply(m); }}>{ar ? "رد" : "Reply"}</button>}
+            <button type="button" role="menuitem" className="flex w-full rounded-lg px-3 py-2 text-start text-[14px] hover:bg-[var(--tg-hover)]" onClick={() => { setMenuPoint(null); void navigator.clipboard?.writeText(m.text || ""); }}>{ar ? "نسخ" : "Copy"}</button>
+            {out && !m.unsaved && <button type="button" role="menuitem" data-testid="telegram-edit" className="flex w-full rounded-lg px-3 py-2 text-start text-[14px] hover:bg-[var(--tg-hover)]" onClick={() => { setMenuPoint(null); setDraft(m.text || ""); setEditing(true); }}>{ar ? "تعديل" : "Edit"}</button>}
+            {out && !m.unsaved && <button type="button" role="menuitem" data-testid="telegram-delete" className="flex w-full rounded-lg px-3 py-2 text-start text-[14px] text-red-600 hover:bg-[var(--tg-hover)]" onClick={async () => { setMenuPoint(null); try { await api(`/conversations/${conversation.id}/messages/${m.id}`, { method: "DELETE" }); setGone(true); } catch { /* stays */ } }}>{ar ? "حذف" : "Delete"}</button>}
+            {m.status === "failed" && onRetry && <button type="button" role="menuitem" className="flex w-full rounded-lg px-3 py-2 text-start text-[14px] hover:bg-[var(--tg-hover)]" onClick={() => { setMenuPoint(null); void onRetry(m); }}>{ar ? "إعادة الإرسال" : "Retry"}</button>}
+          </ContextMenuPortal>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Bubble({ m, showSeen = false, showSent = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
   const out = m.side === "out";
   const isAudio = m.mediaType === "audio" || String(m.text || "").startsWith("🎤");
@@ -2135,13 +2196,7 @@ function Bubble({ m, showSeen = false, showSent = false, messengerRow = null, in
   }
 
   if (isTelegram) {
-    return (
-      <div className={cn("flex", out ? "justify-end" : "justify-start")}>
-        <div className={cn("relative max-w-[82%] rounded-xl px-3 py-2 text-[14px] leading-[1.38] shadow-[0_1px_2px_var(--ch-shadow-tg)] sm:max-w-[72%]", out ? "rounded-br-[4px]" : "rounded-bl-[4px]")} style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText }}>
-          <GenericBubbleBody m={m} out={out} lang={_lang} mediaUrl={mediaUrl} isAudio={isAudio} checkColor={th.checkColor} onOpenImage={onOpenImage} />
-        </div>
-      </div>
-    );
+    return <TelegramBubble m={m} th={th} lang={_lang} conversation={_conversation} mediaUrl={mediaUrl} isAudio={isAudio} onOpenImage={onOpenImage} onReply={onReply} onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined} onRetry={onRetry} />;
   }
 
   // Messenger: a gradient bubble, 18px corners that square to 4px where two bubbles of the same

@@ -22,6 +22,9 @@ describe("typing signal", () => {
   test("the refresh is sooner than Meta's 25 second expiry", () => {
     expect(TYPING_REFRESH_MS).toBeLessThan(25000);
   });
+  test("telegram typing has no 24h window", () => {
+    expect(shouldSignalTyping({ ...base, channel: "telegram", lastCustomerMessageAt: null })).toBe(true);
+  });
   test("nothing once the 24h window is closed, or if the customer never wrote", () => {
     expect(shouldSignalTyping({ ...base, lastCustomerMessageAt: old })).toBe(false);
     expect(shouldSignalTyping({ ...base, lastCustomerMessageAt: null })).toBe(false);
@@ -34,12 +37,12 @@ describe("read signal", () => {
     expect(readSignalBody(false)).toEqual({ typing: false });
     expect(readSignalBody(undefined)).toEqual({ typing: false });
   });
-  test("only WhatsApp, Instagram and Messenger chats with an id", () => {
+  test("WhatsApp, Instagram, Messenger and Telegram (typing only) chats with an id", () => {
     expect(supportsReadSignal({ id: "1", channel: "whatsapp" })).toBe(true);
     expect(supportsReadSignal({ id: "1", channelId: "whatsapp" })).toBe(true);
     expect(supportsReadSignal({ id: "1", channel: "instagram" })).toBe(true);
     expect(supportsReadSignal({ id: "1", channelId: "instagram" })).toBe(true);
-    expect(supportsReadSignal({ id: "1", channel: "telegram" })).toBe(false);
+    expect(supportsReadSignal({ id: "1", channel: "telegram" })).toBe(true);
     expect(supportsReadSignal({ id: "1", channel: "messenger" })).toBe(true);
     expect(supportsReadSignal({ channel: "whatsapp" })).toBe(false);
     expect(supportsReadSignal(null)).toBe(false);

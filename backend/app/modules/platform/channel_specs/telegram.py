@@ -145,6 +145,7 @@ class TelegramConnectionSpec(ConnectionSpec):
                             "callback_query",
                             "my_chat_member",
                             "message_reaction",
+                            "poll_answer",
                         ],
                         # A first link/relink must not flood the inbox with the
                         # backlog queued while no webhook was registered.
@@ -177,6 +178,25 @@ class TelegramConnectionSpec(ConnectionSpec):
                     "Check the public HTTPS API URL and retry.",
                     retryable=False,
                 )
+            # Bot profile the customer actually sees: command menu + description.
+            # Best-effort: a profile refusal must not undo a live webhook.
+            for method, body in (
+                (
+                    "setMyCommands",
+                    {
+                        "commands": [
+                            {"command": "start", "description": "بدء المحادثة"},
+                            {"command": "help", "description": "مساعدة"},
+                        ]
+                    },
+                ),
+                ("setMyDescription", {"description": "أهلًا بيك! ابعتلنا رسالتك وهنرد عليك هنا."}),
+                ("setMyShortDescription", {"short_description": "خدمة عملاء المحل"}),
+            ):
+                try:
+                    await http.post(f"{TELEGRAM_BASE}/bot{token}/{method}", json=body)
+                except httpx.RequestError:
+                    pass
         finally:
             if owns_client:
                 await http.aclose()
