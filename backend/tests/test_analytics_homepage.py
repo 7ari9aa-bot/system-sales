@@ -4,11 +4,12 @@ Pinned here:
 
 1. The route is mounted with a typed response model, and the router only
    delegates (tenant + permission codes) to the service read model.
-2. Permission gates: a section the caller may not see is ``null`` (shift
-   ``orders:read``; supplier dues + incoming ``purchasing:read`` or
-   ``inventory:write``; customer dues ``customers:read``; sizes
-   ``inventory:read``), and the shift never carries an expected-drawer
-   figure a blind count could leak from.
+2. Permission gates: a section the caller may not see is ``null`` (shop
+   money ``finance:read``; shift ``orders:read``; supplier dues +
+   incoming ``purchasing:read`` alone — ``inventory:write`` does not
+   open them; customer dues ``customers:read``; sizes
+   ``inventory:read``), and the shift never carries the opening float
+   or an expected-drawer figure a blind count could leak from.
 3. The merchant-day arithmetic: tenant-local midnight, yesterday at the
    same elapsed wall-clock time, ``delta_pct`` null on a non-positive base.
 4. Every SQL template the service ships parses as PostgreSQL (offline,
@@ -46,7 +47,13 @@ homepage_service = importlib.import_module("app.modules.analytics.services.homep
 TENANT = uuid.UUID("33333333-3333-3333-3333-333333333333")
 # 12:00 in Cairo (EET, UTC+2) on 2026-12-24.
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
-ALL_PERMISSIONS = {"orders:read", "purchasing:read", "customers:read", "inventory:read"}
+ALL_PERMISSIONS = {
+    "finance:read",
+    "orders:read",
+    "purchasing:read",
+    "customers:read",
+    "inventory:read",
+}
 
 
 # ------------------------------------------------------------------- unit ---
@@ -67,6 +74,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
         (
             set(),
             {
+                "money": False,
                 "shift": False,
                 "supplier_dues": False,
                 "customer_dues": False,
@@ -78,6 +86,7 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
         (
             ALL_PERMISSIONS,
             {
+                "money": True,
                 "shift": True,
                 "supplier_dues": True,
                 "customer_dues": True,
@@ -86,22 +95,36 @@ def test_homepage_route_is_mounted_with_a_typed_contract() -> None:
                 "receipt_events": True,
             },
         ),
-        # inventory:write stands in for purchasing:read on both purchasing
-        # sections (the cost-permission family), and for nothing else.
+        # inventory:write receives goods; it does not read what the shop
+        # owes for them. It opens no homepage section at all.
         (
             {"inventory:write"},
             {
+                "money": False,
                 "shift": False,
-                "supplier_dues": True,
+                "supplier_dues": False,
                 "customer_dues": False,
                 "sizes": False,
-                "incoming": True,
-                "receipt_events": True,
+                "incoming": False,
+                "receipt_events": False,
+            },
+        ),
+        (
+            {"finance:read"},
+            {
+                "money": True,
+                "shift": False,
+                "supplier_dues": False,
+                "customer_dues": False,
+                "sizes": False,
+                "incoming": False,
+                "receipt_events": False,
             },
         ),
         (
             {"customers:read"},
             {
+                "money": False,
                 "shift": False,
                 "supplier_dues": False,
                 "customer_dues": True,
@@ -161,6 +184,9 @@ def test_shift_schema_cannot_leak_an_expected_drawer_figure() -> None:
         schemas.HomepageShiftSessionOut.model_fields
     )
     assert not any("expected" in field or "variance" in field for field in fields)
+    # Float + cash_in - cash_out IS the expected drawer: the float leg
+    # must not exist on the wire at all.
+    assert "opening_float" not in fields
 
 
 def _sample_payload() -> dict:
@@ -463,7 +489,31 @@ async def _seed_shop_day(db: AsyncSession, tenant_ctx) -> uuid.UUID:
         total=Decimal("500.00"),
         expected_at=date(2026, 12, 27),
     )
-    db.add_all([due_po, incoming_po])
+    # Owed but not near: one far-future due date, one with no agreed
+    # date. Neither may inflate the near headline; the dateless one is
+    # named in its own total.
+    far_po = PurchaseOrder(
+        tenant_id=tid,
+        number="PO-FAR",
+        supplier_id=supplier.id,
+        warehouse_id=warehouse.id,
+        order_date=date(2026, 12, 1),
+        status="received",
+        total=Decimal("2000.00"),
+        due_date=date(2027, 1, 20),
+        received_at=datetime(2026, 12, 10, 9, 0, tzinfo=UTC),
+    )
+    nodate_po = PurchaseOrder(
+        tenant_id=tid,
+        number="PO-NODATE",
+        supplier_id=supplier.id,
+        warehouse_id=warehouse.id,
+        order_date=date(2026, 12, 1),
+        status="received",
+        total=Decimal("300.00"),
+        received_at=datetime(2026, 12, 10, 9, 0, tzinfo=UTC),
+    )
+    db.add_all([due_po, incoming_po, far_po, nodate_po])
     await db.flush()
     due_line = PurchaseOrderLine(
         tenant_id=tid,
@@ -488,6 +538,28 @@ async def _seed_shop_day(db: AsyncSession, tenant_ctx) -> uuid.UUID:
                 quantity_closed_short=0,
                 unit_cost=Decimal("50.00"),
                 line_total=Decimal("500.00"),
+                position=1,
+            ),
+            PurchaseOrderLine(
+                tenant_id=tid,
+                purchase_order_id=far_po.id,
+                variant_id=variant.id,
+                quantity=20,
+                quantity_received=20,
+                quantity_closed_short=0,
+                unit_cost=Decimal("100.00"),
+                line_total=Decimal("2000.00"),
+                position=1,
+            ),
+            PurchaseOrderLine(
+                tenant_id=tid,
+                purchase_order_id=nodate_po.id,
+                variant_id=variant.id,
+                quantity=3,
+                quantity_received=3,
+                quantity_closed_short=0,
+                unit_cost=Decimal("100.00"),
+                line_total=Decimal("300.00"),
                 position=1,
             ),
             SupplierPayment(
@@ -606,26 +678,40 @@ async def test_homepage_end_to_end_for_a_seeded_shop_day(db: AsyncSession, tenan
     assert shift["cash_out"] == "20.00"
     assert shift["sessions"][0]["register_name"] == "Till 1"
     assert shift["sessions"][0]["cashier_name"] == "Test Owner"
-    assert shift["sessions"][0]["opening_float"] == "500.00"
+    # The 500 opening float is seeded and must NOT come back: with
+    # cash_in/cash_out it prices the expected drawer (blind count).
+    assert "opening_float" not in shift["sessions"][0]
 
     supplier = payload["dues"]["supplier"]
-    assert supplier["total"] == "600.00"  # 1000 received - 400 paid
+    # 600 overdue + 2000 far-future + 300 dateless.
+    assert supplier["total"] == "2900.00"
     assert supplier["overdue"] == "600.00"
-    assert supplier["documents"] == [
-        {
-            "id": supplier["documents"][0]["id"],
-            "number": "PO-DUE",
-            "supplier_name": "Supplier A",
-            "balance": "600.00",
-            "due_date": "2026-12-20",
-            "days_overdue": 4,
-        }
+    # Near = overdue + due within 7 days: the far and dateless
+    # documents stay out of it, the dateless one named separately.
+    assert supplier["near_total"] == "600.00"
+    assert supplier["no_due_date_total"] == "300.00"
+    assert supplier["documents"][0] == {
+        "id": supplier["documents"][0]["id"],
+        "number": "PO-DUE",
+        "supplier_name": "Supplier A",
+        "balance": "600.00",
+        "due_date": "2026-12-20",
+        "days_overdue": 4,
+    }
+    assert [doc["number"] for doc in supplier["documents"]] == [
+        "PO-DUE",
+        "PO-FAR",
+        "PO-NODATE",
     ]
 
     customer = payload["dues"]["customer"]
     assert customer["total_owed"] == "800.00"
     assert customer["overdue_amount"] == "200.00"
     assert customer["due_next_7_days"] == "500.00"
+    # Near includes the overdue part (the old headline hid it), and
+    # the 100 owed beyond the plan is named as unscheduled.
+    assert customer["near_total"] == "700.00"
+    assert customer["unscheduled_amount"] == "100.00"
     assert [(item["remaining"], item["overdue"]) for item in customer["items"]] == [
         ("200.00", True),
         ("500.00", False),
@@ -679,20 +765,43 @@ async def test_homepage_sections_are_null_without_their_permissions(
     assert payload["incoming"] is None
     # Receipt events name a supplier and a cost: gated with purchasing.
     assert all(event["kind"] != "receipt" for event in payload["timeline"])
-    # The day's own money is the analytics:read surface and stays.
-    assert payload["today"]["net"] == "450.00"
+    # Shop money needs finance:read: analytics:read alone (the staff /
+    # cashier grant) counts orders but never prices the shop.
+    assert payload["today"]["net"] is None
+    assert payload["today"]["gross"] is None
+    assert payload["today"]["orders"] == 2
+    assert all(row["net"] is None for row in payload["today"]["hourly"])
+    assert all(row["net"] is None for row in payload["today"]["channels"])
+    assert all(event["amount"] is None for event in payload["timeline"])
 
     partial = await homepage_service.homepage(db, tid, permissions={"customers:read"}, now=NOW)
     assert partial["dues"]["supplier"] is None
     assert partial["dues"]["customer"]["total_owed"] == "800.00"
 
-    # inventory:write opens the purchasing sections without purchasing:read.
+    # inventory:write receives goods; it must not open supplier dues,
+    # incoming cost, or receipt events without purchasing:read.
     stock_writer = await homepage_service.homepage(
         db, tid, permissions={"inventory:write"}, now=NOW
     )
-    assert stock_writer["dues"]["supplier"]["total"] == "600.00"
-    assert stock_writer["dues"]["customer"] is None
-    assert stock_writer["incoming"]["total_pieces"] == 10
+    assert stock_writer["dues"] is None
+    assert stock_writer["incoming"] is None
+    assert all(event["kind"] != "receipt" for event in stock_writer["timeline"])
+
+    # A cashier-shaped grant: shift who/where shows, drawer cash and
+    # shop money do not (blind count + finance gate together).
+    cashier = await homepage_service.homepage(
+        db,
+        tid,
+        permissions={"orders:read", "customers:read", "inventory:read", "analytics:read"},
+        now=NOW,
+    )
+    assert cashier["shift"]["open_count"] == 1
+    assert cashier["shift"]["cash_in"] is None
+    assert cashier["shift"]["cash_out"] is None
+    assert cashier["today"]["net"] is None
+    assert cashier["sizes"]["rows"][0]["revenue_7d"] is None
+    assert cashier["dues"]["supplier"] is None
+    assert cashier["incoming"] is None
 
 
 async def test_homepage_first_day_for_an_empty_shop(db: AsyncSession, tenant_ctx) -> None:

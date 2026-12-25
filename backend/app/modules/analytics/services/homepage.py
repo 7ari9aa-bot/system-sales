@@ -20,13 +20,20 @@ Rules this module holds:
   ``StockViewService``) for the same reason: one definition, quoted.
 * **Sections are permission-gated, and a gated section is ``null``** — not
   an empty object a caller could mistake for "nothing owed". The base
-  route already requires ``analytics:read``; on top of that the shift
-  needs ``orders:read``, supplier dues and incoming goods need
-  ``purchasing:read`` or ``inventory:write``, customer dues need
-  ``customers:read``, and sizes need ``inventory:read``. Goods-receipt
-  events join the timeline only under the purchasing gate, because a
-  receipt names a supplier and a cost. The shift section never carries an
-  expected-drawer figure: a blind count stays blind.
+  route already requires ``analytics:read``; on top of that the shop's
+  money (today's gross/refunded/net, hourly and channel money, sale and
+  return amounts, size revenue, drawer cash in/out) needs
+  ``finance:read`` — the same gate every money metric answers to, so a
+  cashier/staff ``analytics:read`` grant never prices the shop. Without
+  it those fields are ``null`` and the operational counts (orders,
+  hours, channels, an open shift's who/where) still show. The shift
+  section needs ``orders:read``; supplier dues, incoming goods and
+  goods-receipt timeline events need ``purchasing:read`` alone
+  (``inventory:write`` receives goods, it does not read what the shop
+  owes for them); customer dues need ``customers:read``; sizes need
+  ``inventory:read``. The shift section never carries the opening float
+  or an expected-drawer figure: float + cash in - cash out is the
+  expected drawer, so a blind count stays blind even for finance.
 * **Money leaves as Decimal strings** (ADR-001/§47), counts as numbers,
   ``delta_pct`` as a one-decimal string or ``null`` when yesterday's net
   was not positive (a percentage of nothing, or of a negative, is a lie
@@ -55,7 +62,7 @@ SIZES_LIMIT = 10
 INCOMING_LIMIT = 10
 TIMELINE_LIMIT = 20
 
-_PURCHASING_PERMISSIONS = frozenset({"purchasing:read", "inventory:write"})
+_PURCHASING_PERMISSIONS = frozenset({"purchasing:read"})
 
 _SIZE_KEYS = ("size", "مقاس", "المقاس", "Size", "SIZE")
 _COLOR_KEYS = ("color", "colour", "لون", "اللون", "Color", "Colour", "COLOR", "COLOUR")
@@ -66,6 +73,7 @@ def section_gates(permissions: Collection[str] | None) -> dict[str, bool]:
     held = set(permissions or ())
     purchasing = bool(held & _PURCHASING_PERMISSIONS)
     return {
+        "money": "finance:read" in held,
         "shift": "orders:read" in held,
         "supplier_dues": purchasing,
         "customer_dues": "customers:read" in held,
@@ -136,6 +144,7 @@ async def _today(
     prev_until: datetime,
     now: datetime,
     local_now: datetime,
+    show_money: bool,
 ) -> dict:
     gross, refunded, orders = await _summary_aggregates(
         session, tenant_id, since=today_start, until=now
@@ -196,9 +205,9 @@ async def _today(
         hourly.append(
             {
                 "hour": hour,
-                "gross": _m(hour_gross),
-                "refunded": _m(hour_refunded),
-                "net": _m(hour_net),
+                "gross": _m(hour_gross) if show_money else None,
+                "refunded": _m(hour_refunded) if show_money else None,
+                "net": _m(hour_net) if show_money else None,
                 "orders": orders_by_hour.get(hour, 0),
             }
         )
@@ -242,19 +251,23 @@ async def _today(
     ).all()
 
     return {
-        "gross": _m(gross),
-        "refunded": _m(refunded),
-        "net": _m(net),
+        "gross": _m(gross) if show_money else None,
+        "refunded": _m(refunded) if show_money else None,
+        "net": _m(net) if show_money else None,
         "orders": orders,
         # Net AOV: the hero is net, so the average beside it is net too
         # (``revenue_summary`` keeps gross_aov/net_aov apart; here the one
         # average must match the one hero).
-        "aov": _m(_aov(net, orders)),
-        "previous_same_time_net": _m(prev_net),
-        "delta_pct": delta_pct(net, prev_net),
+        "aov": _m(_aov(net, orders)) if show_money else None,
+        "previous_same_time_net": _m(prev_net) if show_money else None,
+        "delta_pct": delta_pct(net, prev_net) if show_money else None,
         "hourly": hourly,
         "channels": [
-            {"channel": row.channel, "orders": int(row.orders or 0), "net": _m(row.net)}
+            {
+                "channel": row.channel,
+                "orders": int(row.orders or 0),
+                "net": _m(row.net) if show_money else None,
+            }
             for row in channel_rows
         ],
     }
@@ -287,14 +300,18 @@ async def _first_day(session: AsyncSession, tenant_id: uuid.UUID) -> bool:
 # ------------------------------------------------------------------- shift ---
 
 
-async def _shift(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
-    """Open shifts and their drawer cash in/out. No expected-cash figure."""
+async def _shift(session: AsyncSession, tenant_id: uuid.UUID, *, show_money: bool) -> dict:
+    """Open shifts; drawer cash in/out only under ``finance:read``.
+
+    The opening float never leaves here at all: float + in - out is the
+    expected drawer, and publishing all three legs made the blind count
+    arithmetic. Cash in/out alone cannot price the drawer.
+    """
     sessions = (
         await session.execute(
             text(
                 """
                 SELECT s.id AS id, s.opened_at AS opened_at,
-                       s.opening_float AS opening_float,
                        u.full_name AS cashier_name, r.name AS register_name
                   FROM pos_sessions s
                   JOIN pos_registers r
@@ -329,21 +346,20 @@ async def _shift(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             {"tenant_id": str(tenant_id)},
         )
     ).all()
-    cash = {row.direction: _money(row.amount) for row in cash_rows}
+    cash = {row.direction: _money(row.amount) for row in cash_rows} if show_money else {}
     return {
         "open_count": len(sessions),
         "sessions": [
             {
                 "id": str(row.id),
                 "opened_at": _iso(row.opened_at),
-                "opening_float": _m(row.opening_float),
                 "cashier_name": row.cashier_name,
                 "register_name": row.register_name,
             }
             for row in sessions
         ],
-        "cash_in": _m(cash.get("in", ZERO)),
-        "cash_out": _m(cash.get("out", ZERO)),
+        "cash_in": _m(cash.get("in", ZERO)) if show_money else None,
+        "cash_out": _m(cash.get("out", ZERO)) if show_money else None,
     }
 
 
@@ -366,6 +382,23 @@ async def _supplier_dues(
         (doc["balance"] for doc in documents if (doc.get("days_overdue") or 0) > 0),
         Decimal("0.00"),
     )
+    # "Near" is one definition on both ledgers: already overdue, or due
+    # within the next 7 merchant days. A far-future document is owed but
+    # not near, and a document with no agreed due date is neither — it
+    # is named separately instead of silently inflating "near" (the old
+    # headline added the supplier TOTAL to the customer's next-7).
+    near = sum(
+        (
+            doc["balance"]
+            for doc in documents
+            if doc["due_date"] is not None and doc["due_date"] <= business_date + timedelta(days=7)
+        ),
+        Decimal("0.00"),
+    )
+    no_due_date = sum(
+        (doc["balance"] for doc in documents if doc["due_date"] is None),
+        Decimal("0.00"),
+    )
     documents.sort(
         key=lambda doc: (
             doc["due_date"] is None,
@@ -377,6 +410,8 @@ async def _supplier_dues(
     return {
         "total": _m(aging["totals"]["total"]),
         "overdue": _m(overdue),
+        "near_total": _m(near),
+        "no_due_date_total": _m(no_due_date),
         "documents": [
             {
                 "id": str(doc["purchase_order_id"]),
@@ -426,7 +461,28 @@ async def _customer_dues(
                     WHERE tenant_id = :tenant_id AND NOT cancelled
                       AND paid_amount < amount
                       AND due_date BETWEEN CAST(:today AS date)
-                           AND CAST(:today AS date) + 7) AS due_next_7_days
+                           AND CAST(:today AS date) + 7) AS due_next_7_days,
+                  -- Owed with no installment plan (or beyond the plan):
+                  -- per customer, ledger balance minus scheduled
+                  -- remaining, positive part only. It has no due date,
+                  -- so it is not "near" — but it must be named, not
+                  -- hidden inside a near headline that excludes it.
+                  (SELECT COALESCE(SUM(GREATEST(bal - scheduled, 0)), 0) FROM (
+                       SELECT COALESCE(l.bal, 0) AS bal,
+                              COALESCE(i.scheduled, 0) AS scheduled
+                         FROM (SELECT customer_id, SUM(amount) AS bal
+                                 FROM customer_ledger
+                                WHERE tenant_id = :tenant_id
+                                GROUP BY customer_id) l
+                         LEFT JOIN (SELECT customer_id,
+                                           SUM(amount - paid_amount) AS scheduled
+                                      FROM customer_installments
+                                     WHERE tenant_id = :tenant_id AND NOT cancelled
+                                       AND paid_amount < amount
+                                     GROUP BY customer_id) i
+                           ON i.customer_id = l.customer_id
+                        WHERE l.bal > 0
+                   ) u) AS unscheduled_amount
                 """
             ),
             params,
@@ -457,6 +513,9 @@ async def _customer_dues(
         "total_owed": _m(summary.total_owed),
         "overdue_amount": _m(summary.overdue_amount),
         "due_next_7_days": _m(summary.due_next_7_days),
+        # Same "near" as the supplier ledger: overdue + next 7 days.
+        "near_total": _m(_money(summary.overdue_amount) + _money(summary.due_next_7_days)),
+        "unscheduled_amount": _m(summary.unscheduled_amount),
         "items": [
             {
                 "customer_id": str(row.customer_id),
@@ -487,6 +546,7 @@ async def _sizes(
     *,
     today_start: datetime,
     now: datetime,
+    show_money: bool,
 ) -> dict:
     """Sizes that sold in the last 7 merchant days and are low or out.
 
@@ -579,7 +639,7 @@ async def _sizes(
                 "color": _option(stock.get("options") or {}, _COLOR_KEYS),
                 "on_hand": int(stock["sellable"]),
                 "sold_7d": sold_7d,
-                "revenue_7d": _m(revenue_7d),
+                "revenue_7d": _m(revenue_7d) if show_money else None,
                 "incoming": incoming.get(variant_id, 0),
                 "status": stock["status"],
                 "_revenue": revenue_7d,
@@ -678,6 +738,7 @@ async def _timeline(
     today_start: datetime,
     now: datetime,
     include_receipts: bool,
+    show_money: bool = True,
 ) -> list[dict]:
     """Today's latest money events, newest first.
 
@@ -738,7 +799,10 @@ async def _timeline(
         {
             "at": _iso(row.at),
             "kind": row.kind,
-            "amount": _m(row.amount),
+            # A receipt amount is purchasing data (already gated with
+            # its branch); a sale/return amount is shop money and
+            # needs finance:read like the hero it feeds.
+            "amount": _m(row.amount) if (show_money or row.kind == "receipt") else None,
             "label": row.label or "",
         }
         for row in rows
@@ -780,9 +844,10 @@ async def homepage(
         prev_until=prev_until,
         now=now,
         local_now=local_now,
+        show_money=gates["money"],
     )
     first_day = await _first_day(session, tenant_id)
-    shift = await _shift(session, tenant_id) if gates["shift"] else None
+    shift = await _shift(session, tenant_id, show_money=gates["money"]) if gates["shift"] else None
 
     supplier_dues = (
         await _supplier_dues(session, tenant_id, business_date=business_date)
@@ -800,7 +865,9 @@ async def homepage(
         dues = {"supplier": supplier_dues, "customer": customer_dues}
 
     sizes = (
-        await _sizes(session, tenant_id, today_start=today_start, now=now)
+        await _sizes(
+            session, tenant_id, today_start=today_start, now=now, show_money=gates["money"]
+        )
         if gates["sizes"]
         else None
     )
@@ -811,6 +878,7 @@ async def homepage(
         today_start=today_start,
         now=now,
         include_receipts=gates["receipt_events"],
+        show_money=gates["money"],
     )
 
     return {

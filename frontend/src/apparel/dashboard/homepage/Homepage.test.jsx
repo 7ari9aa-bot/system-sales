@@ -37,7 +37,7 @@ const BUSY = {
   business_date: "2026-12-24",
   first_day: false,
   today: {
-    gross: "1410000.00",
+    gross: "1370951.00",  // net + refunded: the equation reconciles
     refunded: "86000.00",
     net: "1284951.00",
     orders: 1842,
@@ -62,7 +62,6 @@ const BUSY = {
       {
         id: "s1",
         opened_at: "2026-12-24T08:02:00Z",
-        opening_float: "5000.00",
         cashier_name: "محمود عبد الفتاح",
         register_name: "الكاشير الرئيسي",
       },
@@ -74,6 +73,8 @@ const BUSY = {
     supplier: {
       total: "294000.00",
       overdue: "0.00",
+      near_total: "294000.00",
+      no_due_date_total: "0.00",
       documents: [
         {
           id: "d1",
@@ -89,6 +90,8 @@ const BUSY = {
       total_owed: "120000.00",
       overdue_amount: "0.00",
       due_next_7_days: "86300.00",
+      near_total: "86300.00",
+      unscheduled_amount: "33700.00",
       items: [
         {
           customer_id: "c1",
@@ -174,8 +177,12 @@ describe("homepage command centre", () => {
     expect(text).toContain("1.28");
     expect(text).toContain("مليون\u00A0ج.م");
     expect(text).toContain("أقل 6% من أمس");
-    // Model equation cells: sales / returns / exchange / expenses.
-    for (const cell of ["مبيعات", "مرتجع", "استبدال", "مصروفات"]) expect(text).toContain(cell);
+    // Equation cells reconcile: sales - returns = net. Exchange is
+    // already inside those sums; expenses/drawer-out double-counted.
+    for (const cell of ["مبيعات", "مرتجع", "= الصافي"]) expect(text).toContain(cell);
+    expect(text).not.toContain("استبدال");
+    expect(text).not.toContain("مصروفات");
+    expect(text).not.toContain("عهدة الافتتاح");
     expect(text).toContain("في نفس الوقت (17:20)");
     expect(text).toContain("الوردية مفتوحة");
     expect(text).toContain("شحنة مؤكدة");
@@ -253,6 +260,56 @@ describe("homepage command centre", () => {
     expect(text).not.toContain("المساعد والتسويق");
     expect(container.querySelector(".hp-row-hero.is-single")).toBeTruthy();
     expect(text).toContain("الكاشير والقنوات اليوم");
+  });
+
+  it("without finance:read the money cards are absent, operations stay", () => {
+    const staff = structuredClone(BUSY);
+    staff.today = {
+      ...staff.today,
+      gross: null, refunded: null, net: null, aov: null,
+      previous_same_time_net: null, delta_pct: null,
+      hourly: staff.today.hourly.map((row) => ({ ...row, gross: null, refunded: null, net: null })),
+      channels: staff.today.channels.map((row) => ({ ...row, net: null })),
+    };
+    staff.shift = { ...staff.shift, cash_in: null, cash_out: null };
+    staff.dues = { supplier: null, customer: staff.dues.customer };
+    staff.incoming = null;
+    staff.sizes.rows = staff.sizes.rows.map((row) => ({ ...row, revenue_7d: null }));
+    staff.timeline = staff.timeline.map((event) => ({ ...event, amount: null }));
+    const { container } = renderView(staff, "ar", { showAssistant: false });
+    const text = container.textContent;
+    expect(text).not.toContain("صافي مبيعات اليوم");
+    expect(text).not.toContain("مبيعات اليوم بالساعة");
+    expect(text).not.toContain("1.28");
+    expect(text).not.toContain("176.2");
+    expect(text).not.toContain("تسجيل توريد");
+    // Who is on the till, sizes, channels by orders, dues by customer.
+    expect(text).toContain("الوردية والخزنة");
+    expect(text).toContain("محمود عبد الفتاح");
+    expect(text).toContain("الكاشير الرئيسي");
+    expect(text).toContain("المقاسات اللي بتتحرك");
+    expect(text).toContain("الكاشير والقنوات اليوم");
+  });
+
+  it("near dues headline is overdue + next 7 on both ledgers, dateless named", () => {
+    const dues = structuredClone(BUSY);
+    // Supplier total is far bigger than near; customer overdue exists
+    // and part is unscheduled. The headline must be 600 + 700 only.
+    dues.dues.supplier = {
+      total: "2900.00", overdue: "600.00", near_total: "600.00",
+      no_due_date_total: "300.00",
+      documents: [{ id: "d1", number: "INV-1", supplier_name: "مورد", balance: "600.00", due_date: "2026-12-20", days_overdue: 4 }],
+    };
+    dues.dues.customer = {
+      total_owed: "800.00", overdue_amount: "200.00", due_next_7_days: "500.00",
+      near_total: "700.00", unscheduled_amount: "100.00",
+      items: [{ customer_id: "c1", customer_name: "عميل", remaining: "200.00", due_date: "2026-12-22", overdue: true }],
+    };
+    const { container } = renderView(dues);
+    const text = container.textContent;
+    expect(text).toContain("القريبة = المتأخر + اللي يستحق خلال 7 أيام");
+    expect(text).toContain("من عملاء بدون خطة أو ميعاد");
+    expect(text).toContain("من العملاء: متأخر + خلال 7 أيام");
   });
 
   it("renders in English, LTR, with the same figures", () => {
@@ -388,8 +445,8 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
   it("empty dues/incoming/timeline/sizes collapse to one honest line, no filler rows", () => {
     const quiet = structuredClone(BUSY);
     quiet.dues = {
-      supplier: { total: "0.00", overdue: "0.00", documents: [] },
-      customer: { total_owed: "0.00", overdue_amount: "0.00", due_next_7_days: "0.00", items: [] },
+      supplier: { total: "0.00", overdue: "0.00", near_total: "0.00", no_due_date_total: "0.00", documents: [] },
+      customer: { total_owed: "0.00", overdue_amount: "0.00", due_next_7_days: "0.00", near_total: "0.00", unscheduled_amount: "0.00", items: [] },
     };
     quiet.incoming = { total_pieces: 0, orders: [] };
     quiet.sizes = { low: 0, out: 0, rows: [] };

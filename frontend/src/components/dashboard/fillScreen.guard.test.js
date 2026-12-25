@@ -28,18 +28,21 @@ describe("white fill-screen shell rule", () => {
     expect(layout).toContain("lg:pb-7 lg:pl-7 lg:pr-7 lg:pt-7");
   });
 
-  it("long pages scroll inside the filled screen, command pages do not", () => {
+  it("long pages scroll inside the filled screen; customers/orders do not", () => {
     expect(layout).toContain("isFillPage && !isNoScrollFill");
     expect(layout).toContain("overflow-y-auto [&>*]:min-h-full");
+    // The homepage is taller than a 1366x768 window populated: it must
+    // scroll internally or its last row clips unreachable. Only
+    // customers/orders keep the no-scroll distribution.
+    expect(layout).toContain(
+      'const isNoScrollFill = pathname === "/customers" || pathname === "/orders";',
+    );
   });
 
-  it("homepage rows distribute content instead of leaving voids", () => {
+  it("homepage cards size to content instead of stretching into voids", () => {
     const css = read("../../apparel/dashboard/homepage/homepage.css");
-    expect(css).toContain(".hp-card .hp-rows { margin-top: auto; flex: 1 1 auto; min-height: min-content; }");
-    // Rows stretch to fill but never shrink below their text — the
-    // dues/incoming bottom lines overlapped the card border live.
-    expect(css).toContain(".hp-card .hp-row { flex: 1 1 auto; min-height: min-content; }");
-    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { width: 100%; height: 100%; min-height: 88px; }");
+    expect(css).toContain(".hp-grid { display: grid; gap: 8px; align-items: start; }");
+    expect(css).toContain(".hp-chart-card .hp-chart-wrap svg { width: 100%; height: auto; }");
   });
 
   it("orders queue fills only with rows; the long detail scrolls itself", () => {

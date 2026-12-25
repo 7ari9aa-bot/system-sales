@@ -472,9 +472,10 @@ class HomepageHourOut(BaseModel):
     """One elapsed merchant-local hour of today (0..current hour)."""
 
     hour: int = Field(ge=0, le=23, description="Merchant-local hour the bucket starts at.")
-    gross: MoneyStr
-    refunded: MoneyStr
-    net: MoneyStr
+    # Money is null without finance:read; the order count stays.
+    gross: MoneyStr | None
+    refunded: MoneyStr | None
+    net: MoneyStr | None
     orders: int
 
 
@@ -483,7 +484,7 @@ class HomepageChannelOut(BaseModel):
 
     channel: str
     orders: int
-    net: MoneyStr
+    net: MoneyStr | None
 
 
 class HomepageTodayOut(BaseModel):
@@ -494,12 +495,13 @@ class HomepageTodayOut(BaseModel):
     positive. Gross/refunded/net are the analytics revenue definitions.
     """
 
-    gross: MoneyStr
-    refunded: MoneyStr
-    net: MoneyStr
+    # Shop money: null without finance:read (orders still counted).
+    gross: MoneyStr | None
+    refunded: MoneyStr | None
+    net: MoneyStr | None
     orders: int
-    aov: MoneyStr
-    previous_same_time_net: MoneyStr
+    aov: MoneyStr | None
+    previous_same_time_net: MoneyStr | None
     delta_pct: str | None = Field(
         pattern=r"^-?\d+\.\d$",
         description=(
@@ -512,21 +514,22 @@ class HomepageTodayOut(BaseModel):
 
 
 class HomepageShiftSessionOut(BaseModel):
+    # No opening_float, ever: float + cash_in - cash_out is the expected
+    # drawer, and the blind count must stay blind.
     id: str
     opened_at: IsoInstant
-    opening_float: MoneyStr
     cashier_name: str | None
     register_name: str
 
 
 class HomepageShiftOut(BaseModel):
-    """Open shifts and drawer cash crossed. No expected-cash figure, ever:
-    a blind count stays blind."""
+    """Open shifts; drawer cash crossed only under finance:read (null
+    without it). No opening float or expected-cash figure, ever."""
 
     open_count: int
     sessions: list[HomepageShiftSessionOut]
-    cash_in: MoneyStr
-    cash_out: MoneyStr
+    cash_in: MoneyStr | None
+    cash_out: MoneyStr | None
 
 
 class HomepageSupplierDocumentOut(BaseModel):
@@ -545,6 +548,12 @@ class HomepageSupplierDuesOut(BaseModel):
 
     total: MoneyStr
     overdue: MoneyStr
+    near_total: MoneyStr = Field(
+        description="Overdue + due within 7 days: the 'near dues' definition."
+    )
+    no_due_date_total: MoneyStr = Field(
+        description="Owed on documents with no agreed due date (not near, not hidden)."
+    )
     documents: list[HomepageSupplierDocumentOut]
 
 
@@ -562,6 +571,10 @@ class HomepageCustomerDuesOut(BaseModel):
     total_owed: MoneyStr
     overdue_amount: MoneyStr
     due_next_7_days: MoneyStr
+    near_total: MoneyStr = Field(description="Overdue + due within 7 days.")
+    unscheduled_amount: MoneyStr = Field(
+        description="Owed beyond any installment plan: no due date, named not hidden."
+    )
     items: list[HomepageCustomerDueOut]
 
 
@@ -584,7 +597,7 @@ class HomepageSizeOut(BaseModel):
     color: str | None
     on_hand: int
     sold_7d: int
-    revenue_7d: MoneyStr
+    revenue_7d: MoneyStr | None
     incoming: int = Field(description="Pieces still to arrive on sent/partial purchase orders.")
     status: str = Field(description="'low' or 'out', by the stock screen's rule.")
 
@@ -614,7 +627,9 @@ class HomepageIncomingOut(BaseModel):
 class HomepageTimelineEventOut(BaseModel):
     at: IsoInstant
     kind: str = Field(description="'sale', 'return' (amount signed negative) or 'receipt'.")
-    amount: MoneyStr
+    amount: MoneyStr | None = Field(
+        description="Null for sale/return without finance:read; receipts are purchasing-gated."
+    )
     label: str
 
 
@@ -622,9 +637,9 @@ class HomepageOut(BaseModel):
     """``GET /analytics/homepage`` — the command centre in one call.
 
     ``business_date`` is today in the tenant's timezone. A section is null
-    when the caller lacks the permission that section answers to (shift:
-    orders:read; supplier dues + incoming: purchasing:read or
-    inventory:write; customer dues: customers:read; sizes:
+    when the caller lacks the permission that section answers to (shop
+    money fields: finance:read; shift: orders:read; supplier dues +
+    incoming: purchasing:read; customer dues: customers:read; sizes:
     inventory:read) — null is "not yours to see", never "nothing there".
     ``first_day`` is true when the shop has never sold and has no active
     product.

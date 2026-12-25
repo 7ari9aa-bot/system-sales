@@ -131,7 +131,7 @@ button.hp-card:hover { border-color: var(--hp-line-strong); }
 .hp-delta svg { width: 16px; height: 16px; }
 .hp-delta.is-down { background: var(--hp-bad-bg); color: var(--hp-bad); }
 .hp-delta.is-up { background: var(--hp-ok-bg); color: var(--hp-ok); }
-.hp-equation { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 8px; }
+.hp-equation { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 8px; }
 @media (max-width: 640px) { .hp-equation { grid-template-columns: repeat(2, 1fr); } }
 .hp-equation > span { border: 1px solid color-mix(in srgb, var(--hp-on-accent) 28%, transparent); border-radius: 8px; padding: 6px 12px; min-width: 0; }
 .hp-equation > span > span { display: block; font-size: 12px; line-height: 18px; opacity: 0.85; }
