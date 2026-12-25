@@ -3,35 +3,24 @@
  * values are grouped from the string itself (never through float64) and
  * sums of the given totals use integer cents, so a drawer figure cannot
  * drift from the card figure beside it.
+ *
+ * Money parsing is lib/money.js (MNT-03): moneyCentsExact is the BigInt
+ * form this page needs; the Number form is moneyCents there. No second
+ * parser with the same name and different behaviour lives here any more.
  */
+
+import { centsToMoneyExact, moneyCentsExact } from "@/lib/money";
 
 export function num(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Decimal string -> integer cents (BigInt), rounding half away from zero. */
-export function moneyCents(value) {
-  const text = String(value ?? "0").trim();
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
-  if (!match) return BigInt(Math.round(num(value) * 100));
-  const [, sign, whole, frac = ""] = match;
-  let cents = BigInt(whole) * 100n + BigInt((frac + "00").slice(0, 2) || "0");
-  if (frac.length > 2 && frac[2] >= "5") cents += 1n;
-  return sign === "-" ? -cents : cents;
-}
-
-export function centsToMoney(cents) {
-  const negative = cents < 0n;
-  const abs = negative ? -cents : cents;
-  const whole = abs / 100n;
-  const frac = String(abs % 100n).padStart(2, "0");
-  return `${negative ? "-" : ""}${whole}.${frac}`;
-}
+export { centsToMoneyExact as centsToMoney };
 
 /** Sum decimal-string amounts exactly, returning a decimal string. */
 export function addMoney(values) {
-  return centsToMoney(values.reduce((sum, v) => sum + moneyCents(v), 0n));
+  return centsToMoneyExact(values.reduce((sum, v) => sum + moneyCentsExact(v), 0n));
 }
 
 const AR_CURRENCY = { EGP: "ج.م", SAR: "ر.س", AED: "د.إ", KWD: "د.ك", USD: "دولار" };
@@ -52,7 +41,7 @@ function groupInt(digits) {
  * printing raw precision no one can act on.
  */
 export function exactMoney(value, lang, currency) {
-  const [whole, frac = ""] = centsToMoney(moneyCents(value)).split(".");
+  const [whole, frac = ""] = centsToMoneyExact(moneyCentsExact(value)).split(".");
   const sign = whole.startsWith("-") ? "-" : "";
   const trimmed = frac.replace(/0+$/, "");
   const amount = `${sign}${groupInt(whole.replace("-", ""))}${trimmed ? `.${trimmed.padEnd(2, "0")}` : ""}`;

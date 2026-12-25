@@ -63,6 +63,6 @@ describe("WhatsApp differences fixes (2026-12-25 comparison)", () => {
     expect(out).toContain('data-testid="emoji-tab-gif"');
     expect(out).toContain('data-testid="emoji-tab-stickers"');
     expect(out).toContain("grid-cols-12");
-    expect(out).toContain("560px");
+    expect(out).toContain("500px"); // compact panel (#550); was 560px before
   });
 });

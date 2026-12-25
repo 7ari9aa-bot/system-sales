@@ -47,7 +47,6 @@ import {
   isCounterSale,
   isPickup,
   isRefundablePayment,
-  itemsSummaryText,
   localizeHistoryNote,
   mayHandleOrderMoney,
   mayReadPii,
@@ -56,7 +55,6 @@ import {
   moneyCents,
   nextAction,
   parseItemVariant,
-  placeLabel,
   returnableQuantity,
   queueCsv,
   refundableCents,
@@ -64,9 +62,10 @@ import {
   shipBlockers,
   stageForOrder,
 } from "@/lib/ordersAction";
-import { whatsappHref } from "@/lib/phoneLinks";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
+import { Badge, QueueEmpty, QueueRow, btnGhost, focusRing, label, secondary, statusTone } from "./orders/OrdersQueue";
+import { PrintableSection } from "./orders/OrdersPrint";
 
 /**
  * «الطلبات»: the apparel order workflow, page-within-page.
@@ -92,21 +91,6 @@ import { cn } from "@/lib/utils";
 
 const PAGE_LIMIT = 50;
 
-// Queue-head hints exactly as the approved model.
-const STAGE_HINTS = {
-  confirm: ["اتصل أو ابعت واتساب", "Call or send WhatsApp"],
-  pick: ["اجمع القطع من الرف", "Pick the pieces from the shelf"],
-  ship: ["استلام من الفرع أو مندوب", "Branch pickup or courier"],
-  cod: ["اتحصّل ولسه ما اتورّدش", "Collected, not yet settled"],
-  problem: ["رفض، عنوان، RTO", "Refusal, address, RTO"],
-  all: ["كل الطلبات، الأحدث أولًا", "Every order, newest first"],
-};
-
-function label(pair, isAr, raw) {
-  if (pair) return isAr ? pair[0] : pair[1];
-  return raw || "—";
-}
-
 /** Error state is {headline, detail}: localized headline first, the
  * server's own (English) words secondary — never English alone. */
 function ErrorText({ error }) {
@@ -124,18 +108,12 @@ function ErrorText({ error }) {
   );
 }
 
-const focusRing =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 const btnPrimary = cn(
   "inline-flex h-9 items-center justify-center gap-2 rounded-[8px] bg-primary px-4 text-[14px] font-semibold leading-[22px] text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
   focusRing,
 );
 const btnAccent = cn(
   "inline-flex h-9 items-center justify-center gap-2 rounded-[8px] bg-primary px-4 text-[14px] font-semibold leading-[22px] text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
-  focusRing,
-);
-const btnGhost = cn(
-  "inline-flex h-9 items-center justify-center gap-2 rounded-[8px] border border-input bg-card px-4 text-[14px] font-semibold leading-[22px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50",
   focusRing,
 );
 const btnDanger = cn(
@@ -148,55 +126,6 @@ const inputClass = cn(
 );
 const fieldLabel = "block text-[12px] font-semibold leading-[18px] text-muted-foreground";
 const sectionTitle = "text-[16px] font-semibold leading-6 text-foreground";
-const secondary = "text-[12px] leading-[18px] text-muted-foreground";
-
-const BADGE_TONES = {
-  neutral: "bg-muted text-muted-foreground",
-  accent: "bg-accent-soft text-primary",
-  warning: "bg-warning-soft text-warning",
-  success: "bg-success-soft text-success",
-  danger: "bg-destructive/10 text-destructive",
-};
-
-function Badge({ tone = "neutral", children }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 text-[12px] font-semibold leading-5",
-        BADGE_TONES[tone] || BADGE_TONES.neutral,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-function statusTone(status) {
-  if (status === "pending" || status === "processing") return "warning";
-  if (status === "shipped" || status === "confirmed") return "accent";
-  if (status === "delivered" || status === "completed") return "success";
-  if (status === "cancelled" || status === "returned" || status === "refunded") return "danger";
-  return "neutral";
-}
-
-/** The one badge a queue row earns, as in the approved model: how the
- * order leaves / where its cash is — never its status, which the stage
- * rail already says. Fully-paid delivery orders earn no badge. */
-function rowBadge(order, isAr, stageId) {
-  if (isCounterSale(order)) return { tone: "neutral", text: label(CHANNEL_LABELS.pos, isAr) };
-  if (moneyCents(order.refund_due) > 0) {
-    return { tone: "danger", text: isAr ? "استرداد مستحق" : "Refund due" };
-  }
-  if (stageId === "problem" || ["returned", "refunded", "cancelled"].includes(order.status)) {
-    return { tone: "danger", text: isAr ? "مشكلة" : "Problem" };
-  }
-  if (moneyCents(order.cod_awaiting_settlement) > 0) {
-    return { tone: "warning", text: isAr ? "COD لم يُورَّد" : "COD not settled" };
-  }
-  if (isPickup(order)) return { tone: "accent", text: isAr ? "استلام فرع" : "Branch pickup" };
-  if (moneyCents(order.remaining) > 0) return { tone: "neutral", text: "COD" };
-  return null;
-}
 
 export default function Orders() {
   const { lang } = useI18n();
@@ -862,8 +791,9 @@ export default function Orders() {
                     ? isAr
                       ? "أكّد من محادثة العميل في الرسائل — الرقم والعنوان محجوبين عن حسابك"
                       : "Confirm from the customer conversation in the inbox — phone and address are withheld from your account"
-                    : STAGE_HINTS[stage.id]?.[isAr ? 0 : 1] ||
-                      (isAr ? stage.hintAr : stage.hintEn)}
+                    : isAr
+                      ? stage.hintAr
+                      : stage.hintEn}
                 </span>
                 {/* The server's COD-awaiting total, displayed — it was
                     fetched with the stage counts and never shown, so
@@ -957,167 +887,6 @@ export default function Orders() {
     </div>
   );
 }
-
-function QueueEmpty({ isAr, stage, query, firstDay, onClearSearch, counts, onSelectStage }) {
-  // Compact centred message only. The stage rail above is the
-  // workflow; repeating it as cards (and workflow filler cards)
-  // under the empty state was duplication HAMED rejected
-  // 2026-12-25.
-  const allCount = Number(counts?.all || 0);
-  let title;
-  let body;
-  let action = null;
-  if (query) {
-    title = isAr ? "مفيش طلبات مطابقة للبحث" : "No orders match this search";
-    body = isAr
-      ? `لا نتيجة عن «${query}» في مرحلة ${stage.labelAr}. جرّب رقم أو اسم أو موبايل تاني، أو ابحث في «الكل».`
-      : `Nothing for “${query}” in ${stage.labelEn}. Try another number, name or phone, or search in All.`;
-    action = (
-      <button type="button" onClick={onClearSearch} className={cn(btnGhost, "mt-4")}>
-        {isAr ? "مسح البحث" : "Clear search"}
-      </button>
-    );
-  } else if (firstDay) {
-    title = isAr ? "لسه مفيش طلبات" : "No orders yet";
-    body = isAr
-      ? "أول طلب هيظهر هنا في مرحلة «بانتظار التأكيد» أول ما يوصل من قناة مربوطة، أو لما تسجّله من محادثة في الرسائل."
-      : "Your first order will appear here under Awaiting confirmation as soon as it arrives from a connected channel, or when you create it from a conversation in the inbox.";
-    action = (
-      <Link to="/inbox" className={cn(btnGhost, "mt-4")}>
-        {isAr ? "فتح الرسائل" : "Open the inbox"}
-      </Link>
-    );
-  } else {
-    title = isAr ? `مفيش طلبات في «${stage.labelAr}»` : `Nothing in ${stage.labelEn}`;
-    body = isAr
-      ? `${stage.hintAr}. لما طلب يوصل المرحلة دي هيظهر هنا، الأقدم أولًا.`
-      : `${stage.hintEn}. When an order reaches this stage it will appear here, oldest first.`;
-    if (allCount > 0 && stage.id !== "all") {
-      action = (
-        <button type="button" onClick={() => onSelectStage?.("all")} className={cn(btnGhost, "mt-4")}>
-          {isAr ? `عرض كل الطلبات (${allCount})` : `View all orders (${allCount})`}
-        </button>
-      );
-    }
-  }
-  return (
-    <div data-testid="orders-queue-empty" className="px-4 py-6 sm:px-6">
-      <div className="mx-auto max-w-md text-center">
-        <p className="text-[16px] font-semibold leading-6">{title}</p>
-        <p className={cn(secondary, "mx-auto mt-2")}>{body}</p>
-        {action}
-      </div>
-    </div>
-  );
-}
-
-const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onOpen }) {
-  const badge = rowBadge(order, isAr, stageId);
-  const age = ageInfo(order.created_at, isAr, new Date(), stageId);
-  const pieces = order.pieces_count ?? order.items_count;
-  const money = (value) => formatCurrency(Number(value), false, order.currency);
-  const itemsText = itemsSummaryText(order.items_summary);
-  // Confirmation is a contact step: the row itself carries the WhatsApp
-  // action when the server sent a phone (it only does with pii:read),
-  // instead of forcing staff into every detail to start the call.
-  const wa = stageId === "confirm" ? whatsappHref(order.customer_phone) : null;
-  return (
-    <li className="flex items-stretch [content-visibility:auto] [contain-intrinsic-size:auto_76px]">
-      <button
-        type="button"
-        onClick={() => onOpen(order.id)}
-        data-testid={`order-row-${order.number}`}
-        className={cn(
-          "block min-w-0 flex-1 px-4 py-4 text-start transition-colors hover:bg-muted/50 sm:px-6",
-          focusRing,
-        )}
-      >
-        {/* Model row, two lines: customer + badge + amount, then
-            pieces · place · age. Phone, order number, channel and
-            status live in the detail, not in the queue. */}
-        <span className="flex items-baseline gap-2">
-          <span className="min-w-0 truncate text-[16px] font-semibold leading-6">
-            <bdi>{order.customer_name || order.number}</bdi>
-          </span>
-          {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
-          <span className="ms-auto shrink-0 text-[16px] font-bold leading-6 tabular-nums [unicode-bidi:normal]">
-            <bdi>{money(order.grand_total)}</bdi>
-          </span>
-        </span>
-        {itemsText && (
-          <span
-            data-testid={`order-row-items-${order.number}`}
-            className="mt-0.5 block truncate text-[13px] leading-5 text-foreground/80"
-            title={itemsText}
-          >
-            <bdi>{itemsText}</bdi>
-            {Number(order.items_count) > (order.items_summary?.length || 0) && (
-              <span className="text-muted-foreground">
-                {" "}+{Number(order.items_count) - (order.items_summary?.length || 0)}
-              </span>
-            )}
-          </span>
-        )}
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
-          {pieces !== undefined && pieces !== null && (
-            <span>
-              {pieces} {isAr ? "قطعة" : "pieces"} ·
-            </span>
-          )}
-          <span>{placeLabel(order, isAr)}</span>
-          {age.text && (
-            <span className={cn("font-semibold", age.late && "text-destructive")}>
-              {age.text}
-            </span>
-          )}
-          {isCounterSale(order) && (
-            <span>· {isAr ? "لا إجراء مطلوب" : "No action needed"}</span>
-          )}
-          {/* The money this row still needs, in the row — a COD queue
-              that hides remaining/awaiting sends staff into every
-              order to learn whether it needs action. */}
-          {!isCounterSale(order) && moneyCents(order.refund_due) > 0 && (
-            <span className="font-semibold text-destructive">
-              · {isAr ? "استرداد مستحق" : "Refund due"}{" "}
-              <bdi className="tabular-nums">{money(order.refund_due)}</bdi>
-            </span>
-          )}
-          {!isCounterSale(order) &&
-            moneyCents(order.cod_awaiting_settlement) > 0 && (
-              <span className="font-semibold text-warning">
-                · {isAr ? "مع المندوب" : "With courier"}{" "}
-                <bdi className="tabular-nums">{money(order.cod_awaiting_settlement)}</bdi>
-              </span>
-            )}
-          {!isCounterSale(order) &&
-            moneyCents(order.remaining) > 0 &&
-            !["cancelled", "returned", "refunded"].includes(order.status) && (
-              <span>
-                · {isAr ? "متبقي" : "Remaining"}{" "}
-                <bdi className="tabular-nums">{money(order.remaining)}</bdi>
-              </span>
-            )}
-        </span>
-      </button>
-      {wa && (
-        <a
-          href={wa}
-          target="_blank"
-          rel="noreferrer"
-          data-testid={`order-row-whatsapp-${order.number}`}
-          title={isAr ? "تأكيد واتساب مع العميل" : "Confirm with the customer on WhatsApp"}
-          aria-label={isAr ? `واتساب ${order.customer_name || order.number}` : `WhatsApp ${order.customer_name || order.number}`}
-          className={cn(
-            "grid w-12 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary",
-            focusRing,
-          )}
-        >
-          <MessageCircle className="h-5 w-5" aria-hidden="true" />
-        </a>
-      )}
-    </li>
-  );
-});
 
 /* ------------------------------------------------------------------ */
 /* Order detail: a full page inside the page, never a drawer.          */
@@ -4032,153 +3801,6 @@ function MessagePreviewDialog({ order, isAr, moneyText, onClose }) {
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-/**
- * Print-only section: the loaded queue, a picking list, or a COD
- * label — whichever was asked for, honestly labelled as loaded/shown.
- */
-function PrintableSection({ kind, isAr, stage, rows, detail }) {
-  if (!kind) return null;
-  const money = (value, currency) => formatCurrency(Number(value), false, currency);
-  return (
-    <div className="hidden print:block" aria-hidden="true">
-      {kind === "queue" && (
-        <div>
-          <h1 className="text-[20px] font-bold leading-[28px]">
-            {isAr ? "الطلبات" : "Orders"} · {isAr ? stage.labelAr : stage.labelEn}
-          </h1>
-          <p className={secondary}>
-            {isAr
-              ? `الطلبات المحمّلة المعروضة فقط (${rows.length}) — ليست بالضرورة كل المرحلة.`
-              : `Loaded orders shown only (${rows.length}) — not necessarily the whole stage.`}
-          </p>
-          <table className="mt-3 w-full border-collapse text-[14px] leading-[22px]">
-            <thead>
-              <tr className="border-b border-border text-start">
-                <th className="py-2 pe-3 text-start font-semibold">{isAr ? "الطلب" : "Order"}</th>
-                <th className="py-2 pe-3 text-start font-semibold">{isAr ? "العميل" : "Customer"}</th>
-                <th className="py-2 pe-3 text-start font-semibold">{isAr ? "القطع" : "Pieces"}</th>
-                <th className="py-2 pe-3 text-start font-semibold">{isAr ? "الحالة" : "Status"}</th>
-                <th className="py-2 text-end font-semibold">{isAr ? "الإجمالي" : "Total"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-b border-border">
-                  <td className="py-2 pe-3 tabular-nums">{row.number}</td>
-                  <td className="py-2 pe-3">{row.customer_name || "—"}</td>
-                  <td className="py-2 pe-3 tabular-nums">{row.pieces_count ?? "—"}</td>
-                  <td className="py-2 pe-3">{label(STATUS_LABELS[row.status], isAr, row.status)}</td>
-                  <td className="py-2 text-end tabular-nums">
-                    {money(row.grand_total, row.currency)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {(kind === "picking" || kind === "label" || kind === "invoice") && detail?.order && (
-        <div>
-          <h1 className="text-[20px] font-bold leading-[28px]">
-            {kind === "picking"
-              ? isAr
-                ? "قائمة تجهيز"
-                : "Picking list"
-              : kind === "invoice"
-                ? isAr
-                  ? "فاتورة طلب"
-                  : "Order invoice"
-                : isAr
-                  ? "ملصق COD"
-                  : "COD label"}{" "}
-            · {detail.order.number}
-          </h1>
-          <p className="mt-1 text-[14px] leading-[22px]">
-            {detail.order.customer_name || "—"}
-            {detail.order.customer_phone ? ` · ${detail.order.customer_phone}` : ""}
-          </p>
-          {kind === "label" && (
-            <>
-              <p className="mt-1 text-[14px] leading-[22px]">
-                {addressFields(detail.order.shipping_address, isAr)
-                  .map((row) => `${row.label}: ${row.value}`)
-                  .join(" · ") || (isAr ? "العنوان غير ظاهر" : "Address not shown")}
-              </p>
-              <p className="mt-3 text-[24px] font-bold leading-8 tabular-nums">
-                {isAr ? "المطلوب عند التسليم: " : "Due on delivery: "}
-                {money(
-                  detail.order.remaining ??
-                    centsMoney(
-                      Math.max(
-                        moneyCents(detail.order.grand_total) -
-                          moneyCents(detail.order.net_collected),
-                        0,
-                      ),
-                    ),
-                  detail.order.currency,
-                )}
-              </p>
-            </>
-          )}
-          {kind === "invoice" && (
-            <>
-              <table className="mt-3 w-full border-collapse text-[14px] leading-[22px]">
-                <tbody>
-                  {(detail.order.items || []).map((item) => {
-                    const variant = parseItemVariant(item);
-                    return (
-                      <tr key={item.id} className="border-b border-border">
-                        <td className="py-2 pe-3 font-semibold">{variant.name}</td>
-                        <td className="py-2 pe-3">{variant.variant || "—"}</td>
-                        <td className="py-2 pe-3 tabular-nums">{item.quantity}×</td>
-                        <td className="py-2 pe-3 tabular-nums">{money(item.unit_price, detail.order.currency)}</td>
-                        <td className="py-2 text-end tabular-nums">{money(item.total, detail.order.currency)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <p className="mt-3 text-[16px] font-bold leading-6 tabular-nums">
-                {isAr ? "الإجمالي: " : "Total: "}
-                {money(detail.order.grand_total, detail.order.currency)}
-                {moneyCents(detail.order.discount_total ?? detail.order.discount) !== 0 &&
-                  ` · ${isAr ? "بعد خصم" : "after discount"} ${money(detail.order.discount_total ?? detail.order.discount, detail.order.currency)}`}
-                {!detail.order.channel?.includes("pos") && moneyCents(detail.order.shipping_total ?? detail.order.shipping) !== 0 &&
-                  ` · ${isAr ? "منه شحن" : "incl. shipping"} ${money(detail.order.shipping_total ?? detail.order.shipping, detail.order.currency)}`}
-              </p>
-              <p className="mt-1 text-[14px] leading-[22px] tabular-nums">
-                {isAr ? "وصل المحل: " : "Received in shop: "}
-                {money(detail.order.received_in_shop ?? detail.order.net_collected ?? "0", detail.order.currency)}
-                {" · "}
-                {isAr ? "المتبقي: " : "Remaining: "}
-                {money(detail.order.remaining ?? "0", detail.order.currency)}
-              </p>
-            </>
-          )}
-          {kind === "picking" && (
-            <table className="mt-3 w-full border-collapse text-[14px] leading-[22px]">
-              <tbody>
-                {(detail.order.items || []).map((item) => {
-                  const variant = parseItemVariant(item);
-                  return (
-                    <tr key={item.id} className="border-b border-border">
-                      <td className="py-2 pe-3">☐</td>
-                      <td className="py-2 pe-3 font-semibold">{variant.name}</td>
-                      <td className="py-2 pe-3">{variant.variant || "—"}</td>
-                      <td className="py-2 pe-3 tabular-nums">{item.sku || "—"}</td>
-                      <td className="py-2 text-end tabular-nums">{item.quantity}×</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
     </div>
   );
 }

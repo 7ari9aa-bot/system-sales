@@ -9,7 +9,7 @@ Start the local services and backend first, following the repository root [READM
 Then run the frontend:
 
 ```bash
-npm ci
+npm ci          # Node 22 (see .nvmrc — the version CI runs)
 npm run dev
 ```
 
@@ -32,6 +32,7 @@ Do not put API credentials, Supabase keys, or service-role values in `VITE_*` va
 ```bash
 npm run check:headers
 npm run lint
+npm test        # unit/guard tests (Vitest, src/**/*.test.{js,jsx})
 npm run build
 npm run test:e2e
 ```

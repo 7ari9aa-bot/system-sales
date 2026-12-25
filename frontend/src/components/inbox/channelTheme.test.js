@@ -33,8 +33,10 @@ describe("channel variables", () => {
     }
   });
   it("inbox core holds no literal colours", () => {
+    // A colour literal lives in a string (class/style); a bare #559 in a
+    // comment is a PR number, not a colour — the old regex failed on those.
     for (const src of ["src/components/inbox/ChannelChat.jsx", "src/pages/inbox/InboxWorkspace.jsx", "src/lib/channels.js"]) {
-      expect(read(src), src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(read(src), src).not.toMatch(/["'`][^"'`\n]*#[0-9a-fA-F]{3,8}\b/);
     }
   });
 });

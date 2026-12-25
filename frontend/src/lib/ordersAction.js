@@ -10,7 +10,11 @@
  * still owed.
  */
 
-// The workflow itself, in the order work moves through the shop. The
+import { centsMoney, moneyCents } from "./money";
+
+// The workflow itself, in the order work moves through the shop. Stage
+// labels AND hints live only here (the page once kept a second hint list
+// with different wording — one vocabulary, one place). The
 // server owns which orders sit in which stage; this list only names
 // them. "all" is the archive view and the only stage that may contain a
 // counter sale (channel "pos", already handed over and paid at the
@@ -20,36 +24,36 @@ export const ORDER_STAGES = [
     id: "confirm",
     labelAr: "بانتظار التأكيد",
     labelEn: "Awaiting confirmation",
-    hintAr: "اتصل بالعميل أو ابعت له واتساب",
-    hintEn: "Call the customer or message them",
+    hintAr: "اتصل أو ابعت واتساب",
+    hintEn: "Call or send WhatsApp",
   },
   {
     id: "pick",
     labelAr: "التجهيز والتغليف",
     labelEn: "Picking & packing",
-    hintAr: "اجمع القطع من الرف بالمقاس واللون",
-    hintEn: "Pick the pieces by size and colour",
+    hintAr: "اجمع القطع من الرف",
+    hintEn: "Pick the pieces from the shelf",
   },
   {
     id: "ship",
     labelAr: "جاهز للخروج",
     labelEn: "Ready to leave",
-    hintAr: "استلام من الفرع أو تسليم لشركة الشحن",
-    hintEn: "Branch pickup or courier handover",
+    hintAr: "استلام من الفرع أو مندوب",
+    hintEn: "Branch pickup or courier",
   },
   {
     id: "cod",
     labelAr: "بره المحل · COD",
     labelEn: "Out of shop · COD",
-    hintAr: "نقد عند العميل أو عند شركة الشحن",
-    hintEn: "Cash with the customer or the courier",
+    hintAr: "اتحصّل ولسه ما اتورّدش",
+    hintEn: "Collected, not yet settled",
   },
   {
     id: "problem",
     labelAr: "مشاكل ومرتجع شحن",
     labelEn: "Problems & shipping returns",
-    hintAr: "رفض عند الباب، عنوان ناقص، طرد راجع",
-    hintEn: "Refused at the door, bad address, parcel coming back",
+    hintAr: "رفض، عنوان، RTO",
+    hintEn: "Refusal, address, RTO",
   },
   {
     id: "all",
@@ -135,21 +139,12 @@ export const SHIPMENT_ACTIONS = {
   failed: [],
 };
 
-/** Decimal string -> integer cents. Invalid input is 0, never NaN money. */
-export function moneyCents(value) {
-  const text = String(value ?? "").trim();
-  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(text);
-  if (!match) return 0;
-  const cents = Number(match[2]) * 100 + Number((match[3] || "").padEnd(2, "0"));
-  return match[1] === "-" ? -cents : cents;
-}
-
-/** Integer cents -> the Decimal string the API expects. */
-export function centsMoney(cents) {
-  const sign = cents < 0 ? "-" : "";
-  const abs = Math.abs(Math.trunc(cents));
-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
-}
+// Money parsing lives in lib/money.js — one behaviour for orders and the
+// homepage (MNT-03). Re-exported here because the page and its tests import
+// the workflow rules from this module. Note the one deliberate change:
+// a sub-cent amount now rounds half away from zero instead of reading as
+// 0; typed input is still capped at two decimals by cappedAmount below.
+export { centsMoney, moneyCents };
 
 /**
  * Validate a typed amount against a cap, in cents. Returns the Decimal

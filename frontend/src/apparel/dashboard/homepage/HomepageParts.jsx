@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { abbrevNumber, hourLabel, num } from "./format";
+import { useI18n, useT } from "@/lib/i18n";
 
 /** Card shell: the whole card is one button opening its drawer. */
 export function Card({ icon: Icon, title, detail, problem, className = "", onOpen, children, label }) {
@@ -268,5 +269,41 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
         })}
       </svg>
     </span>
+  );
+}
+
+export function HomepageSkeleton() {
+  const t = useT();
+  const { lang } = useI18n();
+  return (
+    <div
+      dir={lang !== "en" ? "rtl" : "ltr"}
+      className="hp"
+      role="status"
+      aria-busy="true"
+      aria-label={t("home.command.loading")}
+      data-testid="homepage-skeleton"
+    >
+      <div className="hp-skeleton" style={{ width: "38%" }} />
+      <div className="hp-status">
+        <div className="hp-skeleton" />
+        <div className="hp-skeleton" />
+      </div>
+      <section className="hp-grid hp-row-hero">
+        <div className="hp-skeleton" style={{ minHeight: 148 }} />
+        <div className="hp-skeleton" style={{ minHeight: 148 }} />
+      </section>
+      <div className="hp-skeleton" style={{ minHeight: 168 }} />
+      <section className="hp-grid hp-row-3">
+        <div className="hp-skeleton" style={{ minHeight: 180 }} />
+        <div className="hp-skeleton" style={{ minHeight: 180 }} />
+        <div className="hp-skeleton" style={{ minHeight: 180 }} />
+      </section>
+      <section className="hp-grid hp-row-3">
+        <div className="hp-skeleton" style={{ minHeight: 180 }} />
+        <div className="hp-skeleton" style={{ minHeight: 180 }} />
+        <div className="hp-skeleton" style={{ minHeight: 180 }} />
+      </section>
+    </div>
   );
 }

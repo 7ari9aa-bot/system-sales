@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 // useT()/useOptionalT() return the translator function itself.
 // `const { t } = useT()` destructures a function, leaving t undefined and
 // crashing the page on first render (production /cashier/sales, 2026-12-09).
-test("no component destructures useT/useOptionalT", () => {
+test("i18n hook shape: no component destructures useT/useOptionalT", () => {
   const root = join(process.cwd(), "src");
   const offenders = [];
   const walk = (dir) => {

@@ -434,6 +434,13 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # financial router -> applications.dependencies, authority -> decisions).
 # Re-measured. No new cycle.
 BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 383
+# Measured at the ceiling on 2026-12-25 (after PR #576): total == baseline,
+# zero headroom — the next cross-module edge fails CI by design. Pay-down
+# priorities, largest edges first (same measurement): ai->analytics 20,
+# customers->platform 13, platform->identity 13, voice->ai 13,
+# ai->conversations 11. Reducing any of these (read-model/public.py door
+# instead of direct imports) is worth more than shaving single edges.
+# Any report quoting a different total must name its commit.
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

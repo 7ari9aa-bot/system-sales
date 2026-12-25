@@ -34,8 +34,10 @@ import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import AssignmentMenu from "@/components/inbox/AssignmentMenu";
 import ConversationNotesPanel from "@/components/inbox/ConversationNotesPanel";
 import { InboxToolsRow } from "@/components/inbox/InboxTools";
-import { assigneeLabel } from "@/lib/inboxAssignment";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
+import { formatDuration, formatWhatsAppDay, getMessageDayKey, headerContextLine } from "./channelChatFormat";
+
+export { formatDuration, formatWhatsAppDay };
 
 // The six emoji Messenger's reaction picker offers, in its order. The Send API refuses any other,
 // so the picker offers exactly these.
@@ -84,50 +86,9 @@ import { formatCurrency } from "@/lib/regional";
 import { isAwayFromBottom, unreadSince } from "./whatsapp/scrollState";
 import { ChevronDownIcon } from "./whatsapp/icons";
 import MessageStatus from "./whatsapp/MessageStatus";
+import { CloseConversationButton } from "./CloseConversationButton";
 
-/**
- * Close (resolve) this conversation, or reopen it. FIHRIST's own action, so
- * it sits with assignment/notes — never inside a platform's own header.
- * Closing asks first: it stops staff replies on the thread until reopened.
- * Nothing is sent to the customer either way.
- */
-export function CloseConversationButton({ conversation, lang = "ar", busy = false, onToggle }) {
-  const closed = conversation?.backendStatus === "closed";
-  const isAr = lang === "ar";
-  return (
-    <button
-      type="button"
-      data-testid="conversation-close-toggle"
-      data-action={closed ? "reopen" : "close"}
-      disabled={busy}
-      title={
-        closed
-          ? isAr
-            ? "إعادة فتح المحادثة للرد عليها من جديد"
-            : "Reopen this conversation to reply on it again"
-          : isAr
-            ? "إغلاق المحادثة باعتبارها منتهية — مش هيتبعت حاجة للعميل"
-            : "Close this conversation as resolved — nothing is sent to the customer"
-      }
-      onClick={() => {
-        if (
-          !closed &&
-          !window.confirm(
-            isAr
-              ? "إغلاق المحادثة دي باعتبارها منتهية؟ مش هتقدر تبعت عليها لحد ما تعيد فتحها، ومش هيتبعت أي حاجة للعميل."
-              : "Close this conversation as resolved? You will not be able to reply on it until you reopen it, and nothing is sent to the customer.",
-          )
-        ) {
-          return;
-        }
-        void onToggle?.(conversation);
-      }}
-      className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {closed ? (isAr ? "إعادة فتح المحادثة" : "Reopen conversation") : isAr ? "إغلاق المحادثة" : "Close conversation"}
-    </button>
-  );
-}
+export { CloseConversationButton };
 
 export default function ChannelChat({
   channel,
@@ -2220,14 +2181,6 @@ function Bubble({ m, showSeen = false, showSent = false, messengerRow = null, in
   );
 }
 
-// Voice Note Player inside message bubble
-/** Format seconds as m:ss — the length the audio element actually reports. */
-export function formatDuration(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "";
-  const total = Math.round(seconds);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-}
-
 /**
  * A voice note, played for real.
  *
@@ -2356,29 +2309,6 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
     </div>
   );
 }
-function getMessageDayKey(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-}
-
-export function formatWhatsAppDay(iso, lang, _t) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const diff = (today.getTime() - target.getTime()) / 86400000;
-  if (diff === 0) return lang === "ar" ? "اليوم" : "Today";
-  if (diff === 1) return lang === "ar" ? "أمس" : "Yesterday";
-  // WhatsApp Web: a weekday name for the last week, then a plain dd/mm/yyyy.
-  if (diff > 1 && diff < 7) return date.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "long" });
-  const dd = String(date.getDate()).padStart(2, "0");
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  return `${dd}/${mm}/${date.getFullYear()}`;
-}
-
 // B-10: every channel composer is a growing textarea — a long Arabic
 // message stays visible, Shift+Enter breaks the line, Enter sends.
 function AutoTextarea({ value, onChange, onSubmit, dir, placeholder, ariaLabel, disabled, className }) {
@@ -2409,28 +2339,6 @@ function AutoTextarea({ value, onChange, onSubmit, dir, placeholder, ariaLabel, 
       className={cn("no-scrollbar max-h-[120px] resize-none overflow-y-auto", className)}
     />
   );
-}
-
-// B-14: the header subtitle is operational context from real fields —
-// status, assignment, SLA clock, handle/phone — never a channel cliché
-// ("bot" for every Telegram customer, B-01).
-function headerContextLine(conversation, channel, lang, t, assignees = [], currentUserId = null) {
-  const ar = lang === "ar";
-  const parts = [];
-  if (conversation.handle) parts.push(conversation.handle);
-  else if (conversation.phone) parts.push(conversation.phone);
-  parts.push(t(`inbox.status.${conversation.status}`, conversation.status));
-  parts.push(assigneeLabel(assignees, conversation.assigneeUserId, currentUserId, lang));
-  if (conversation.slaMinutesRemaining != null && conversation.slaStatus !== "resolved") {
-    const minutes = conversation.slaMinutesRemaining;
-    parts.push(
-      minutes < 0
-        ? (ar ? `تجاوزت مهلة الرد بـ${Math.abs(minutes)} د` : `SLA breached by ${Math.abs(minutes)}m`)
-        : (ar ? `مهلة الرد: ${minutes} د` : `Reply SLA: ${minutes}m`),
-    );
-  }
-  if (!parts.length) return channel.name;
-  return parts.join(" · ");
 }
 
 // B-11: Telegram/WebChat bubbles render the same message kinds WhatsApp
