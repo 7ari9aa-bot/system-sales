@@ -251,11 +251,26 @@ class MessengerAdapter(ChannelAdapter):
         mid = message.get("mid")
         text = message.get("text")
         reply_to = (message.get("reply_to") or {}).get("mid")
+        # A tap on a quick-reply chip comes back as a text message carrying the
+        # chip's payload; dropping it lost WHICH button the customer pressed
+        # when two chips share a title. A sticker sent from the sticker picker
+        # carries sticker_id beside the attachment.
+        quick_reply = (
+            message.get("quick_reply") if isinstance(message.get("quick_reply"), dict) else None
+        )
+        sticker_id = message.get("sticker_id")
         attachments = [a for a in (message.get("attachments") or []) if isinstance(a, dict)]
         if not attachments:
-            return [
-                self._build(sender, recipient, payload, mid, text, None, None, "text", reply_to)
-            ]
+            built = self._build(sender, recipient, payload, mid, text, None, None, "text", reply_to)
+            extra = {}
+            if quick_reply and quick_reply.get("payload") is not None:
+                extra["quick_reply_payload"] = str(quick_reply["payload"])[:255]
+            if sticker_id is not None:
+                extra["sticker_id"] = str(sticker_id)[:64]
+                built.content_type = "sticker"
+            if extra:
+                built.raw = {**payload, "_messenger": extra}
+            return [built]
 
         # One event can carry several attachments (an album). Each becomes its own message so none
         # is lost: the first keeps the provider id and the caption, the rest get a stable suffixed
@@ -265,22 +280,38 @@ class MessengerAdapter(ChannelAdapter):
         for index, att in enumerate(attachments):
             att_type = att.get("type", "")
             content_type = type_map.get(att_type, "unsupported")
-            media_url = (att.get("payload") or {}).get("url")
+            att_payload = att.get("payload") or {}
+            media_url = att_payload.get("url")
+            body = text if index == 0 else None
+            extra = {}
             if att_type == "location":
                 content_type = "location"
-            out.append(
-                self._build(
-                    sender,
-                    recipient,
-                    payload,
-                    mid if index == 0 or not mid else f"{mid}#{index}",
-                    text if index == 0 else None,
-                    media_url,
-                    content_type if media_url else None,
-                    content_type,
-                    reply_to,
-                )
+                coords = att_payload.get("coordinates") or {}
+                lat, lng = coords.get("lat"), coords.get("long", coords.get("lng"))
+                if lat is not None and lng is not None:
+                    # Coordinates were thrown away: the thread showed an empty
+                    # location bubble with nowhere to go.
+                    extra["location"] = {"latitude": lat, "longitude": lng}
+                    body = body or f"{lat},{lng}"
+            if att_type == "image" and sticker_id is not None:
+                content_type = "sticker"
+                extra["sticker_id"] = str(sticker_id)[:64]
+            if quick_reply and quick_reply.get("payload") is not None:
+                extra["quick_reply_payload"] = str(quick_reply["payload"])[:255]
+            built = self._build(
+                sender,
+                recipient,
+                payload,
+                mid if index == 0 or not mid else f"{mid}#{index}",
+                body,
+                media_url,
+                content_type if media_url else None,
+                content_type,
+                reply_to,
             )
+            if extra:
+                built.raw = {**payload, "_messenger": extra}
+            out.append(built)
         return out
 
     def _build(
@@ -390,6 +421,102 @@ class MessengerAdapter(ChannelAdapter):
             conversation_ref=str(recipient.get("id", "")),
             raw=payload,
         )
+
+    def parse_optins(self, payload: dict) -> list[dict]:
+        """A ``messaging_optins`` event: the customer opted in on a Meta surface.
+
+        Same shape Instagram parses (Messenger's own): ref/payload/type/title,
+        and for the retired recurring flow a token whose VALUE is a credential
+        and is never carried forward — only that one was present and its expiry.
+        Recorded in the consent ledger as service messages, never manufactured
+        into marketing consent.
+        """
+        out: list[dict] = []
+        for event in self._messaging_events(payload):
+            optin = event.get("optin")
+            if not isinstance(optin, dict):
+                continue
+            customer_ref = str((event.get("sender") or {}).get("id", ""))
+            if not customer_ref:
+                continue
+            out.append(
+                {
+                    "customer_ref": customer_ref,
+                    "ref": optin.get("ref"),
+                    "payload": optin.get("payload"),
+                    "type": optin.get("type"),
+                    "title": optin.get("title"),
+                    "has_notification_token": bool(optin.get("notification_messages_token")),
+                    "token_expiry_timestamp": optin.get("token_expiry_timestamp"),
+                    "timestamp": event.get("timestamp"),
+                }
+            )
+        return out
+
+    def parse_feedback(self, payload: dict) -> list[dict]:
+        """A ``messaging_feedback`` event: the CUSTOMER_FEEDBACK rating came back.
+
+        Meta sends ``feedback`` with the score and, when the customer wrote
+        one, free text. Only checked fields leave here.
+        """
+        out: list[dict] = []
+        for event in self._messaging_events(payload):
+            feedback = event.get("feedback")
+            if not isinstance(feedback, dict):
+                continue
+            customer_ref = str((event.get("sender") or {}).get("id", ""))
+            if not customer_ref:
+                continue
+            rating = feedback.get("rating", feedback.get("score"))
+            out.append(
+                {
+                    "customer_ref": customer_ref,
+                    "rating": rating,
+                    "feedback_text": (
+                        str(feedback["feedback_text"])[:1000]
+                        if feedback.get("feedback_text")
+                        else None
+                    ),
+                    "feedback_id": feedback.get("id") or feedback.get("feedback_id"),
+                    "timestamp": event.get("timestamp"),
+                }
+            )
+        return out
+
+    def parse_label_events(self, payload: dict) -> list[dict]:
+        """``inbox_labels``: a label was added to / removed from a person in
+        Meta's inbox. Our labels UI reads Meta live; the event is surfaced so
+        the subscription is provably alive instead of silently dropped."""
+        out: list[dict] = []
+        for entry in payload.get("entry", []) or []:
+            if not isinstance(entry, dict):
+                continue
+            for change in entry.get("changes", []) or []:
+                if not isinstance(change, dict) or change.get("field") != "inbox_labels":
+                    continue
+                value = change.get("value") or {}
+                label = value.get("label") or {}
+                out.append(
+                    {
+                        "action": value.get("action"),
+                        "label_id": label.get("id"),
+                        "label_name": label.get("name"),
+                        "customer_ref": str((value.get("user") or {}).get("id", "")),
+                    }
+                )
+            for event in entry.get("messaging", []) or []:
+                if isinstance(event, dict) and isinstance(event.get("inbox_labels"), dict):
+                    data = event["inbox_labels"]
+                    label = data.get("label") or {}
+                    out.append(
+                        {
+                            "action": data.get("action"),
+                            "label_id": label.get("id"),
+                            "label_name": label.get("name"),
+                            "customer_ref": str((event.get("sender") or {}).get("id", "")),
+                        }
+                    )
+        return out
 
     def parse_handovers(self, payload: dict) -> list[dict]:
         """Thread-control events: pass / take / request, and Meta Business AI hand-offs.
@@ -642,6 +769,42 @@ class MessengerAdapter(ChannelAdapter):
                     "Messenger only accepts its own six reaction emoji",
                 )
             return
+        # A utility template (the post-window path) must name itself; a
+        # CUSTOMER_FEEDBACK template must carry its questions; a generic/button
+        # template must carry elements/buttons Meta will accept. Refusing here
+        # names the rule instead of spending a call Meta rejects opaquely.
+        utility = meta.get("utility_template")
+        if utility is not None:
+            if not isinstance(utility, dict) or not str(utility.get("name") or "").strip():
+                raise MessengerLimitError(
+                    "utility_template_name", "a utility message needs its template name"
+                )
+            return
+        feedback = meta.get("customer_feedback")
+        if feedback is not None:
+            questions = (feedback or {}).get("questions") if isinstance(feedback, dict) else None
+            if not questions:
+                raise MessengerLimitError(
+                    "feedback_questions", "a customer-feedback message needs its questions"
+                )
+            return
+        generic = meta.get("generic_template")
+        if generic is not None:
+            elements = (generic or {}).get("elements") if isinstance(generic, dict) else None
+            if not elements or len(elements) > 10:
+                raise MessengerLimitError(
+                    "generic_elements", "a generic template needs 1-10 elements"
+                )
+            for element in elements:
+                if not str((element or {}).get("title") or "").strip():
+                    raise MessengerLimitError(
+                        "generic_element_title", "every generic element needs a title"
+                    )
+                if len((element or {}).get("buttons") or []) > 3:
+                    raise MessengerLimitError(
+                        "generic_element_buttons", "at most 3 buttons per generic element"
+                    )
+            return
         quick = meta.get("quick_replies") or []
         if quick:
             if not (message.body or "").strip():
@@ -712,6 +875,89 @@ class MessengerAdapter(ChannelAdapter):
                         "payload": {"message_id": reaction_target},
                     }
                 )
+        elif (message.meta or {}).get("utility_template"):
+            # Utility messages: the approved-template path that reaches the
+            # customer AFTER the 24h/7d windows (order/shipping/account
+            # notices). messaging_type UTILITY with the template name, its
+            # reviewed language and body parameters — never free text dressed
+            # as a template.
+            utility = message.meta["utility_template"]
+            template: dict[str, Any] = {
+                "name": str(utility["name"]).strip(),
+                "language": {"code": str(utility.get("language") or "ar")},
+            }
+            params = utility.get("parameters") or []
+            if params:
+                template["components"] = [
+                    {
+                        "type": "body",
+                        "parameters": [{"type": "text", "text": str(value)} for value in params],
+                    }
+                ]
+            payloads.append(
+                {
+                    "recipient": recipient,
+                    "messaging_type": "UTILITY",
+                    "message": {"template": template},
+                }
+            )
+        elif (message.meta or {}).get("customer_feedback"):
+            feedback = message.meta["customer_feedback"]
+            payloads.append(
+                {
+                    "recipient": recipient,
+                    "message": {
+                        "attachment": {
+                            "type": "template",
+                            "payload": {
+                                "template_type": "customer_feedback",
+                                "title": feedback.get("title") or "قيّم تجربتك",
+                                "subtitle": feedback.get("subtitle") or "",
+                                "button_title": feedback.get("button_title") or "قيّم",
+                                "feedback_screens": [
+                                    {
+                                        "questions": feedback["questions"],
+                                    }
+                                ],
+                                "business_privacy": {"url": feedback.get("privacy_url") or ""},
+                                "expires_in_days": int(feedback.get("expires_in_days") or 7),
+                            },
+                        }
+                    },
+                }
+            )
+        elif (message.meta or {}).get("generic_template"):
+            payloads.append(
+                {
+                    "recipient": recipient,
+                    "message": {
+                        "attachment": {
+                            "type": "template",
+                            "payload": {
+                                "template_type": "generic",
+                                "elements": message.meta["generic_template"]["elements"],
+                            },
+                        }
+                    },
+                }
+            )
+        elif (message.meta or {}).get("attachment_id"):
+            # A reusable attachment Meta already holds: send by id, no re-upload.
+            kind = attachment_type(message.meta.get("media_type"))
+            payloads.append(
+                {
+                    "recipient": recipient,
+                    "message": {
+                        "attachment": {
+                            "type": kind,
+                            "payload": {"attachment_id": str(message.meta["attachment_id"])},
+                        }
+                    },
+                }
+            )
+            if message.body:
+                for chunk in _split_text(message.body, 2000):
+                    payloads.append({"recipient": recipient, "message": {"text": chunk}})
         elif message.template_name:
             payloads.append(
                 {

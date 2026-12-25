@@ -38,6 +38,8 @@ export const CAPABILITY_LABELS = {
   reactions: ["التفاعلات", "Reactions"],
   profile_settings: ["إعدادات صفحة المراسلة", "Messenger profile settings"],
   inbox_labels: ["تصنيفات المحادثات", "Inbox labels"],
+  utility_messages: ["رسائل خدمة خارج النافذة (Utility)", "Utility messages outside the window"],
+  customer_feedback: ["تقييم العميل للمحادثة", "Customer feedback"],
   conversation_history: ["قراءة المحادثات السابقة", "Earlier conversations"],
   marketing_optin: ["موافقة الرسائل التسويقية", "Marketing message opt-in"],
   posts: ["المنشورات", "Posts"],

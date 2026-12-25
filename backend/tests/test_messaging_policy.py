@@ -40,11 +40,14 @@ def test_channels_with_a_window_are_regulated() -> None:
     for channel in ("whatsapp", "messenger", "instagram"):
         policy = policy_for(channel)
         assert policy.window_hours == 24, channel
-    # Only WhatsApp templates bypass the window; Messenger/Instagram generic
-    # templates do not, so they must not claim a template flow.
+    # WhatsApp templates and Messenger UTILITY templates bypass the window
+    # (category-gated in evaluate); Instagram/Facebook generic templates do
+    # not, so they must not claim a template flow.
     assert policy_for("whatsapp").supports_templates is True
     assert policy_for("whatsapp").template_provider == "whatsapp"
-    for channel in ("messenger", "instagram", "facebook"):
+    assert policy_for("messenger").supports_templates is True
+    assert policy_for("messenger").template_provider == "messenger"
+    for channel in ("instagram", "facebook"):
         assert policy_for(channel).supports_templates is False, channel
 
 

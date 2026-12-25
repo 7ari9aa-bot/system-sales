@@ -1528,6 +1528,7 @@ async def send_read_signal(
         ctx.tenant_id,
         conversation,
         typing=body.typing,
+        typing_off=body.typing_off,
         load_channel_config=lambda: _channel_access.channel_credentials_config(
             ctx.session, ctx.tenant_id, conversation.channel
         ),

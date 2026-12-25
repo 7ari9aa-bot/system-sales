@@ -121,7 +121,11 @@ _MESSENGER_SUBSCRIBED_FIELDS = (
     _BASE_SUBSCRIBED_FIELDS
     + ",message_reactions,"
     + _HUMAN_INBOX_SUBSCRIBED_FIELDS
-    + ",messaging_policy_enforcement,standby"
+    # messaging_optins: a customer opting in on a Meta surface (consent ledger).
+    # messaging_feedback: the CUSTOMER_FEEDBACK rating coming back.
+    # inbox_labels: a label added/removed in Meta's inbox, so our copy is not stale.
+    # All three were parsed-or-promised but never subscribed, so they could never arrive.
+    + ",messaging_policy_enforcement,standby,messaging_optins,messaging_feedback,inbox_labels"
 )
 _FACEBOOK_SUBSCRIBED_FIELDS = "feed,mention"
 _SUBSCRIBED_FIELDS = {

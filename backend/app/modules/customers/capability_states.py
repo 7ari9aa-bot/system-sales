@@ -121,26 +121,48 @@ _CAPABILITIES: dict[str, tuple[dict[str, Any], ...]] = {
             "fields": (),
             "live_fields": (),
         },
-        {"key": "inbox_labels", "scopes": ("pages_messaging",), "fields": (), "live_fields": ()},
+        {
+            "key": "inbox_labels",
+            "scopes": ("pages_messaging",),
+            "fields": ("inbox_labels",),
+            "live_fields": (),
+            "quiet_when_idle": True,
+        },
+        {
+            "key": "utility_messages",
+            "scopes": ("pages_messaging",),
+            "fields": (),
+            "live_fields": (),
+        },
+        {
+            "key": "customer_feedback",
+            "scopes": ("pages_messaging",),
+            "fields": ("messaging_feedback",),
+            "live_fields": (),
+            "quiet_when_idle": True,
+        },
         {
             "key": "conversation_history",
             "scopes": ("pages_messaging",),
             "fields": (),
             "live_fields": (),
         },
-        # Measured on Meta's own page: Marketing Messages (Recurring Notifications) is deprecated
-        # on 10 Feb 2026 and its successor API is closed to new integrations. Building an opt-in
-        # flow now would ship a button Meta refuses, so the state says whose limit this is.
+        # The FREE recurring-notifications opt-in died 2026-02-10; the PAID Marketing
+        # Messages API exists but needs its own permission/activation we have not
+        # requested. Saying "unsupported" blamed Meta for our missing request; the
+        # honest state is not_requested. Opt-ins Meta does deliver (messaging_optins)
+        # are recorded in the consent ledger as service messages, never marketing.
         {
             "key": "marketing_optin",
             "scopes": (),
-            "fields": (),
+            "fields": ("messaging_optins",),
             "live_fields": (),
-            "blocked": UNSUPPORTED_BY_API,
+            "quiet_when_idle": True,
+            "blocked": NOT_REQUESTED,
             "blocked_reason": (
-                "Meta deprecated Marketing Messages (Recurring Notifications) on 2026-02-10, "
-                "and the replacement Marketing Messages API is limited to existing partners; "
-                "no new opt-in flow can be created"
+                "Paid Marketing Messages need a separate Meta permission/activation "
+                "that has not been requested for this app; the free recurring-"
+                "notifications opt-in was deprecated on 2026-02-10"
             ),
         },
     ),

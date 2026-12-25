@@ -83,6 +83,7 @@ class ReadSignalService:
         conversation,
         *,
         typing: bool,
+        typing_off: bool = False,
         load_channel_config: Callable[[], Awaitable[dict | None]] | None = None,
     ) -> ReadSignalResult:
         """``load_channel_config`` fetches the connected WhatsApp channel's ready-to-use settings
@@ -103,6 +104,7 @@ class ReadSignalService:
                 conversation,
                 channel=conversation.channel,
                 typing=typing,
+                typing_off=typing_off,
                 load_channel_config=load_channel_config,
             )
         provider_id = await ReadSignalService.latest_inbound_provider_id(
@@ -135,6 +137,7 @@ class ReadSignalService:
         *,
         channel: str,
         typing: bool,
+        typing_off: bool = False,
         load_channel_config: Callable[[], Awaitable[dict | None]] | None,
     ) -> ReadSignalResult:
         """Instagram and Messenger: ``mark_seen`` when a chat is opened, ``typing_on`` while the
@@ -157,6 +160,10 @@ class ReadSignalService:
             return ReadSignalResult(False, "no_customer")
         credentials = ProviderCredentials(config=channel_config)
         try:
+            if typing_off:
+                # Stopping is its own signal; mark_seen again would be noise.
+                await adapter.send_sender_action(credentials, customer_ref, "typing_off")
+                return ReadSignalResult(True)
             await adapter.send_sender_action(credentials, customer_ref, "mark_seen")
             if typing:
                 await adapter.send_sender_action(credentials, customer_ref, "typing_on")

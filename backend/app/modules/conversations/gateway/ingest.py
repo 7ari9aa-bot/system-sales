@@ -276,6 +276,27 @@ class IngestService:
         )
         if standby:
             provider_metadata = {**(provider_metadata or {}), "standby": True}
+        # Messenger extras the adapter preserved (quick-reply payload, sticker
+        # id, location coordinates): kept in provider_metadata, checked, so the
+        # thread/agent can see WHICH chip was tapped and where the pin is.
+        raw_extra = message.raw.get("_messenger") if isinstance(message.raw, dict) else None
+        if isinstance(raw_extra, dict):
+            kept = {}
+            if isinstance(raw_extra.get("quick_reply_payload"), str):
+                kept["quick_reply_payload"] = raw_extra["quick_reply_payload"][:255]
+            if isinstance(raw_extra.get("sticker_id"), str):
+                kept["sticker_id"] = raw_extra["sticker_id"][:64]
+            loc = raw_extra.get("location")
+            if isinstance(loc, dict) and loc.get("latitude") is not None and loc.get("longitude") is not None:
+                try:
+                    kept["location"] = {
+                        "latitude": float(loc["latitude"]),
+                        "longitude": float(loc["longitude"]),
+                    }
+                except (TypeError, ValueError):
+                    pass
+            if kept:
+                provider_metadata = {**(provider_metadata or {}), **kept}
         referral = cls._referral_details(message)
         if referral:
             # Meta extends the messaging window to 7 days for a conversation that began from a
@@ -1707,6 +1728,55 @@ class IngestService:
         return recorded
 
     @staticmethod
+    async def apply_feedback(
+        session: AsyncSession, tenant_id: uuid.UUID, channel: str, feedback: list[dict]
+    ) -> int:
+        """``messaging_feedback``: keep the customer's rating on their conversation.
+
+        One inbound row per feedback event, content_type ``feedback``, body the
+        score in words, provider_metadata the checked facts. sender_type
+        ``system`` so no agent/SLA/consent path treats a rating as a message
+        the customer typed. Deduped on a derived channel_message_id.
+        """
+        from app.modules.conversations.service import ConversationService
+
+        recorded = 0
+        for item in feedback:
+            customer_ref = str(item.get("customer_ref") or "")
+            if not customer_ref:
+                continue
+            customer = await CustomerService.get_or_create_by_identity(
+                session, tenant_id, channel=channel, external_id=customer_ref, name=None
+            )
+            conversation = await ConversationService.get_or_create(
+                session, tenant_id, customer_id=customer.id, channel=channel
+            )
+            rating = item.get("rating")
+            body = f"تقييم العميل: {rating}" if rating is not None else "تقييم العميل"
+            if item.get("feedback_text"):
+                body = f"{body} — {str(item['feedback_text'])[:500]}"
+            stamp = item.get("timestamp") or ""
+            await ConversationService.add_message(
+                session,
+                tenant_id,
+                conversation_id=conversation.id,
+                direction="inbound",
+                sender_type="system",
+                body=body,
+                content_type="feedback",
+                channel_message_id=f"feedback:{customer_ref}:{stamp}:{rating}",
+                provider_metadata={
+                    "customer_feedback": {
+                        k: item.get(k)
+                        for k in ("rating", "feedback_text", "feedback_id", "timestamp")
+                        if item.get(k) is not None
+                    }
+                },
+            )
+            recorded += 1
+        return recorded
+
+    @staticmethod
     async def apply_handover(
         session: AsyncSession, tenant_id: uuid.UUID, channel: str, handover: dict
     ) -> bool:
@@ -1945,6 +2015,36 @@ class IngestService:
                         tenant_id,
                         channel,
                         recorded,
+                    )
+            # messaging_feedback: the CUSTOMER_FEEDBACK rating came back. Stored as
+            # an inbound system-flavoured row on the conversation (deduped by its
+            # own id) so staff see the score in the thread, never as customer chatter
+            # that wakes the agent.
+            parse_feedback = getattr(adapter, "parse_feedback", None)
+            if callable(parse_feedback):
+                feedback = parse_feedback(payload)
+                if feedback:
+                    recorded = await IngestService.apply_feedback(
+                        session, tenant_id, channel, feedback
+                    )
+                    logger.info(
+                        "webhook.feedback_recorded tenant=%s channel=%s recorded=%s",
+                        tenant_id,
+                        channel,
+                        recorded,
+                    )
+            # inbox_labels: a label changed in Meta's own inbox. Our labels UI reads
+            # Meta live, so the event only needs recording for diagnostics — silently
+            # dropping it made a stale subscription look healthy.
+            parse_labels = getattr(adapter, "parse_label_events", None)
+            if callable(parse_labels):
+                label_events = parse_labels(payload)
+                if label_events:
+                    logger.info(
+                        "webhook.label_events tenant=%s channel=%s events=%s",
+                        tenant_id,
+                        channel,
+                        len(label_events),
                     )
             # A template's review state changed. The event is only a signal: our copy is brought
             # up to date from Meta itself, never written from what the event says, so a forged or

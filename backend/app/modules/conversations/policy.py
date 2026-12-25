@@ -63,11 +63,12 @@ class ChannelMessagingPolicy:
 # anywhere else in the codebase is how these rules silently drift apart.
 CHANNEL_POLICIES: dict[str, ChannelMessagingPolicy] = {
     "whatsapp": ChannelMessagingPolicy("whatsapp", 24, True, "whatsapp"),
-    # Messenger generic/button templates do NOT bypass the 24h window (only
-    # utility/marketing templates do, and that send path does not exist here),
-    # so claiming a template flow sent owners into a send Meta refuses.
-    # Outside 24h the honest paths are the HUMAN_AGENT window and the ad window.
-    "messenger": ChannelMessagingPolicy("messenger", 24, False, None, 168, 168),
+    # Messenger generic/button templates do NOT bypass the 24h window, but an
+    # approved UTILITY template does (order/shipping/account notices) — that
+    # send path now exists, gated to category UTILITY in evaluate() below.
+    # Marketing templates stay refused here: they belong to the paid Marketing
+    # Messages API + consent gate, not this transactional door.
+    "messenger": ChannelMessagingPolicy("messenger", 24, True, "messenger", 168, 168),
     "facebook": ChannelMessagingPolicy("facebook", 24, False, None, 168, 168),
     "instagram": ChannelMessagingPolicy("instagram", 24, False, None, 168, 168),
     "telegram": ChannelMessagingPolicy("telegram", None, False, None),
@@ -137,6 +138,7 @@ class MessagingPolicyService:
         template_name: str | None = None,
         template_approved: bool = False,
         template_provider: str | None = None,
+        template_category: str | None = None,
         sender_type: str | None = None,
         now: datetime | None = None,
     ) -> OutboundDecision:
@@ -232,6 +234,18 @@ class MessagingPolicyService:
                 window_expires_at=expires,
                 template_name=template_name,
             )
+        if policy.channel == "messenger" and (template_category or "").upper() != "UTILITY":
+            return OutboundDecision(
+                allowed=False,
+                reason=(
+                    "only an approved UTILITY template reaches a Messenger customer "
+                    "outside the window; marketing needs the paid Marketing Messages "
+                    "API and the customer's marketing consent"
+                ),
+                requires_template=True,
+                window_expires_at=expires,
+                template_name=template_name,
+            )
         if template_provider and template_provider != policy.template_provider:
             return OutboundDecision(
                 allowed=False,
@@ -290,6 +304,7 @@ class MessagingPolicyService:
             template_name=template_name,
             template_approved=bool(template and template.status == "approved"),
             template_provider=template.provider if template else None,
+            template_category=template.category if template else None,
             sender_type=sender_type,
             now=now,
         )

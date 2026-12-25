@@ -94,7 +94,8 @@ def test_messenger_standby_events_are_parsed():
 
 
 def test_policy_honesty_outside_window():
-    assert policy_for("messenger").supports_templates is False
+    # Messenger utility templates bypass the window since 2026-12-25.
+    assert policy_for("messenger").supports_templates is True
     assert policy_for("instagram").supports_templates is False
     assert policy_for("whatsapp").supports_templates is True
 

@@ -118,11 +118,13 @@ async def test_unsupported_provider_fails_the_same_way_as_before() -> None:
 
 
 def test_facebook_messaging_policy_mirrors_messenger() -> None:
-    """A Facebook page has Meta's 24h window; no template bypass (honest policy)."""
+    """A Facebook page has Meta's 24h window; Messenger alone gained the
+    UTILITY-template bypass, Facebook did not (honest policy)."""
     fb = policy_for("facebook")
     ms = policy_for("messenger")
     assert fb.window_hours == ms.window_hours == 24
-    assert fb.supports_templates is ms.supports_templates is False
+    assert fb.supports_templates is False
+    assert ms.supports_templates is True
 
 
 def test_the_webhook_route_accepts_facebook() -> None:
