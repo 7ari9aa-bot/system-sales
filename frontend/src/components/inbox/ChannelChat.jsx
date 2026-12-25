@@ -34,6 +34,7 @@ import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import AssignmentMenu from "@/components/inbox/AssignmentMenu";
 import ConversationNotesPanel from "@/components/inbox/ConversationNotesPanel";
 import { InboxToolsRow } from "@/components/inbox/InboxTools";
+import { ConfirmDialog, useConfirm } from "@/components/inbox/ConfirmDialog";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 import { formatDuration, formatWhatsAppDay, getMessageDayKey, headerContextLine } from "./channelChatFormat";
 
@@ -138,10 +139,9 @@ export default function ChannelChat({
   const [text, setText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  // FIHRIST business tools are not part of any platform surface: on
-  // Instagram they stay off the main surface behind one honest toggle;
-  // elsewhere the strip is one slim row. Functions stay fully wired.
+  // Business tools: off Instagram's main surface behind one toggle.
   const [bizToolsOpen, setBizToolsOpen] = useState(null);
+  const [confirmDialog, askConfirm] = useConfirm(lang);
   const showBizTools = bizToolsOpen ?? channel?.id !== "instagram";
   const [searchQuery, setSearchQuery] = useState("");
   const [themePickerOpen, setThemePickerOpen] = useState(false);
@@ -226,13 +226,12 @@ export default function ChannelChat({
       setWebchatNotice(e?.message || (lang === "ar" ? "تعذر إرسال طلب التقييم" : "Could not send the rating request"));
     }
   }
-  async function toggleWebchatBlock() {
+  function toggleWebchatBlock() {
     if (!conversation?.id) return;
     const blocked = !webchatPresence.blocked;
-    const question = blocked
-      ? (lang === "ar" ? "حظر هذا الزائر من محادثة الموقع؟" : "Block this visitor from website chat?")
-      : (lang === "ar" ? "فك حظر هذا الزائر؟" : "Unblock this visitor?");
-    if (!window.confirm(question)) return;
+    const question = blocked ? (lang === "ar" ? "حظر هذا الزائر من محادثة الموقع؟" : "Block this visitor from website chat?") : (lang === "ar" ? "فك حظر هذا الزائر؟" : "Unblock this visitor?");
+    askConfirm(question, () => void doToggleWebchatBlock(blocked)); }
+  async function doToggleWebchatBlock(blocked) {
     setWebchatNotice("");
     try {
       const row = await api(`/conversations/${conversation.id}/webchat-block`, { method: "POST", body: { blocked } });
@@ -291,13 +290,12 @@ export default function ChannelChat({
     }
   }
 
-  async function toggleBuyBlock(block) {
+  function toggleBuyBlock(block) {
     if (!waCustomerId) return;
     // A purchase block only: messages keep flowing, and the confirm says so.
-    const question = block
-      ? (lang === "ar" ? "منع هذا العميل من الشراء؟ لا يؤثر ذلك على الرسائل." : "Block purchases for this customer? Messages are not affected.")
-      : (lang === "ar" ? "السماح لهذا العميل بالشراء مجددًا؟" : "Allow purchases for this customer again?");
-    if (!window.confirm(question)) return;
+    const question = block ? (lang === "ar" ? "منع هذا العميل من الشراء؟ لا يؤثر ذلك على الرسائل." : "Block purchases for this customer? Messages are not affected.") : (lang === "ar" ? "السماح لهذا العميل بالشراء مجددًا؟" : "Allow purchases for this customer again?");
+    askConfirm(question, () => void doToggleBuyBlock(block)); }
+  async function doToggleBuyBlock(block) {
     setActionError("");
     try {
       const saved = await api(`/customers/${waCustomerId}/${block ? "block" : "unblock"}`, { method: "POST" });
@@ -553,6 +551,7 @@ export default function ChannelChat({
       className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pr-[340px]") : isInstagram ? cn("rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]", contactDrawerOpen && "lg:pr-[340px]") : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
       style={isApp ? undefined : { background: th.chatBg }}
     >
+      <ConfirmDialog {...confirmDialog} />
       {isWhatsApp ? (
         <ChatHeader
           conversation={conversation}
@@ -779,7 +778,7 @@ export default function ChannelChat({
       )}
 
       {!isWhatsApp && showBizTools && (
-        <div data-testid="biz-tools-strip" className="inbox-menu-in no-scrollbar flex shrink-0 flex-nowrap items-center justify-start gap-1.5 overflow-x-auto border-b border-border/60 bg-card px-3 py-1 [&>*]:shrink-0">
+        <div data-testid="biz-tools-strip" className="inbox-menu-in flex shrink-0 flex-wrap items-center justify-start gap-1.5 border-b border-border/60 bg-card px-3 py-1">
           {isInstagram && (
             <>
               <AssignmentMenu
@@ -1233,7 +1232,7 @@ export default function ChannelChat({
               <button
                 type="button"
                 disabled={pendingDecision}
-                onClick={() => { if (window.confirm(lang === "ar" ? "اعتماد هذا الإجراء وتنفيذه؟" : "Approve and run this action?")) onApprove?.(conversation.id); }}
+                onClick={() => askConfirm(lang === "ar" ? "اعتماد هذا الإجراء وتنفيذه؟" : "Approve and run this action?", () => onApprove?.(conversation.id))}
                 className="h-8 px-3 rounded-lg text-[12px] font-medium text-white"
                 style={{ background: "var(--ch-approve)" }}
               >
@@ -1242,7 +1241,7 @@ export default function ChannelChat({
               <button
                 type="button"
                 disabled={pendingDecision}
-                onClick={() => { if (window.confirm(lang === "ar" ? "رفض هذا الإجراء؟" : "Reject this action?")) onDecline?.(conversation.id); }}
+                onClick={() => askConfirm(lang === "ar" ? "رفض هذا الإجراء؟" : "Reject this action?", () => onDecline?.(conversation.id))}
                 className="h-8 px-3 rounded-lg text-[12px] font-medium"
                 style={{ background: isApp ? "hsl(var(--surface))" : "var(--ch-generic-surface)", border: "1px solid var(--ch-generic-border)" }}
               >
@@ -1456,7 +1455,7 @@ export default function ChannelChat({
                 <button
                   type="button"
                   data-testid="ig-send-heart"
-                  onClick={() => { if (window.confirm(lang === "ar" ? "إرسال قلب لهذا العميل؟" : "Send a heart to this customer?")) void onSend?.(conversation.id, "", { heart: true }); }}
+                  onClick={() => askConfirm(lang === "ar" ? "إرسال قلب لهذا العميل؟" : "Send a heart to this customer?", () => void onSend?.(conversation.id, "", { heart: true }))}
                   disabled={sending}
                   aria-label={lang === "ar" ? "إرسال قلب" : "Send a heart"}
                   title={lang === "ar" ? "إرسال قلب" : "Send a heart"}
@@ -1625,7 +1624,7 @@ export default function ChannelChat({
               // Messenger keeps a thumbs-up in the send slot while the box is empty.
               <button
                 type="button"
-                onClick={() => { if (window.confirm(lang === "ar" ? "إرسال إعجاب لهذا العميل؟" : "Send a like to this customer?")) void submitMessage("👍"); }}
+                onClick={() => askConfirm(lang === "ar" ? "إرسال إعجاب لهذا العميل؟" : "Send a like to this customer?", () => void submitMessage("👍"))}
                 disabled={sending}
                 aria-label={lang === "ar" ? "إرسال إعجاب" : "Send a like"}
                 title={lang === "ar" ? "إرسال إعجاب" : "Send a like"}

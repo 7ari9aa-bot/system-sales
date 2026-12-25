@@ -52,7 +52,7 @@ export default function Customers() {
   const [sortBy, setSortBy] = useState("ltv_desc");
   // ONE list DOM, not two (see useIsNarrow): render only the surface
   // the viewport actually shows.
-  const isNarrow = useIsNarrow();
+  const isNarrow = useIsNarrow("(max-width: 1023px)"); // table needs ~1180px; cards below lg
   const seed = () => peekCache("/customers?limit=50&segment=all&sort=ltv_desc");
   const [customers, setCustomers] = useState(() => seed()?.items ?? null);
   const [summary, setSummary] = useState(() => seed()?.summary ?? null);
@@ -390,6 +390,11 @@ export default function Customers() {
       </span>
     );
   }
+  function lastItemText(customer) {
+    const item = customer.last_item;
+    if (!item?.title) return null;
+    return [item.title, item.color, item.size].filter(Boolean).join(" · ");
+  }
   function channelsCell(customer) {
     const channels = customer.channels || [];
     if (!channels.length) return <span className="text-muted-foreground">{isAr ? "المحل" : "In store"}</span>;
@@ -415,33 +420,7 @@ export default function Customers() {
       }[serverStatus];
       if (known) return <Badge tone={known[0]}>{known[1]}</Badge>;
     }
-    // Same definitions as the at_risk/lapsed segments server-side, so the
-    // badge and the chip that filters to it always agree.
-    const lastPurchase = customer.last_purchase_at ? Date.parse(customer.last_purchase_at) : NaN;
-    const daysSincePurchase = Number.isNaN(lastPurchase)
-      ? null
-      : (Date.now() - lastPurchase) / 86400000;
-    if (daysSincePurchase != null && customer.orders_count >= 1 && daysSincePurchase >= 120) {
-      return <Badge tone="muted">{isAr ? "منقطع" : "Lapsed"}</Badge>;
-    }
-    if (
-      daysSincePurchase != null &&
-      customer.orders_count >= 2 &&
-      daysSincePurchase >= 45 &&
-      daysSincePurchase < 120
-    ) {
-      return <Badge tone="warning">{isAr ? "معرض للانقطاع" : "At risk"}</Badge>;
-    }
-    // "Regular" is the loyal segment's definition (3+ orders, bought
-    // within 90 days) — the badge must not hand it to a customer who
-    // never bought, or the chip and the row disagree about the person.
-    if (!customer.orders_count || daysSincePurchase == null) {
-      return <Badge tone="muted">{isAr ? "لسه ما اشتراش" : "No purchase yet"}</Badge>;
-    }
-    if (customer.orders_count >= 3 && daysSincePurchase <= 90) {
-      return <Badge tone="success">{isAr ? "منتظم" : "Regular"}</Badge>;
-    }
-    return <Badge tone="neutral">{isAr ? "عميل" : "Customer"}</Badge>;
+    return null; // no server status: never recompute a second definition
   }
 
   function rowActions(customer) {
@@ -682,7 +661,9 @@ export default function Customers() {
             // table keeps its card frame.
             isFirstDay || isSearchEmpty || isFilteredEmpty
               ? "shrink-0"
-              : "min-h-[240px] flex-1 overflow-hidden rounded-xl border border-border bg-card",
+              : isNarrow
+                ? "max-h-full shrink overflow-hidden rounded-xl border border-border bg-card"
+                : "min-h-[240px] flex-1 overflow-hidden rounded-xl border border-border bg-card",
             loading && customers !== null && "opacity-60",
           )}
         >
@@ -794,6 +775,11 @@ export default function Customers() {
                       </span>
                       <span className="shrink-0 text-end">{statusCell(customer)}</span>
                     </button>
+                    {lastItemText(customer) && (
+                      <p className="truncate text-[12px] text-muted-foreground" title={lastItemText(customer)}>
+                        {isAr ? "آخر قطعة: " : "Last item: "}{lastItemText(customer)}
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
                       <span>{sizesCell(customer)}</span>
                       <span>{channelsCell(customer)}</span>
@@ -888,6 +874,11 @@ export default function Customers() {
                           {customer.last_purchase_at
                             ? formatArabicDate(customer.last_purchase_at, isAr)
                             : "—"}
+                          {lastItemText(customer) && (
+                            <span className="block truncate text-[12px] leading-[18px] text-muted-foreground" title={lastItemText(customer)}>
+                              {lastItemText(customer)}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-end font-semibold tabular-nums">
                           {formatCurrency(Number(customer.lifetime_value || 0))}

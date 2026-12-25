@@ -16,7 +16,6 @@ afterEach(() => {
 
 describe("CloseConversationButton", () => {
   test("closing needs the confirmation, then toggles once", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const onToggle = vi.fn();
     const conversation = { id: "c1", backendStatus: "open" };
     render(<CloseConversationButton conversation={conversation} lang="ar" onToggle={onToggle} />);
@@ -25,17 +24,16 @@ describe("CloseConversationButton", () => {
     expect(button.dataset.action).toBe("close");
 
     fireEvent.click(button);
-    expect(confirm).toHaveBeenCalled();
+    // In-app dialog, not window.confirm.
+    expect(screen.getByTestId("inbox-confirm-dialog")).toBeTruthy();
     expect(onToggle).not.toHaveBeenCalled();
 
-    confirm.mockReturnValue(true);
-    fireEvent.click(button);
+    fireEvent.click(screen.getByTestId("inbox-confirm-accept"));
     expect(onToggle).toHaveBeenCalledTimes(1);
     expect(onToggle).toHaveBeenCalledWith(conversation);
   });
 
   test("a closed conversation offers reopen, with no confirmation", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const onToggle = vi.fn();
     render(
       <CloseConversationButton
@@ -48,7 +46,7 @@ describe("CloseConversationButton", () => {
     expect(button.textContent).toContain("Reopen conversation");
     expect(button.dataset.action).toBe("reopen");
     fireEvent.click(button);
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("inbox-confirm-dialog")).toBeNull();
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 

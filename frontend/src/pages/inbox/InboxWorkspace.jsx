@@ -39,6 +39,7 @@ export default function InboxWorkspace({ embedded = false }) {
     conversations,
     current,
     decideApproval,
+    demoAccount,
     error,
     filter,
     finishChatListResize,
@@ -116,7 +117,7 @@ export default function InboxWorkspace({ embedded = false }) {
     : isInstagram && instagramFolder === "archived"
       ? (lang === "ar" ? "لا توجد محادثات مؤرشفة" : "No archived chats")
       : isInstagram && instagramFolder !== "primary"
-        ? (lang === "ar" ? "لا توجد محادثات في هذا المجلد" : "No chats in this folder")
+        ? (lang === "ar" ? "لا توجد محادثات هنا" : "No chats here")
         : filter !== "all"
           ? (lang === "ar" ? "لا توجد محادثات في هذا العرض" : "No chats in this view")
           : t("inbox.noConversations");
@@ -141,6 +142,14 @@ export default function InboxWorkspace({ embedded = false }) {
       <h1 className="sr-only">{t("inbox.title")}</h1>
       {/* Unconnected WhatsApp/Telegram opened on seeded demo data:
           say so plainly, above everything, for as long as it is open. */}
+      {demoAccount && (
+        <p role="status" data-testid="inbox-demo-banner" dir={lang === "ar" ? "rtl" : "ltr"}
+          className="mb-2 shrink-0 rounded-lg border border-[var(--warm-warning-dot)]/40 bg-[var(--warm-warning-dot)]/10 px-3 py-2 text-[12.5px] font-semibold text-foreground">
+          {lang === "ar"
+            ? "عرض تجريبي — البيانات دي تجريبية ومفيش قناة متصلة فعليًا هنا"
+            : "Demo preview — this data is seeded and no channel is actually connected here"}
+        </p>
+      )}
       {activeChannelReadOnly && !hideConnectionNotices && (
         <p
           role="status"
@@ -169,21 +178,19 @@ export default function InboxWorkspace({ embedded = false }) {
         style={{ "--inbox-chat-list-width": `${chatListWidth}px` }}
         className={cn(
           "inbox-channel-in grid min-h-0 flex-1 grid-cols-1",
+          // One screen at a time on mobile for EVERY channel (list or
+          // chat, like the real apps) — Telegram/Instagram/webchat used
+          // to keep the list stacked above the chat eating a third of
+          // the screen (UX-05).
           isWhatsApp
             ? "grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_1px_minmax(0,1fr)] lg:gap-0"
-            : isTelegram
-              ? "gap-0 lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1 grid-rows-[minmax(180px,30dvh)_minmax(0,1fr)] sm:grid-rows-[minmax(240px,32dvh)_minmax(0,1fr)]"
-              : isInstagram
-                ? "gap-0 lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1 grid-rows-[minmax(180px,30dvh)_minmax(0,1fr)] sm:grid-rows-[minmax(240px,32dvh)_minmax(0,1fr)]"
-                : isMessenger
-                  ? "gap-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1"
-                  : "gap-0 lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1 grid-rows-[minmax(180px,30dvh)_minmax(0,1fr)] sm:grid-rows-[minmax(240px,32dvh)_minmax(0,1fr)]"
+            : "gap-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1"
         )}
       >
         <div className={cn(
           "bg-card border flex-col min-h-0 overflow-hidden",
           isWhatsApp ? "rounded-none border-0 bg-[var(--wa-bg-panel)]" : isTelegram ? "rounded-none border-0 border-r border-[color:var(--tg-divider)] bg-[var(--tg-panel)]" : isInstagram ? "rounded-none border-0 border-r border-[color:var(--ig-border)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-r border-[color:var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border",
-          (isWhatsApp || isMessenger) && mobileChatOpen ? "hidden lg:flex" : "flex"
+          mobileChatOpen ? "hidden lg:flex" : "flex"
         )}>
           {isWhatsApp ? (
             loadingInbox ? (
@@ -354,6 +361,11 @@ export default function InboxWorkspace({ embedded = false }) {
                       {conversation.unread > 0 && <span className="min-w-5 rounded-full bg-[var(--tg-accent)] px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums text-white">{conversation.unread > 99 ? "99+" : conversation.unread}</span>}
                     </div>
                   ) : <p dir={isWhatsApp || isMessenger ? "auto" : undefined} className={cn("truncate mt-0.5", isWhatsApp ? "text-[12px] text-[var(--wa-text-secondary)]" : "text-[12px] text-muted-foreground")}>{conversation.preview}</p>}
+                  {filter === "waiting" && (conversation.lastCustomerMessageAt || conversation.lastAt) && (
+                    <span data-testid="inbox-waiting-age" className="mt-1 inline-block rounded-md bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                      {waitingAgeLabel(conversation.lastCustomerMessageAt || conversation.lastAt, lang)}
+                    </span>
+                  )}
                   {!isTelegram && !isInstagram && <div className="mt-1 flex items-center gap-3">
                     <span className={cn("px-1.5 py-0.5 text-[10px]", isWhatsApp ? "rounded-full bg-[var(--wa-search)] text-[var(--wa-text-secondary)]" : "rounded-md bg-surface text-muted-foreground")}>
                       {t(`inbox.status.${conversation.status}`)}
@@ -644,4 +656,19 @@ function ListSkeleton({ label }) {
       <span className="sr-only">{label}</span>
     </div>
   );
+}
+
+/** "Waiting 2h" — how long the customer has been waiting for a reply. */
+export function waitingAgeLabel(since, lang) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 60000));
+  if (lang === "ar") {
+    if (minutes < 60) return `مستني من ${Math.max(minutes, 1)} دقيقة`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `مستني من ${hours} ساعة`;
+    return `مستني من ${Math.floor(hours / 24)} يوم`;
+  }
+  if (minutes < 60) return `Waiting ${Math.max(minutes, 1)}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Waiting ${hours}h`;
+  return `Waiting ${Math.floor(hours / 24)}d`;
 }

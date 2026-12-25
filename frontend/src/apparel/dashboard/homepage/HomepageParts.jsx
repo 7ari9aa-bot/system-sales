@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, X } from "lucide-react";
-import { abbrevNumber, hourLabel, num } from "./format";
+import { abbrevNumber, exactMoney, formatCount, hourLabel, num } from "./format";
 import { useI18n, useT } from "@/lib/i18n";
 
 /** Card shell: the whole card is one button opening its drawer. */
@@ -12,7 +12,11 @@ export function Card({ icon: Icon, title, detail, problem, className = "", onOpe
       className={`hp-card ${problem ? "is-problem" : ""} ${className}`}
       onClick={onOpen}
       aria-haspopup="dialog"
-      aria-label={label || title}
+      // No aria-label by default: it replaced the card's whole content
+      // as the accessible name, so a screen reader heard the title and
+      // never the numbers inside (UX-01). The name now comes from the
+      // content — title, value, basis — unless a caller passes label.
+      aria-label={label || undefined}
     >
       <span className="hp-card-head">
         {Icon ? (
@@ -171,7 +175,10 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
   const axisReserve = 34;
   const negReserve = min < 0 ? 54 : 0;
   const base = height - axisReserve - negReserve;
-  const plotLeft = 56;
+  // Axis reserve follows the longest grid label ("1.28 مليون" needs
+  // more than the old fixed 48 units and was clipped at the SVG edge).
+  const axisLabels = (allZero ? [0] : [max, max / 2, 0, min]).map((v) => abbrevNumber(v, lang));
+  const plotLeft = Math.max(56, Math.max(...axisLabels.map((l) => String(l).length)) * 9 + 18);
   const plotRight = width - 8;
   const slot = (plotRight - plotLeft) / rows.length;
   const barWidth = Math.min(76, slot * 0.66);
@@ -250,12 +257,12 @@ export function HourlyChart({ hourly, currentHour, lang, ariaLabel, peakLabel, n
                 rx="4"
               />
               {isPeak ? (
-                <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 10, 16)} textAnchor="middle">
+                <text className="hp-chart-label" x={Math.min(Math.max(x + barWidth / 2, plotLeft + 34), width - 42)} y={Math.max(y - 10, 16)} textAnchor="middle">
                   {peakLabel}
                 </text>
               ) : null}
               {isNow && !isPeak && !allZero ? (
-                <text className="hp-chart-label" x={x + barWidth / 2} y={Math.max(y - 10, 16)} textAnchor="middle">
+                <text className="hp-chart-label" x={Math.min(Math.max(x + barWidth / 2, plotLeft + 34), width - 42)} y={Math.max(y - 10, 16)} textAnchor="middle">
                   {nowLabel}
                 </text>
               ) : null}
@@ -305,5 +312,56 @@ export function HomepageSkeleton() {
         <div className="hp-skeleton" style={{ minHeight: 180 }} />
       </section>
     </div>
+  );
+}
+
+/** Open order work on the summary screen: stage counts, stuck,
+ * deposit-blocked and COD cash — absent entirely when there is no
+ * work (or no orders:read), never zero filler. */
+export function OrdersWorkStrip({ work, currency }) {
+  const t = useT();
+  const { lang } = useI18n();
+  const stages = work?.stages || null;
+  const entries = stages
+    ? ["confirm", "pick", "ship", "cod", "problem"]
+        .map((stage) => ({ stage, n: num(stages[stage]) }))
+        .filter((entry) => entry.n > 0)
+    : [];
+  const codAwaiting = Object.entries(work?.cod_awaiting_settlement_by_currency || {})
+    .filter(([, amount]) => num(amount) > 0);
+  const stuckTotal = num(work?.stuck?.total);
+  const stuckStage = ["confirm", "pick", "ship"].reduce(
+    (best, stage) => (num(work?.stuck?.by_stage?.[stage]) > num(work?.stuck?.by_stage?.[best]) ? stage : best),
+    "confirm",
+  );
+  const depositBlocked = num(work?.deposit_blocked);
+  if (!entries.length && !codAwaiting.length && !stuckTotal && !depositBlocked) return null;
+  return (
+    <nav className="hp-orders-work" data-testid="homepage-orders-work" aria-label={t("home.command.ordersWork.title")}>
+      <span className="hp-orders-work-title">{t("home.command.ordersWork.title")}</span>
+      {entries.map(({ stage, n }) => (
+        <Link key={stage} to={`/orders?stage=${stage}`}
+          className={`hp-orders-work-item ${stage === "problem" ? "is-problem" : ""}`}>
+          {t(stage === "cod" ? "home.command.ordersWork.codCount" : `home.command.ordersWork.${stage}`, { n: formatCount(n) })}
+        </Link>
+      ))}
+      {stuckTotal > 0 ? (
+        <Link to={`/orders?stage=${stuckStage}`} className="hp-orders-work-item is-problem" data-testid="homepage-orders-stuck">
+          {t("home.command.ordersWork.stuck", { n: formatCount(stuckTotal), hours: formatCount(Math.round(num(work.stuck.oldest_hours))) })}
+        </Link>
+      ) : null}
+      {depositBlocked > 0 ? (
+        <Link to="/orders?stage=confirm" className="hp-orders-work-item is-cod" data-testid="homepage-orders-deposit">
+          {work.deposit_shortfall != null
+            ? t("home.command.ordersWork.deposit", { n: formatCount(depositBlocked), amount: exactMoney(work.deposit_shortfall, lang, currency) })
+            : t("home.command.ordersWork.depositCount", { n: formatCount(depositBlocked) })}
+        </Link>
+      ) : null}
+      {codAwaiting.map(([code, amount]) => (
+        <Link key={code} to="/orders?stage=cod" className="hp-orders-work-item is-cod">
+          {t("home.command.ordersWork.cod", { amount: exactMoney(amount, lang, code) })}
+        </Link>
+      ))}
+    </nav>
   );
 }

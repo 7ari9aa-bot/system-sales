@@ -16,7 +16,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import useUsageSummary from "@/hooks/useUsageSummary";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
-import { Card, Drawer, HomepageSkeleton, HourlyChart, Row } from "./HomepageParts";
+import { Card, Drawer, HomepageSkeleton, HourlyChart, OrdersWorkStrip, Row } from "./HomepageParts";
 
 export { HomepageSkeleton };
 import {
@@ -251,9 +251,9 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
               <span>{t("home.command.hero.orders")} <b className="num">{formatCount(hourly.reduce((sum, row) => sum + num(row.orders), 0))}</b></span>
             ) : null}
           </div>
-          <div className="hp-d-hours">
+          <div className="hp-d-hours" role="list" aria-label={t("home.command.chart.title")}>
             {[...hourly].sort((a, b) => num(a.hour) - num(b.hour)).map((row) => (
-              <span key={row.hour} className={num(row.hour) === currentHour ? "is-now" : ""}>
+              <span key={row.hour} role="listitem" aria-label={`${hourLabel(row.hour, lang)}: ${abbrevNumber(row.net, lang)}${row.orders != null ? `, ${formatCount(row.orders)}` : ""}`} className={num(row.hour) === currentHour ? "is-now" : ""}>
                 <small>{hourLabel(row.hour, lang)}</small>
                 <b className="num">{abbrevNumber(row.net, lang)}</b>
                 {row.orders != null ? <small className="num">{formatCount(row.orders)}</small> : null}
@@ -505,40 +505,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
   const shiftAbbrev = abbrev(shift?.cash_in ?? "0");
   const totalChannelOrders = channels.reduce((sum, row) => sum + num(row.orders), 0);
 
-  // PM01: the merchant's open order work belongs on the summary screen
-  // (what do I do now), not only inside /orders. Counts ride the homepage
-  // payload itself (data.work, quoted from orders' own summary) — the
-  // page used to fire a second /orders/stages request for numbers the
-  // payload already carried. Absent entirely when there is no work
-  // (or no orders:read — the section is null), never zero filler.
-  const work = ordersWork || data.work || null;
-  const workStages = work?.stages || null;
-  const workEntries = workStages
-    ? ["confirm", "pick", "ship", "problem"]
-        .map((stage) => ({ stage, n: num(workStages[stage]) }))
-        .filter((entry) => entry.n > 0)
-    : [];
-  const codAwaiting = Object.entries(work?.cod_awaiting_settlement_by_currency || {})
-    .filter(([, amount]) => num(amount) > 0);
-  const ordersWorkStrip = workEntries.length || codAwaiting.length ? (
-    <nav className="hp-orders-work" data-testid="homepage-orders-work" aria-label={t("home.command.ordersWork.title")}>
-      <span className="hp-orders-work-title">{t("home.command.ordersWork.title")}</span>
-      {workEntries.map(({ stage, n }) => (
-        <Link
-          key={stage}
-          to={`/orders?stage=${stage}`}
-          className={`hp-orders-work-item ${stage === "problem" ? "is-problem" : ""}`}
-        >
-          {t(`home.command.ordersWork.${stage}`, { n: formatCount(n) })}
-        </Link>
-      ))}
-      {codAwaiting.map(([code, amount]) => (
-        <Link key={code} to="/orders?stage=cod" className="hp-orders-work-item is-cod">
-          {t("home.command.ordersWork.cod", { amount: exactMoney(amount, lang, code) })}
-        </Link>
-      ))}
-    </nav>
-  ) : null;
+  const ordersWorkStrip = <OrdersWorkStrip work={ordersWork || data.work || null} currency={currency} />;
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="hp" data-testid="homepage-command-centre">
@@ -565,7 +532,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
 
       <div className="hp-status">
         {shift ? (
-          <span className={`hp-status-item ${num(shift.open_count) > 0 || firstDay ? "" : "is-problem"}`}>
+          <Link to={LINKS.shifts} className={`hp-status-item hp-status-action ${num(shift.open_count) > 0 || firstDay ? "" : "is-problem"}`}>
             <Clock aria-hidden="true" />
             <span>
               {num(shift.open_count) > 0
@@ -579,10 +546,10 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
                   ? t("home.command.first.openShift")
                   : t("home.command.status.shiftClosed")}
             </span>
-          </span>
+          </Link>
         ) : null}
         {incoming ? (
-          <span className={`hp-status-item ${delayedOrders.length ? "is-problem" : ""}`}>
+          <Link to={LINKS.purchases} className={`hp-status-item hp-status-action ${delayedOrders.length ? "is-problem" : ""}`}>
             <Truck aria-hidden="true" />
             <span>
               {delayedOrders.length
@@ -597,7 +564,7 @@ export function HomepageView({ data, usage, showAssistant, onRetryUsage, ordersW
                     ? t("home.command.first.registerSupply")
                     : t("home.command.status.incomingNone")}
             </span>
-          </span>
+          </Link>
         ) : null}
       </div>
 

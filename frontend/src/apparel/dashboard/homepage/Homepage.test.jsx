@@ -204,7 +204,7 @@ describe("homepage command centre", () => {
 
   it("opens the hero drawer with the exact figure, traps focus, Escape returns focus", async () => {
     renderView();
-    const hero = screen.getByRole("button", { name: /صافي مبيعات اليوم/ });
+    const hero = screen.getAllByRole("button", { name: /صافي مبيعات اليوم/ })[0];
     hero.focus();
     fireEvent.click(hero);
     const dialog = await screen.findByRole("dialog");
@@ -532,7 +532,7 @@ describe("homepage content-height geometry (live void guard 2026-12-25)", () => 
       [/خط اليوم/, ".hp-d-timeline li"],
     ];
     for (const [name, selector] of cases) {
-      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(screen.getAllByRole("button", { name })[0]);
       const dialog = await screen.findByRole("dialog");
       expect(dialog.querySelector(selector), String(name)).toBeTruthy();
       expect(dialog.querySelector(".hp-facts")).toBeNull();

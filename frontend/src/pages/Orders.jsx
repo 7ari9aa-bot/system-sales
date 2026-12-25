@@ -61,10 +61,11 @@ import {
   resolveStage,
   shipBlockers,
   stageForOrder,
+  stageHint,
 } from "@/lib/ordersAction";
 import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { cn } from "@/lib/utils";
-import { Badge, QueueEmpty, QueueRow, btnGhost, focusRing, label, secondary, statusTone } from "./orders/OrdersQueue";
+import { Badge, CodAwaitingTotal, ContactActions, QueueEmpty, QueueRow, btnGhost, focusRing, label, secondary, statusTone } from "./orders/OrdersQueue";
 import { PrintableSection } from "./orders/OrdersPrint";
 
 /**
@@ -676,7 +677,7 @@ export default function Orders() {
 
             {/* One connected stage rail — the workflow, not KPI cards. */}
             <nav
-              className="mt-4 flex shrink-0 overflow-x-auto rounded-[12px] border border-border bg-card"
+              className="mt-4 grid shrink-0 grid-cols-3 overflow-hidden rounded-[12px] border border-border bg-card lg:flex"
               aria-label={isAr ? "مراحل الطلبات" : "Order stages"}
             >
               {ORDER_STAGES.map((entry, index) => {
@@ -695,7 +696,7 @@ export default function Orders() {
                       // Segment width follows its label so every stage
                       // name stays on one line and counts align; equal
                       // segments wrapped long labels to 2-3 lines.
-                      "min-w-[96px] px-3 py-3 text-start transition-colors hover:bg-muted/60",
+                      "min-w-0 px-2.5 py-2.5 text-start transition-colors hover:bg-muted/60 sm:px-3 sm:py-3 lg:min-w-[96px]",
                       {
                         confirm: "flex-[1.2]",
                         pick: "flex-[1.2]",
@@ -704,7 +705,7 @@ export default function Orders() {
                         problem: "flex-[1.4]",
                         all: "flex-[0.6]",
                       }[entry.id] || "flex-1",
-                      index > 0 && "border-s border-border",
+                      index > 0 && "border-s border-border", index >= 3 && "border-t border-border lg:border-t-0", index === 3 && "border-s-0 lg:border-s",
                       active && "bg-accent-soft/60 shadow-[inset_0_-3px_0_hsl(var(--primary))]",
                       entry.id === "problem" && active && "bg-destructive/5 shadow-[inset_0_-3px_0_hsl(var(--destructive))]",
                       focusRing,
@@ -722,7 +723,7 @@ export default function Orders() {
                             : "bg-border",
                         )}
                       />
-                      <span className="min-w-0 truncate whitespace-nowrap">
+                      <span className="min-w-0 text-[12px] leading-4 sm:text-[14px] sm:leading-[22px]">
                         {isAr ? entry.labelAr : entry.labelEn}
                       </span>
                     </span>
@@ -732,7 +733,7 @@ export default function Orders() {
                         // unicode-bidi:plaintext would left-align it
                         // inside the RTL page; normal keeps it at the
                         // inline start under the label.
-                        "mt-0.5 flex items-baseline gap-1.5 text-[24px] font-bold leading-8 tabular-nums [unicode-bidi:normal]",
+                        "mt-0.5 flex items-baseline gap-1.5 text-[20px] font-bold leading-7 tabular-nums [unicode-bidi:normal] sm:text-[24px] sm:leading-8",
                         entry.id === "problem" && Number(count) > 0 && "text-destructive",
                       )}
                     >
@@ -791,30 +792,9 @@ export default function Orders() {
                     ? isAr
                       ? "أكّد من محادثة العميل في الرسائل — الرقم والعنوان محجوبين عن حسابك"
                       : "Confirm from the customer conversation in the inbox — phone and address are withheld from your account"
-                    : isAr
-                      ? stage.hintAr
-                      : stage.hintEn}
+                    : stageHint(stage, isAr, workCount, Boolean(stages))}
                 </span>
-                {/* The server's COD-awaiting total, displayed — it was
-                    fetched with the stage counts and never shown, so
-                    courier-held cash had no figure anywhere. */}
-                {stages &&
-                  Object.entries(stages.cod_awaiting_settlement_by_currency || {}).some(
-                    ([, amount]) => moneyCents(amount) > 0,
-                  ) && (
-                    <span
-                      data-testid="orders-cod-awaiting-total"
-                      className="ms-auto text-[12px] font-semibold leading-[18px] text-warning"
-                    >
-                      {isAr ? "مع المناديب لسه ما اتورّدش: " : "With couriers, not yet settled: "}
-                      {Object.entries(stages.cod_awaiting_settlement_by_currency || {})
-                        .filter(([, amount]) => moneyCents(amount) > 0)
-                        .map(([currency, amount]) =>
-                          formatCurrency(Number(amount), false, currency),
-                        )
-                        .join(" · ")}
-                    </span>
-                  )}
+                <CodAwaitingTotal stages={stages} isAr={isAr} />
               </div>
               {visibleOrders === null ? (
                 <div className="space-y-3 overflow-hidden p-4 sm:p-6" aria-busy="true">
@@ -1237,7 +1217,7 @@ function OrderDetailBody({
                 {formatOrderDate(order.created_at, isAr)} ·{" "}
                 {formatOrderTime(order.created_at, isAr)}
                 {age.text && (
-                  <span className={cn("font-semibold", age.late && "text-destructive")}>
+                  <span className={cn("font-semibold", age.late && !counterSale && "text-destructive")}>
                     {" "}
                     · {age.text}
                   </span>
@@ -1271,6 +1251,7 @@ function OrderDetailBody({
               "Phone not shown — not recorded, or withheld from your account"
             )}
           </p>
+          {!counterSale && <ContactActions phone={order.customer_phone} isAr={isAr} />}
           <p className="mt-1 flex flex-wrap justify-end gap-1">
             {order.customer_id && (
               <Link

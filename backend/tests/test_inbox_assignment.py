@@ -405,3 +405,37 @@ async def test_one_conversation_reads_back_by_id_outside_the_list_filters(db, te
     await db.flush()
     locked = await inbox_query(ctx=staff_ctx, conversation_id=cid, limit=1)
     assert locked["items"] == []
+
+
+async def test_waiting_view_oldest_first_with_cursor(db, tenant_ctx):
+    """Waiting is a work queue: oldest waiting first, and its keyset
+    cursor pages forward in that order (not newest-first)."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.modules.conversations.models import Conversation
+
+    older = await _chat(db, tenant_ctx.tenant_id)
+    newer = await _chat(db, tenant_ctx.tenant_id)
+    now = datetime.now(UTC)
+    for cid, when in ((older, now - timedelta(days=2)), (newer, now - timedelta(hours=1))):
+        row = await db.get(Conversation, cid)
+        row.last_message_at = when
+        row.last_customer_message_at = when
+    await db.flush()
+
+    rows = await InboxQuery.page(db, tenant_ctx.tenant_id, waiting_only=True, limit=50)
+    ids = [r["id"] for r in rows]
+    assert ids.index(str(older)) < ids.index(str(newer))
+
+    first = await InboxQuery.page(db, tenant_ctx.tenant_id, waiting_only=True, limit=0)
+    assert first[0]["id"] == str(older)
+    rest = await InboxQuery.page(
+        db,
+        tenant_ctx.tenant_id,
+        waiting_only=True,
+        limit=50,
+        before_at=now - timedelta(days=2),
+        before_id=older,
+    )
+    assert str(older) not in {r["id"] for r in rest}
+    assert str(newer) in {r["id"] for r in rest}

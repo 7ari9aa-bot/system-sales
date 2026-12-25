@@ -8,11 +8,6 @@ import { cn } from "@/lib/utils";
 import { useInstagramData } from "./useInstagramData";
 import ContextMenuPortal from "@/components/inbox/ContextMenuPortal";
 
-const folderOf = (row) => {
-  const folder = row.folder || "primary";
-  return folder === "requests" || folder === "general" ? folder : "primary";
-};
-
 function ThreadRow({ row, active, lang, onOpen, onChange }) {
   const [menuPoint, setMenuPoint] = useState(null);
   const menuOpen = menuPoint !== null;
@@ -83,19 +78,21 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
   const [query, setQuery] = useState("");
   const isArabic = lang === "ar";
   const open = threadId ? threads.find((row) => row.id === threadId) || null : null;
-  const folder = open ? folderOf(open) : routeFolder;
+  // No Primary/General/Requests folders: the Instagram API does not
+  // provide them, so imitating them invents a surface (HAMED's rule).
+  // Legacy folder routes land on the one list; archived stays (ours).
+  const folder = "primary";
   const archivedOpen = Boolean(open?.archivedAt);
-  const showingRequests = folder === "requests";
-  const requestCount = threads.filter((row) => folderOf(row) === "requests" && !row.archivedAt).length;
+  const showingRequests = false;
 
   const archivedCount = threads.filter((row) => row.archivedAt).length;
   // One empty sentence for the list and the thread pane (they used to differ).
   const showingArchive = routeFolder === "archived" || archivedOpen;
-  const emptyText = query ? (isArabic ? "لا توجد نتائج." : "No results.") : igNotConnected ? (isArabic ? "إنستجرام غير مربوط بعد، فلا توجد رسائل تظهر هنا." : "Instagram isn't connected yet, so there are no messages to show.") : showingArchive ? (isArabic ? "لا توجد محادثات مؤرشفة." : "No archived chats.") : showingRequests ? (isArabic ? "لا توجد طلبات مراسلة." : "No message requests.") : folder === "general" ? (isArabic ? "لا توجد رسائل في العامة." : "No messages in General.") : (isArabic ? "لا توجد رسائل بعد." : "No messages yet.");
+  const emptyText = query ? (isArabic ? "لا توجد نتائج." : "No results.") : igNotConnected ? (isArabic ? "إنستجرام غير مربوط بعد، فلا توجد رسائل تظهر هنا." : "Instagram isn't connected yet, so there are no messages to show.") : showingArchive ? (isArabic ? "لا توجد محادثات مؤرشفة." : "No archived chats.") : (isArabic ? "لا توجد رسائل بعد." : "No messages yet.");
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return threads
-      .filter((row) => (showingArchive ? Boolean(row.archivedAt) : !row.archivedAt && folderOf(row) === folder))
+      .filter((row) => (showingArchive ? Boolean(row.archivedAt) : !row.archivedAt))
       .filter((row) => !needle || `${row.customer} ${row.handle}`.toLocaleLowerCase().includes(needle))
       .sort((a, b) => (Boolean(b.pinnedAt) - Boolean(a.pinnedAt)) || (new Date(b.lastAt || 0) - new Date(a.lastAt || 0)));
   }, [threads, query, folder, showingArchive]);
@@ -105,6 +102,11 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
   return (
     <div className="flex h-full min-h-0">
       <section aria-label={isArabic ? "المحادثات" : "Chats"} className={cn("flex min-h-0 w-full shrink-0 flex-col border-e md:w-[min(393px,42vw)]", threadId && "hidden md:flex")} style={{ borderColor: IG.border }}>
+        {demoAccount && (
+          <p role="status" data-testid="inbox-demo-banner" className="mx-4 mt-3 shrink-0 rounded-lg border border-[var(--warm-warning-dot)]/40 bg-[var(--warm-warning-dot)]/10 px-3 py-2 text-[12.5px] font-semibold">
+            {isArabic ? "عرض تجريبي — البيانات دي تجريبية ومفيش قناة متصلة فعليًا هنا" : "Demo preview — this data is seeded and no channel is actually connected here"}
+          </p>
+        )}
         {showingRequests || showingArchive ? (
           <header className="flex h-[75px] shrink-0 items-center gap-4 px-6">
             <Link to="/instagram/direct/inbox" aria-label={isArabic ? "رجوع" : "Back"} className="rounded-full p-1 hover:bg-[var(--ig-hover)]"><IgBack className={isArabic ? "-scale-x-100" : undefined} /></Link>
@@ -120,14 +122,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
             {isArabic ? "هذه الرسائل من أشخاص قمت بتقييدهم أو لا تتابعهم. لن يعرفوا أنك شاهدت طلبهم حتى تسمح لهم بمراسلتك." : "These messages are from people you've restricted or don't follow. They won't know you viewed their request until you allow them to message you."}
           </p>
         ) : (
-          <nav aria-label={isArabic ? "مجلدات الرسائل" : "Message folders"} className="flex shrink-0 border-b px-6" style={{ borderColor: IG.border }}>
-            {[["primary", "/instagram/direct/inbox", isArabic ? "الأساسية" : "Primary"], ["general", "/instagram/direct/general", isArabic ? "العامة" : "General"], ["requests", "/instagram/direct/requests", isArabic ? "الطلبات" : "Requests"]].map(([id, to, name]) => (
-              <Link key={id} to={to} aria-current={folder === id ? "page" : undefined}
-                className={cn("-mb-px flex h-11 flex-1 items-center justify-center border-b text-[14px] font-semibold", folder === id ? "border-[var(--ig-text)] text-[var(--ig-text)]" : "border-transparent text-[var(--ig-secondary)] hover:text-[var(--ig-text)]")}>
-                {name}{id === "requests" ? ` (${requestCount})` : ""}
-              </Link>
-            ))}
-          </nav>
+          null
         )}
         <div className="shrink-0 px-6 pb-3">
           <label className="flex h-10 items-center gap-2 rounded-full px-4" style={{ background: IG.hover }}>
@@ -174,7 +169,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
       </section>
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col", threadId ? "flex" : "hidden md:flex")}>
         {threadId && open && current?.id === open.id
-          ? <InstagramThread data={data} onBack={() => navigate(showingArchive ? "/instagram/direct/archived" : folder === "requests" ? "/instagram/direct/requests" : folder === "general" ? "/instagram/direct/general" : "/instagram/direct/inbox")} />
+          ? <InstagramThread data={data} onBack={() => navigate(showingArchive ? "/instagram/direct/archived" : "/instagram/direct/inbox")} />
           : threadId && !loadingInbox && !open
             ? <p role="alert" className="m-auto p-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "هذه المحادثة غير موجودة." : "This chat isn't available."} <Link className="font-semibold" style={{ color: IG.blue }} to="/instagram/direct/inbox">{isArabic ? "رجوع للرسائل" : "Back to messages"}</Link></p>
             : loadingInbox

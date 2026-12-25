@@ -147,7 +147,7 @@ export const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onO
   // Confirmation is a contact step: the row itself carries the WhatsApp
   // action when the server sent a phone (it only does with pii:read),
   // instead of forcing staff into every detail to start the call.
-  const wa = stageId === "confirm" ? whatsappHref(order.customer_phone) : null;
+  const wa = ["confirm", "problem"].includes(stageId) ? whatsappHref(order.customer_phone) : null;
   return (
     <li className="flex items-stretch [content-visibility:auto] [contain-intrinsic-size:auto_76px]">
       <button
@@ -159,9 +159,9 @@ export const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onO
           focusRing,
         )}
       >
-        {/* Model row, two lines: customer + badge + amount, then
-            pieces · place · age. Phone, order number, channel and
-            status live in the detail, not in the queue. */}
+        {/* Customer + badge + amount, then number · channel · pieces
+            · place · age: the row must identify the order (number,
+            where it came from) without opening the detail. */}
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 truncate text-[16px] font-semibold leading-6">
             <bdi>{order.customer_name || order.number}</bdi>
@@ -186,6 +186,8 @@ export const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onO
           </span>
         )}
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-[18px] text-muted-foreground">
+          <span className="tabular-nums"><bdi>{order.number}</bdi></span>
+          {order.channel && <span>· {label(CHANNEL_LABELS[order.channel], isAr, order.channel)}</span>}
           {pieces !== undefined && pieces !== null && (
             <span>
               {pieces} {isAr ? "قطعة" : "pieces"} ·
@@ -193,7 +195,7 @@ export const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onO
           )}
           <span>{placeLabel(order, isAr)}</span>
           {age.text && (
-            <span className={cn("font-semibold", age.late && "text-destructive")}>
+            <span className={cn("font-semibold", age.late && !isCounterSale(order) && "text-destructive")}>
               {age.text}
             </span>
           )}
@@ -246,3 +248,30 @@ export const QueueRow = React.memo(function QueueRow({ order, isAr, stageId, onO
   );
 });
 
+
+/** Call / WhatsApp actions for the order detail header — contact is
+ * part of resolving confirm/problem orders, not buried in a form. */
+export function ContactActions({ phone, isAr }) {
+  if (!phone) return null;
+  const wa = whatsappHref(phone);
+  const cls = cn("rounded-[8px] px-2 py-1 text-[12px] font-semibold leading-[18px] text-primary hover:bg-accent-soft", focusRing);
+  return (
+    <p className="mt-1 flex flex-wrap justify-end gap-1">
+      <a href={`tel:${phone}`} className={cls}>{isAr ? "اتصال" : "Call"}</a>
+      {wa && <a href={wa} target="_blank" rel="noreferrer" className={cls}>{isAr ? "واتساب" : "WhatsApp"}</a>}
+    </p>
+  );
+}
+
+/** Server COD-awaiting total beside the queue hint. */
+export function CodAwaitingTotal({ stages, isAr }) {
+  const entries = Object.entries(stages?.cod_awaiting_settlement_by_currency || {})
+    .filter(([, amount]) => moneyCents(amount) > 0);
+  if (!entries.length) return null;
+  return (
+    <span data-testid="orders-cod-awaiting-total" className="ms-auto text-[12px] font-semibold leading-[18px] text-warning">
+      {isAr ? "مع المناديب لسه ما اتورّدش: " : "With couriers, not yet settled: "}
+      {entries.map(([currency, amount]) => formatCurrency(Number(amount), false, currency)).join(" · ")}
+    </span>
+  );
+}

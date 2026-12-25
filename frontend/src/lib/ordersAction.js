@@ -66,6 +66,17 @@ export const ORDER_STAGES = [
 
 export const STAGE_IDS = ORDER_STAGES.map((stage) => stage.id);
 
+/** Queue hint; "all" explains itself against the work stages so its
+ * count reconciles (all = open work + counter sales/finished). */
+export function stageHint(stage, isAr, workCount, hasCounts) {
+  if (stage.id === "all" && hasCounts) {
+    return isAr
+      ? `كل الطلبات، الأحدث أولًا — منها ${workCount} شغل مفتوح في المراحل، والباقي بيعات كاشير ومنتهية لا تحتاج إجراء`
+      : `Every order, newest first — ${workCount} are open work in the stages; the rest are counter sales and finished orders needing no action`;
+  }
+  return isAr ? stage.hintAr : stage.hintEn;
+}
+
 /** Old tab links (?tab=…) land on the nearest stage instead of 404ing. */
 const LEGACY_TABS = {
   action: "confirm",

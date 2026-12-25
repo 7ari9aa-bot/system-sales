@@ -76,7 +76,14 @@ export function orderRows(rows) {
 export function visibleRows(rows, { tab = "all", query = "", archived = false, currentUserId = null } = {}) {
   const test = matchesTab[tab] || matchesTab.all;
   const inView = rows.filter((row) => Boolean(row.archivedAt) === archived);
-  return orderRows(inView.filter((row) => test(row, currentUserId) && matchesQuery(row, query)));
+  const matched = inView.filter((row) => test(row, currentUserId) && matchesQuery(row, query));
+  // Waiting is a work queue, not a chat list: oldest waiting first so
+  // the 24h window nearest closing gets answered first.
+  if (tab === "waiting") {
+    return [...matched].sort((a, b) =>
+      new Date(a.lastCustomerMessageAt || a.lastAt || 0) - new Date(b.lastCustomerMessageAt || b.lastAt || 0));
+  }
+  return orderRows(matched);
 }
 
 export function tabCounts(rows, currentUserId = null) {

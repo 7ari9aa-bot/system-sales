@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 947,
-    "sha256": "7f18e96067700c2e9f84a9b7afc0714549db3ae3931271184c4a32d619c03c7b",
+    "sha256": "83b52b730e772f57425f87f6e1205698bcae2b71b3f95282c6fd20bd94bc08a5",
     "typed_operations": 485
   },
   "spec": {
@@ -10830,6 +10830,14 @@
               "title": "Channels",
               "type": "array"
             },
+            "colors": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Colors",
+              "type": "array"
+            },
             "created_at": {
               "anyOf": [
                 {
@@ -10870,6 +10878,18 @@
             "is_blocked": {
               "title": "Is Blocked",
               "type": "boolean"
+            },
+            "last_item": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Item"
             },
             "last_purchase_at": {
               "anyOf": [
@@ -10944,6 +10964,17 @@
               "default": false,
               "title": "Pii Redacted",
               "type": "boolean"
+            },
+            "segment_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment Status"
             },
             "sizes": {
               "default": [],
