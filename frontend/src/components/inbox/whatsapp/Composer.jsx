@@ -30,15 +30,15 @@ const WORDS = {
  */
 export default function Composer({
   value, onChange, onSend, onToggleEmoji, onCancelReply, replyingTo, customerName,
-  lastCustomerMessageAt, sending = false, lang = "ar", now, fontFamily, onPickFile, onStartVoice, onOpenTemplates, onOpenInteractive, onOpenLocation, onOpenContact,
+  lastCustomerMessageAt, sending = false, disabled = false, disabledReason = "", lang = "ar", now, fontFamily, onPickFile, onStartVoice, onOpenTemplates, onOpenInteractive, onOpenLocation, onOpenContact,
 }) {
   const w = WORDS[lang] || WORDS.en;
   const ref = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const availability = composerAvailability({ lastCustomerMessageAt, sending, now });
-  const closed = availability.reason === "closed";
+  const closed = !disabled && availability.reason === "closed";
   const warn = lengthWarning(value);
-  const canSend = sendable(value) && availability.canType;
+  const canSend = !disabled && sendable(value) && availability.canType;
 
   // Grow with the text up to MAX_ROWS lines, then scroll inside the field.
   useLayoutEffect(() => {
@@ -80,8 +80,8 @@ export default function Composer({
 
       <div className="px-2 pb-2.5 pt-1.5 sm:px-3 sm:pb-3">
       <div dir="ltr" data-testid="composer-capsule" className="flex min-h-[52px] items-end gap-0 rounded-[28px] bg-[var(--wa-bg-capsule)] px-1 py-1 sm:gap-0.5 sm:px-2 shadow-[0_1px_3px_rgba(11,20,26,0.13)]">
-        <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label={w.attach} aria-haspopup="menu" aria-expanded={menuOpen} title={w.attach} data-testid="composer-attach" className={iconBtn}><PlusIcon size={26} className={menuOpen ? "rotate-45 transition-transform" : "transition-transform"} /></button>
-        <button type="button" onClick={onToggleEmoji} aria-label={w.emoji} title={w.emoji} data-testid="composer-emoji" className={iconBtn}><EmojiIcon size={26} /></button>
+        <button type="button" disabled={disabled} onClick={() => setMenuOpen((v) => !v)} aria-label={w.attach} aria-haspopup="menu" aria-expanded={menuOpen} title={w.attach} data-testid="composer-attach" className={iconBtn}><PlusIcon size={26} className={menuOpen ? "rotate-45 transition-transform" : "transition-transform"} /></button>
+        <button type="button" disabled={disabled} onClick={onToggleEmoji} aria-label={w.emoji} title={w.emoji} data-testid="composer-emoji" className={iconBtn}><EmojiIcon size={26} /></button>
         <AttachMenu open={menuOpen} onClose={() => setMenuOpen(false)} onPick={(file, opts) => onPickFile?.(file, opts)} onOpenTemplates={onOpenTemplates} onOpenInteractive={onOpenInteractive} onOpenLocation={onOpenLocation} onOpenContact={onOpenContact} lang={lang} />
         <div className="mx-1 min-w-0 flex-1">
           <textarea
@@ -98,7 +98,9 @@ export default function Composer({
             aria-label={w.placeholder}
             aria-invalid={warn?.over || undefined}
             data-testid="composer-input"
-            readOnly={sending}
+            readOnly={sending || disabled}
+            disabled={disabled}
+            title={disabled ? disabledReason : undefined}
             className="block max-h-[122px] w-full resize-none rounded-none border-0 bg-transparent px-1.5 py-[13px] sm:px-2 text-[15px] leading-5 text-[color:var(--wa-text)] placeholder:text-[color:var(--wa-text-secondary)] focus:outline-none"
           />
           {warn && (
@@ -112,7 +114,7 @@ export default function Composer({
             <SendIcon size={24} className={lang === "ar" ? "-scale-x-100" : undefined} />
           </button>
         ) : (
-          <button type="button" onClick={() => onStartVoice?.()} aria-label={w.voice} title={w.voice} data-testid="composer-voice" className={iconBtn}><MicIcon size={24} /></button>
+          <button type="button" disabled={disabled} onClick={() => onStartVoice?.()} aria-label={w.voice} title={w.voice} data-testid="composer-voice" className={iconBtn}><MicIcon size={24} /></button>
         )}
       </div>
       </div>
