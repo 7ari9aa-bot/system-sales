@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ChatListRow from "./ChatListRow";
 import { ArchiveIcon, BackIcon, DotsVerticalIcon, PlusIcon, SearchIcon } from "./icons";
 import { tabCounts, visibleRows } from "./chatListState";
 import { MAX_PINNED } from "./ChatListMenu";
 import { cn } from "@/lib/utils";
+
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 const WORDS = {
   ar: { search: "ابحث أو ابدأ محادثة جديدة", chats: "المحادثات", newChat: "محادثة جديدة", listMenu: "قائمة المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", mine: "المسندة إليّ", unassigned: "غير مسندة", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", emptyMine: "لا توجد محادثات مسندة إليك", emptyUnassigned: "لا توجد محادثات غير مسندة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات", moreFilters: "فلاتر أخرى", phone: "رقم الهاتف بالكود الدولي", name: "الاسم (اختياري)", start: "بدء المحادثة", starting: "جارٍ البدء…", newHint: "ابحث في محادثاتك أو ابدأ برقم جديد. أول رسالة خارج نافذة 24 ساعة تكون قالبًا معتمدًا.", startFailed: "تعذّر بدء المحادثة" },
@@ -37,6 +40,9 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
   // the dropdown. Measured from real pill widths, never wrapped/clipped.
   const filterRowRef = useRef(null);
   const measureRef = useRef(null);
+  const moreButtonRef = useRef(null);
+  const moreMenuRef = useRef(null);
+  const [morePos, setMorePos] = useState(null);
   const [visibleFilters, setVisibleFilters] = useState(2);
   const FILTER_ORDER = ["all", "unread", "waiting", "approvals", "mine", "unassigned"];
 
@@ -75,6 +81,57 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
     return () => observer.disconnect();
     // Counts change pill widths (digits), so refit when they change.
   }, [counts.all, counts.unread, counts.waiting, counts.approvals, counts.mine, counts.unassigned, lang, tab]);
+
+  // The overflow menu is portalled to <body> (live failure after PR #558):
+  // it used to render inside the filter row, whose overflow-hidden (needed
+  // so pills never wrap/clip) clipped the whole menu below the row — it
+  // expanded in the DOM yet was never seen. Fixed positioning anchored to
+  // the button, like ContextMenuPortal, escapes every clipping ancestor.
+  useIsoLayoutEffect(() => {
+    if (!moreOpen) { setMorePos(null); return undefined; }
+    const place = () => {
+      const btn = moreButtonRef.current;
+      const menu = moreMenuRef.current;
+      if (!btn || !menu) return;
+      const r = btn.getBoundingClientRect();
+      const width = menu.offsetWidth || 210;
+      const height = menu.offsetHeight || 0;
+      const wanted = lang === "ar" ? r.right - width : r.left;
+      const left = Math.max(8, Math.min(wanted, window.innerWidth - width - 8));
+      const below = r.bottom + 6;
+      const top = below + height > window.innerHeight - 8 && r.top - height - 6 >= 8
+        ? r.top - height - 6
+        : below;
+      setMorePos({ left, top });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [moreOpen, lang, visibleFilters]);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); setMoreOpen(false); moreButtonRef.current?.focus({ preventScroll: true }); } };
+    const onDown = (e) => {
+      if (moreMenuRef.current?.contains(e.target) || moreButtonRef.current?.contains(e.target)) return;
+      setMoreOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("mousedown", onDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("mousedown", onDown, true);
+    };
+  }, [moreOpen]);
+
+  // Widening the list until every pill fits leaves nothing to overflow.
+  useEffect(() => {
+    if (visibleFilters >= FILTER_ORDER.length) setMoreOpen(false);
+  }, [visibleFilters]);
 
   const emptyText = query.trim() ? w.noMatch : archiveView ? w.emptyArchive : tab === "unread" ? w.emptyUnread : tab === "mine" ? w.emptyMine : tab === "unassigned" ? w.emptyUnassigned : w.empty;
 
@@ -134,24 +191,29 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
               </button>
             ))}
             {visibleFilters < FILTER_ORDER.length && (
-            <button type="button" data-testid="tab-more" aria-haspopup="menu" aria-expanded={moreOpen} aria-label={w.moreFilters} onClick={() => setMoreOpen((v) => !v)}
+            <button type="button" ref={moreButtonRef} data-testid="tab-more" aria-haspopup="menu" aria-expanded={moreOpen} aria-label={w.moreFilters} onClick={() => setMoreOpen((v) => !v)}
               className={cn("inbox-pill flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] leading-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]",
                 FILTER_ORDER.slice(visibleFilters).includes(tab) ? "border-[color:var(--wa-pill-active-rule)] bg-[var(--wa-pill-active-bg,var(--wa-bg-hover))] font-medium text-[color:var(--wa-green-text)]" : "border-[color:var(--wa-pill-rule)] text-[color:var(--wa-pill-text)] hover:bg-[var(--wa-bg-hover)]")}>
               {FILTER_ORDER.slice(visibleFilters).includes(tab) ? w[tab] : w.moreFilters}
               {FILTER_ORDER.slice(visibleFilters).includes(tab) && <bdi data-testid={`filter-count-${tab}`} className="tabular-nums">{counts[tab] ?? 0}</bdi>}
-              <span aria-hidden="true" className="text-[10px]">▾</span>
+              <span aria-hidden="true" className={cn("text-[10px] transition-transform duration-200", moreOpen && "rotate-180")}>▾</span>
             </button>
             )}
-            {moreOpen && (
-              <div role="menu" data-testid="tab-more-menu" className="inbox-menu-in absolute end-0 top-full z-30 min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
+            {moreOpen && typeof document !== "undefined" && createPortal(
+              <div ref={moreMenuRef} role="menu" aria-label={w.moreFilters} dir={lang === "ar" ? "rtl" : "ltr"} data-testid="tab-more-menu"
+                style={morePos
+                  ? { position: "fixed", left: morePos.left, top: morePos.top, zIndex: 90 }
+                  : { position: "fixed", left: 0, top: 0, zIndex: 90, visibility: "hidden" }}
+                className="wa-scope inbox-menu-in min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">
                 {FILTER_ORDER.slice(visibleFilters).map((id) => (
                   <button key={id} type="button" role="menuitemradio" aria-checked={tab === id} data-testid={`tab-${id}`} onClick={() => { setTab(id); setMoreOpen(false); }}
-                    className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none", tab === id ? "font-semibold text-[color:var(--wa-green-text)]" : "text-[color:var(--wa-text)]")}>
+                    className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] transition-colors duration-150 hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:bg-[var(--wa-bg-hover)] active:scale-[.99]", tab === id ? "font-semibold text-[color:var(--wa-green-text)]" : "text-[color:var(--wa-text)]")}>
                     <span className="flex-1">{w[id]}</span>
                     <bdi data-testid={`filter-count-${id}`} className="rounded-full bg-[var(--wa-bg-hover)] px-1.5 py-px text-[12px] tabular-nums">{counts[id] ?? 0}</bdi>
                   </button>
                 ))}
-              </div>
+              </div>,
+              document.body,
             )}
             <div ref={measureRef} aria-hidden="true" className="pointer-events-none invisible absolute flex flex-nowrap items-center gap-1.5">
               {FILTER_ORDER.map((id) => (

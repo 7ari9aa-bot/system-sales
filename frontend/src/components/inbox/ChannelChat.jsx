@@ -24,6 +24,8 @@ import {
   Copy,
   Star,
   Download,
+  Briefcase,
+  NotebookPen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
@@ -173,6 +175,11 @@ export default function ChannelChat({
   const [text, setText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  // FIHRIST business tools are not part of any platform surface: on
+  // Instagram they stay off the main surface behind one honest toggle;
+  // elsewhere the strip is one slim row. Functions stay fully wired.
+  const [bizToolsOpen, setBizToolsOpen] = useState(null);
+  const showBizTools = bizToolsOpen ?? channel?.id !== "instagram";
   const [searchQuery, setSearchQuery] = useState("");
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [telegramMessagesScrolling, setTelegramMessagesScrolling] = useState(false);
@@ -603,26 +610,47 @@ export default function ChannelChat({
           </button>
         )}
 
-        <AssignmentMenu
-          conversation={conversation}
-          assignees={assignees}
-          assigneesError={assigneesError}
-          currentUserId={currentUserId}
-          lang={lang}
-          assigning={assigning}
-          onAssign={onAssign}
-          onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
-        />
+        {!isInstagram && (
+          <AssignmentMenu
+            conversation={conversation}
+            assignees={assignees}
+            assigneesError={assigneesError}
+            currentUserId={currentUserId}
+            lang={lang}
+            assigning={assigning}
+            onAssign={onAssign}
+            onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
+          />
+        )}
 
-        <button
-          type="button"
-          data-testid="conversation-notes-button"
-          aria-expanded={notesOpen}
-          onClick={() => setNotesOpen((value) => !value)}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-        >
-          {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
-        </button>
+        {!isInstagram && (
+          <button
+            type="button"
+            data-testid="conversation-notes-button"
+            aria-expanded={notesOpen}
+            aria-label={lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
+            title={lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
+            onClick={() => setNotesOpen((value) => !value)}
+            className={cn("inbox-press flex shrink-0 items-center gap-1.5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40", isMessenger ? "grid h-9 w-9 place-items-center text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)]" : "border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground hover:bg-surface")}
+            style={isMessenger ? { color: messengerTheme.accent } : undefined}
+          >
+            {isMessenger ? <NotebookPen className="h-[18px] w-[18px]" /> : (lang === "ar" ? "ملاحظات داخلية" : "Internal notes")}
+          </button>
+        )}
+
+        {isInstagram && (
+          <button
+            type="button"
+            data-testid="ig-biz-tools-toggle"
+            aria-expanded={showBizTools}
+            aria-label={lang === "ar" ? "أدوات المحادثة" : "Conversation tools"}
+            title={lang === "ar" ? "أدوات المحادثة" : "Conversation tools"}
+            onClick={() => setBizToolsOpen(!showBizTools)}
+            className={cn("inbox-press grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] transition-colors hover:bg-[var(--ig-hover-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ig-accent)]", showBizTools && "bg-[var(--ig-hover-2)]")}
+          >
+            <Briefcase className="h-[18px] w-[18px]" />
+          </button>
+        )}
 
         {(
           <button
@@ -700,8 +728,31 @@ export default function ChannelChat({
         </div>
       )}
 
-      {!isWhatsApp && (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-border/60 bg-card px-3 py-1.5 [&>*]:shrink-0">
+      {!isWhatsApp && showBizTools && (
+        <div data-testid="biz-tools-strip" className="inbox-menu-in no-scrollbar flex shrink-0 flex-nowrap items-center justify-start gap-1.5 overflow-x-auto border-b border-border/60 bg-card px-3 py-1 [&>*]:shrink-0">
+          {isInstagram && (
+            <>
+              <AssignmentMenu
+                conversation={conversation}
+                assignees={assignees}
+                assigneesError={assigneesError}
+                currentUserId={currentUserId}
+                lang={lang}
+                assigning={assigning}
+                onAssign={onAssign}
+                onOpen={() => onLoadAssignees?.(conversation?.channel || channel?.id)}
+              />
+              <button
+                type="button"
+                data-testid="conversation-notes-button"
+                aria-expanded={notesOpen}
+                onClick={() => setNotesOpen((value) => !value)}
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
+              </button>
+            </>
+          )}
           <InboxToolsRow
             conversation={conversation}
             channel={conversation.channel || channel?.id}
@@ -1423,7 +1474,7 @@ export default function ChannelChat({
               title={lang === "ar" ? "إرسال GIF" : "Send a GIF"}
               aria-label={lang === "ar" ? "إرسال GIF" : "Send a GIF"}
             >
-              <span className="rounded-[4px] border-2 px-4 py-[1px]" style={{ borderColor: messengerTheme.accent }}>GIF</span>
+              <span className="rounded-[4px] border-2 px-1 py-[1px]" style={{ borderColor: messengerTheme.accent }}>GIF</span>
             </button>
             <input
               ref={messengerGifInput}
@@ -1803,7 +1854,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
           <span data-testid="messenger-failed" title={ar ? "لم يتم الإرسال" : "Not sent"} className="grid h-5 w-5 shrink-0 place-items-center self-center rounded-full bg-[var(--ms-danger)] text-[12px] font-bold leading-none text-white" role="img" aria-label={ar ? "لم يتم الإرسال" : "Not sent"}>!</span>
         )}
         {canAct && (
-          <div className="relative flex shrink-0 items-center self-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/msg:opacity-100">
+          <div className="relative flex shrink-0 translate-y-0.5 scale-95 items-center self-center opacity-0 transition-all duration-200 focus-within:translate-y-0 focus-within:scale-100 focus-within:opacity-100 group-hover/msg:translate-y-0 group-hover/msg:scale-100 group-hover/msg:opacity-100">
             {onReact && (
               <>
                 <button type="button" data-testid="messenger-hover-react" className={hoverButton} onClick={() => setReactOpen((v) => !v)} title={ar ? "تفاعل" : "React"} aria-label={ar ? "تفاعل" : "React"} aria-haspopup="menu" aria-expanded={reactOpen}>

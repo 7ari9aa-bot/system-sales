@@ -22,9 +22,11 @@ export default function ContextMenuPortal({ point, onClose, children, className,
 
   useLayoutEffect(() => {
     if (!point || !ref.current) { setPos(null); return; }
-    const r = ref.current.getBoundingClientRect();
+    // offset* is the untransformed size: the menu-in animation scales the
+    // card to .94, so a bounding rect measured now under-reports height
+    // and a menu opened on a low bubble grew past the viewport bottom.
     setPos(contextMenuPosition({
-      x: point.x, y: point.y, width: r.width, height: r.height,
+      x: point.x, y: point.y, width: ref.current.offsetWidth, height: ref.current.offsetHeight,
       viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
     }));
   }, [point]);

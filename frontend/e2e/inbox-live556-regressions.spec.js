@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // Live retest after PR #556 + WhatsApp filters/new-chat (2026-12-25). Mocked HTTP only.
 const ORIGIN = process.env.BASE_URL || "http://127.0.0.1:4173";
 const now = () => new Date().toISOString();
-const SHOTS = "../inbox-live557-shots";
+const SHOTS = "../../inbox-live558-shots";
 
 async function boot(page, channel, path, listWidth = 280) {
   const rows = [{
@@ -38,6 +38,26 @@ async function boot(page, channel, path, listWidth = 280) {
   await page.goto(path || `/inbox?channel=${channel}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
 }
 
+// Playwright's toBeVisible() passes for a menu clipped by an overflow-hidden
+// ancestor (the PR #558 live failure): it was in the DOM with a box, yet
+// never painted. Assert the menu's centre is actually hit-testable.
+async function expectMenuPainted(page) {
+  const menu = page.getByTestId("tab-more-menu");
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(350); // menu-in motion settles
+  const box = await menu.boundingBox();
+  expect(box.height).toBeGreaterThan(80);
+  const hit = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return Boolean(el?.closest('[data-testid="tab-more-menu"]'));
+  }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  expect(hit).toBe(true);
+  // Portalled to <body>, outside the overflow-hidden filter row.
+  const parentIsBody = await menu.evaluate((el) => el.parentElement === document.body);
+  expect(parentIsBody).toBe(true);
+  return box;
+}
+
 test("WhatsApp: All/Unread + dropdown one row; + opens working new-chat", async ({ page }) => {
   await boot(page, "whatsapp");
   await expect(page.getByTestId("chat-filters")).toBeVisible({ timeout: 15_000 });
@@ -46,6 +66,7 @@ test("WhatsApp: All/Unread + dropdown one row; + opens working new-chat", async 
   await expect(page.getByTestId("filter-count-all")).toHaveText("8");
   await expect(page.getByTestId("filter-count-unread")).toHaveText("6");
   await page.getByTestId("tab-more").click();
+  await expectMenuPainted(page);
   await expect(page.getByTestId("tab-waiting")).toBeVisible();
   await expect(page.getByTestId("tab-approvals")).toBeVisible();
   await expect(page.getByTestId("filter-count-approvals")).toHaveText("0");
@@ -95,4 +116,44 @@ test("WhatsApp filters reveal more pills as the list widens, overflow in dropdow
   const row = await page.getByTestId("chat-filters").boundingBox();
   expect(row.height).toBeLessThan(48);
   await page.screenshot({ path: `${SHOTS}/whatsapp-filters-wide-1920x852.png` });
+});
+
+test("WhatsApp filter dropdown is painted at mid width and closes Escape/outside", async ({ page }) => {
+  await boot(page, "whatsapp", null, 400);
+  await expect(page.getByTestId("chat-filters")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("tab-more").click();
+  await expectMenuPainted(page);
+  await page.screenshot({ path: `${SHOTS}/whatsapp-filters-dropdown-mid-1920x852.png` });
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("tab-more-menu")).toHaveCount(0);
+  await page.getByTestId("tab-more").click();
+  await expectMenuPainted(page);
+  await page.mouse.click(1500, 700);
+  await expect(page.getByTestId("tab-more-menu")).toHaveCount(0);
+  // Toggle still works (outside-close must not fight the button).
+  await page.getByTestId("tab-more").click();
+  await expectMenuPainted(page);
+  await page.getByTestId("tab-more").click();
+  await expect(page.getByTestId("tab-more-menu")).toHaveCount(0);
+});
+
+test("Instagram: business strip off main surface, toggle reveals it; assignment filters behind toggle", async ({ page }) => {
+  await boot(page, "instagram");
+  await expect(page.getByTestId("ig-biz-tools-toggle")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("biz-tools-strip")).toHaveCount(0);
+  await expect(page.getByTestId("assignment-filter-all")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/instagram-clean-1920x852.png` });
+  await page.getByTestId("ig-biz-tools-toggle").click();
+  await expect(page.getByTestId("biz-tools-strip")).toBeVisible();
+  await page.getByTestId("ig-assignment-toggle").click();
+  await expect(page.getByTestId("assignment-filter-all")).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/instagram-tools-open-1920x852.png` });
+});
+
+test("Messenger: own surface, slim one-row business strip", async ({ page }) => {
+  await boot(page, "messenger");
+  await expect(page.getByTestId("messenger-composer")).toBeVisible({ timeout: 15_000 });
+  const strip = await page.getByTestId("biz-tools-strip").boundingBox();
+  expect(strip.height).toBeLessThan(44);
+  await page.screenshot({ path: `${SHOTS}/messenger-own-1920x852.png` });
 });

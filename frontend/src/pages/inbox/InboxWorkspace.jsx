@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessagesSquare, Search, X } from "lucide-react";
+import { MessagesSquare, Search, SlidersHorizontal, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
 import CreateOrderFromConversation from "@/components/inbox/CreateOrderFromConversation";
@@ -101,6 +101,9 @@ export default function InboxWorkspace({ embedded = false }) {
   const navigate = useNavigate();
   // Instagram row right-click menu at the cursor (internal actions only).
   const [igRowMenu, setIgRowMenu] = useState(null); // { conversation, x, y }
+  // Assignment views are FIHRIST's, not Instagram's: off the main surface,
+  // one tap away, counts intact.
+  const [igFiltersOpen, setIgFiltersOpen] = useState(false);
   // An empty Instagram folder/filter/search must not keep a thread open
   // beside an empty list, and its empty text names the actual view.
   const igListEmpty = isInstagram && !loadingInbox && visibleConversations.length === 0;
@@ -158,11 +161,12 @@ export default function InboxWorkspace({ embedded = false }) {
       <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_60px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div
+        key={activeChannel}
         ref={inboxSplitRef}
         dir="ltr"
         style={{ "--inbox-chat-list-width": `${chatListWidth}px` }}
         className={cn(
-          "grid min-h-0 flex-1 grid-cols-1",
+          "inbox-channel-in grid min-h-0 flex-1 grid-cols-1",
           isWhatsApp
             ? "grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_1px_minmax(0,1fr)] lg:gap-0"
             : isTelegram
@@ -251,11 +255,19 @@ export default function InboxWorkspace({ embedded = false }) {
               <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="no-scrollbar flex items-center justify-between gap-0.5 overflow-x-auto">
                 {instagramFolders.map((folder) => <button key={folder.id} type="button" role="tab" aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("shrink-0 whitespace-nowrap px-1.5 py-1.5 text-[12px] font-semibold", instagramFolder === folder.id ? "border-b-2 border-[var(--ig-ink)] text-[var(--ig-ink)]" : "border-b-2 border-transparent text-[var(--ig-faint)] hover:text-[var(--ig-ink)]")}>{folder.label}</button>)}
               </div>
-              <AssignmentFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} variant="instagram" />
+              <div className="flex items-center gap-2">
+                <button type="button" data-testid="ig-assignment-toggle" aria-expanded={igFiltersOpen} onClick={() => setIgFiltersOpen((v) => !v)}
+                  className={cn("inbox-press flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[12px] font-semibold text-[var(--ig-faint)] transition-colors hover:bg-[var(--ig-hover)] hover:text-[var(--ig-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ig-accent)]", (igFiltersOpen || filter !== "all") && "bg-[var(--ig-hover)] text-[var(--ig-ink)]")}>
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  {lang === "ar" ? "تصفية الإسناد" : "Assignment"}
+                  {filter !== "all" && <span className="h-1.5 w-1.5 rounded-full bg-[var(--ig-accent)]" />}
+                </button>
+                {igFiltersOpen && <div className="inbox-menu-in"><AssignmentFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} variant="instagram" /></div>}
+              </div>
               </>
             ) : isTelegram ? (
               <AssignmentFilterRow FILTERS={FILTERS} filter={filter} setFilter={setFilter} lang={lang} variant="telegram" />
-            ) : <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
+            ) : <div className={cn("no-scrollbar flex flex-nowrap gap-1 overflow-x-auto", isWhatsApp && "-mb-3 border-b border-[var(--wa-divider)]")}>
               {FILTERS.map((item) => (
                 <button
                   key={item.id}
@@ -263,7 +275,7 @@ export default function InboxWorkspace({ embedded = false }) {
                   aria-pressed={filter === item.id}
                   onClick={() => setFilter(item.id)}
                   className={cn(
-                    "whitespace-nowrap transition-colors",
+                    "inbox-pill shrink-0 whitespace-nowrap transition-colors",
                     isWhatsApp
                       ? cn("px-2.5 py-2 text-[12px]", filter === item.id ? "border-b-2 border-[var(--wa-green)] font-semibold text-[var(--wa-green-text)]" : "border-b-2 border-transparent text-[var(--wa-text-secondary)] hover:text-[var(--wa-text)]")
                       : isMessenger
@@ -325,7 +337,7 @@ export default function InboxWorkspace({ embedded = false }) {
                 onClick={() => { selectConversation(conversation); setMobileChatOpen(true); }}
                 className={cn(
                   "w-full flex border-b transition-colors",
-                  isTelegram ? "min-h-[58px] gap-3 px-2 py-1.5" : isInstagram ? "min-h-[64px] gap-2.5 px-3 py-2" : "gap-3 px-3 py-2.5",
+                  isTelegram ? "min-h-[58px] gap-3 px-2 py-1.5" : isInstagram ? "min-h-[72px] gap-3 px-3.5 py-2.5" : isMessenger ? "min-h-[72px] gap-3 px-3.5 py-2.5" : "gap-3 px-3 py-2.5",
                   isWhatsApp ? "border-[var(--wa-bg-chip)] hover:bg-[var(--wa-bg-hover)]" : isTelegram ? "border-[var(--tg-divider)] hover:bg-[var(--tg-row-hover)]" : isInstagram ? "border-transparent hover:bg-[var(--ig-hover)]" : isMessenger ? "border-[var(--ms-divider)] hover:bg-[var(--fb-hover)]" : "border-border/60 hover:bg-surface/60",
                   isWhatsApp || isTelegram || isInstagram || isMessenger ? (lang === "ar" ? "text-right" : "text-left") : "text-left",
                   current?.id === conversation.id && (isWhatsApp ? "bg-[var(--wa-search)]" : isTelegram ? "bg-[var(--tg-selected)] text-white hover:bg-[var(--tg-selected)]" : isInstagram ? "bg-[var(--ig-fill)]" : isMessenger ? "bg-[var(--ms-selected)]" : "bg-primary/5")
@@ -333,11 +345,11 @@ export default function InboxWorkspace({ embedded = false }) {
               >
                 <div className="relative shrink-0">
                   {isInstagram ? (
-                    <div className={cn("rounded-full p-[2px]", (conversation.hasStory || conversation.story?.available || conversation.story_available) ? "bg-[conic-gradient(from_45deg,var(--ig-story-1),var(--ig-story-2),var(--ig-pink),var(--ig-story-4),var(--ig-story-5),var(--ig-story-1))]" : "border border-[var(--ig-separator)]")}><ConversationAvatar conversation={conversation} className={cn("h-10 w-10 text-[12px]", (conversation.hasStory || conversation.story?.available || conversation.story_available) && "border-2 border-[var(--ig-bg)]")} /></div>
+                    <div className={cn("rounded-full p-[2px]", (conversation.hasStory || conversation.story?.available || conversation.story_available) ? "bg-[conic-gradient(from_45deg,var(--ig-story-1),var(--ig-story-2),var(--ig-pink),var(--ig-story-4),var(--ig-story-5),var(--ig-story-1))]" : "border border-[var(--ig-separator)]")}><ConversationAvatar conversation={conversation} className={cn("h-11 w-11 text-[12px]", (conversation.hasStory || conversation.story?.available || conversation.story_available) && "border-2 border-[var(--ig-bg)]")} /></div>
                   ) : isTelegram ? (
                     <ConversationAvatar conversation={conversation} className="h-10 w-10 text-[12px]" />
                   ) : isMessenger ? (
-                    <ConversationAvatar conversation={conversation} className="h-11 w-11 text-[12px]" />
+                    <ConversationAvatar conversation={conversation} className="h-12 w-12 text-[13px]" />
                   ) : (
                     <div className={cn("rounded-full grid place-items-center text-[12px] font-semibold text-white", isWhatsApp ? "h-12 w-12 text-[var(--wa-text-icon)]" : "h-11 w-11")} style={{ background: conversation.color, color: isWhatsApp ? "var(--wa-text-icon)" : channel === "webchat" ? "hsl(var(--primary-foreground))" : "var(--ch-on-accent)" }}>
                       {conversation.initials}
