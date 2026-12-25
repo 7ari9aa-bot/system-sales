@@ -40,6 +40,14 @@ from app.modules.conversations.policy import (
 
 logger = logging.getLogger(__name__)
 
+#: HAMED 2026-12-25: his test shop carries seeded demo conversations
+#: (marker in every seeded message payload). On those conversations ALL
+#: sending restrictions are lifted by his order: messages store locally
+#: as sent, no provider delivery, no messaging-window policy. Scoped by
+#: the seed marker itself, so no other account/conversation is affected
+#: and removing the seed restores every restriction.
+DEMO_SEED_MARKER = "fihrist-demo-2026-12-25"
+
 
 def _customer_service():
     """The customers module's service — one import site for the whole file
@@ -51,6 +59,23 @@ def _customer_service():
 
 
 class ConversationService:
+    @staticmethod
+    async def is_demo_seeded_conversation(
+        session: AsyncSession, tenant_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> bool:
+        found = (
+            await session.execute(
+                select(Message.id)
+                .where(
+                    Message.tenant_id == tenant_id,
+                    Message.conversation_id == conversation_id,
+                    Message.payload["demo_seed"].astext == DEMO_SEED_MARKER,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return found is not None
+
     @staticmethod
     async def get_or_create(
         session: AsyncSession,
@@ -383,7 +408,13 @@ class ConversationService:
         # this the provider silently rejects the send and the agent believes
         # the customer was answered.
         decision = None
-        if direction == "outbound":
+        demo_local = (
+            direction == "outbound"
+            and await ConversationService.is_demo_seeded_conversation(
+                session, tenant_id, conversation_id
+            )
+        )
+        if direction == "outbound" and not demo_local:
             decision = await MessagingPolicyService.evaluate_for_conversation(
                 session,
                 tenant_id,
@@ -457,7 +488,7 @@ class ConversationService:
             # channel the message did not arrive on. Per-message channel
             # analytics (which platform is most interactive) read this column.
             channel=conversation.channel,
-            payload=payload or {},
+            payload={**(payload or {}), **({"demo_seed": DEMO_SEED_MARKER} if demo_local else {})},
             # §155 canonical columns.
             content_type=content_type,
             reply_to_message_id=reply_to_message_id,
@@ -466,10 +497,11 @@ class ConversationService:
                 # The send is legal only because a person wrote it inside the longer window,
                 # so the worker must tag it HUMAN_AGENT or the provider will refuse it.
                 **({"human_agent": True} if decision is not None and decision.human_agent else {}),
+                **({"demo_local": True, "demo_seed": DEMO_SEED_MARKER} if demo_local else {}),
             },
             template_name=template_name,
             template_vars=template_vars or {},
-            status="received" if direction == "inbound" else "queued",
+            status="received" if direction == "inbound" else ("sent" if demo_local else "queued"),
         )
         session.add(message)
         now = datetime.now(UTC)
@@ -1141,13 +1173,22 @@ class ConversationService:
             session, tenant_id, conversation_id
         )
         conversation_id = conversation.id
-        if conversation.status == "closed":
+        demo_local = await ConversationService.is_demo_seeded_conversation(
+            session, tenant_id, conversation_id
+        )
+        if conversation.status == "closed" and not demo_local:
             raise ConflictError("conversation is closed")
         message = await ConversationService.find_message(session, tenant_id, message_id)
         if message is None or message.conversation_id != conversation_id:
             raise NotFoundError("message not found")
         if message.direction != "outbound":
             raise ConflictError("only outbound messages can be retried")
+        if demo_local:
+            # Test-account demo thread: retry completes locally, no provider.
+            message.status = "sent"
+            message.error = None
+            await session.flush()
+            return message
         # The closed check above is check-then-act: a conversation closed
         # between the read and this UPDATE would still re-queue the message.
         # The guard is therefore ALSO in the claim itself (WHERE EXISTS ...
