@@ -628,6 +628,7 @@ async def test_gate_payment_unknown_reconciliation(db, tenant_ctx):
         order_id=order.id,
         method="card",
         provider="test-gateway",
+        provider_ref="gw-gate-20",
         status="unknown",
         amount=Decimal("100"),
         currency="EGP",

@@ -27,6 +27,7 @@ deletion/retention behavior. Deletion propagation order follows §172.
 | `webhook_events` | raw provider payload | transient external | 30 days platform default / merchant policy wins | retention worker purge |
 | `user_mfa_secrets` | TOTP seeds, backup codes | sensitive / auth | life of user | encrypted at rest; hard-deleted on MFA disable or user delete |
 | `refresh_tokens` | token hashes, family | auth transient | expires_at | revoked on logout; dead rows deleted by retention worker 30 days after revoke/expiry |
+| `visitor_events` | persistent visitor id (browser localStorage) + session id, page paths (no query string), click labels (phone/email scrubbed at ingest), performance/error events, user-agent, salted IP hash; linked to the tenant on signup (`signup_visitor_id`) | pseudonymous telemetry | 90 days | retention worker via guarded `purge_expired_visitor_events` (fe2026122505); disclosed on the Privacy page |
 
 ## Deletion propagation order (§172)
 1. customers tombstone (this service)

@@ -320,11 +320,13 @@ def test_money_routes_need_orders_money_not_orders_write_alone():
         ("POST", "/orders/{order_id}/return"),
         ("POST", "/orders/{order_id}/payments"),
         ("POST", "/orders/{order_id}/payments/{payment_id}/refunds"),
-        ("POST", "/orders/{order_id}/payments/{payment_id}/reconcile"),
         ("POST", "/orders/{order_id}/cod/collection"),
         ("POST", "/orders/{order_id}/cod/settlement"),
     ]:
         assert "orders:money" in routes[key], key
+    # SEC02: no HTTP reconcile door at all — a provider report is not
+    # a staff assertion.
+    assert ("POST", "/orders/{order_id}/payments/{payment_id}/reconcile") not in routes
     # Picking stays orders:write.
     for key in [
         ("POST", "/orders/{order_id}/status"),

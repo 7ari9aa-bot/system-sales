@@ -2633,9 +2633,9 @@ function OrderDetailBody({
                     />
                   </label>
                   <label className={fieldLabel}>
-                    {isAr ? "مرجع الدفع (اختياري)" : "Payment reference (optional)"}
+                    {isAr ? (payMethod === "cash" ? "مرجع الدفع (اختياري)" : "مرجع الدفع (مطلوب)") : payMethod === "cash" ? "Payment reference (optional)" : "Payment reference (required)"}
                     <input
-                      value={payRef}
+                      value={payRef} required={payMethod !== "cash"}
                       onChange={(e) => setPayRef(e.target.value)}
                       maxLength={255}
                       className={cn(inputClass, "mt-1")}

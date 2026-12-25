@@ -207,6 +207,18 @@ class RetentionWorker(StreamWorker):
         except Exception as exc:  # function lands with fe2026122503
             logger.warning("retention.security_purge_unavailable error=%s", exc)
             skipped.append({"data_class": "security_events", "reason": "purge_unavailable"})
+        # Visitor telemetry is platform-level (no tenant column): the
+        # first tenant sweep of the day clears rows past the disclosed
+        # 90 days, later sweeps delete nothing. Guarded function for
+        # the same reason as security_events (fe2026122505).
+        try:
+            purged_visitors = (
+                await session.execute(_text("SELECT public.purge_expired_visitor_events(90)"))
+            ).scalar()
+            deleted["visitor_events"] = int(purged_visitors or 0)
+        except Exception as exc:  # function lands with fe2026122505
+            logger.warning("retention.visitor_purge_unavailable error=%s", exc)
+            skipped.append({"data_class": "visitor_events", "reason": "purge_unavailable"})
         result = await session.execute(
             _text(
                 "DELETE FROM refresh_tokens WHERE tenant_id = CAST(:t AS uuid) "

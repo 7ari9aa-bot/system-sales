@@ -259,24 +259,77 @@ __all__ = [
 # whole message that is exactly an opt-out/opt-in phrase (the shape every
 # platform's STOP handling uses), never a substring of a sentence, so
 # "وقف الطلب" (stop the order) or "لا ترسل قبل الجمعة" changes nothing.
+# Bare "cancel" / "إلغاء" / "end" are deliberately absent: in a shop chat
+# those name the ORDER, not marketing. Every phrase below is marketing-
+# scoped or the platform-standard keyword itself. Matching normalizes
+# Arabic spelling (hamza/ya/ta-marbuta variants, diacritics, tatweel)
+# and edge noise (punctuation, emoji), so "أوقف الرسائل!!" and
+# "اوقف الرسايل" and "🛑 STOP" are the same signal.
+def _normalize_signal(text: str) -> str:
+    normalized = unicodedata.normalize("NFC", text).strip().lower()
+    # Diacritics (fatha..sukun, superscript alef) and tatweel carry no
+    # meaning in a keyword.
+    normalized = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", normalized)
+    normalized = normalized.translate(
+        str.maketrans({"إ": "ا", "أ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي"})
+    )
+    normalized = normalized.replace("'", "").replace("\u2019", "")
+    normalized = re.sub(r"^[^\w]+|[^\w]+$", "", normalized, flags=re.UNICODE)
+    return " ".join(normalized.split())
+
+
 _OPT_OUT_PHRASES = frozenset(
-    {
+    _normalize_signal(phrase)
+    for phrase in {
         "stop",
+        "stopall",
+        "stop all",
+        "stop messages",
+        "stop messaging me",
+        "stop sending",
+        "stop sending messages",
+        "please stop",
         "unsubscribe",
+        "unsubscribe me",
         "opt out",
         "opt-out",
+        "opt me out",
         "cancel subscription",
+        "remove me",
+        "remove me from the list",
+        "no more messages",
+        "dont message me",
+        "do not message me",
+        "dont send messages",
+        "do not send messages",
         "إلغاء الاشتراك",
-        "الغاء الاشتراك",
         "ألغي الاشتراك",
-        "الغي الاشتراك",
         "إيقاف الرسائل",
-        "ايقاف الرسائل",
         "أوقف الرسائل",
-        "اوقف الرسائل",
         "وقف الرسائل",
+        "أوقفوا الرسائل",
+        "وقفوا الرسائل",
+        "توقف عن الإرسال",
         "متبعتش",
         "ما تبعتش",
+        "متبعتش تاني",
+        "متبعتوليش",
+        "ما تبعتوليش",
+        "بطلوا تبعتوا",
+        "بطلو تبعتو",
+        "لا ترسل",
+        "لا ترسلوا",
+        "لا أريد رسائل",
+        "لا أريد عروض",
+        "مش عايز رسائل",
+        "مش عاوز رسائل",
+        "مش عايز عروض",
+        "مش عاوز عروض",
+        "كفاية رسائل",
+        "احذف رقمي",
+        "شيل رقمي",
+        "احذفوني من القائمة",
+        "شيلوني من القائمة",
     }
 )
 # Deliberately NOT "start" / "ابدأ" / "الاشتراك": those are how a customer
@@ -284,7 +337,8 @@ _OPT_OUT_PHRASES = frozenset(
 # agreement to marketing. Treating them as opt-in manufactured consent
 # (the fake-consent START bug). Only an explicit subscribe/opt-in counts.
 _OPT_IN_PHRASES = frozenset(
-    {
+    _normalize_signal(phrase)
+    for phrase in {
         "subscribe",
         "opt in",
         "opt-in",
@@ -292,16 +346,13 @@ _OPT_IN_PHRASES = frozenset(
         "تفعيل الاشتراك",
     }
 )
-_EDGE_NOISE = re.compile(r"^[\s.!؟?،,؛:«»\"']+|[\s.!؟?،,؛:«»\"']+$")
 
 
 def consent_signal(body: str | None) -> str | None:
     """``"revoked"`` / ``"granted"`` when the WHOLE message is that phrase, else None."""
     if not body or len(body) > 64:
         return None
-    normalized = unicodedata.normalize("NFC", body).strip().lower()
-    normalized = _EDGE_NOISE.sub("", normalized)
-    normalized = " ".join(normalized.split())
+    normalized = _normalize_signal(body)
     if normalized in _OPT_OUT_PHRASES:
         return "revoked"
     if normalized in _OPT_IN_PHRASES:

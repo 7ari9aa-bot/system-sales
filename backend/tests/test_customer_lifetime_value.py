@@ -377,6 +377,7 @@ async def test_a_reconciled_capture_raises_lifetime_value_too(db: AsyncSession, 
         amount=Decimal("25.50"),
         currency=order.currency,
         provider="test-gateway",
+        provider_ref="gw-ltv-1",
     )
     db.add(payment)
     await db.flush()
