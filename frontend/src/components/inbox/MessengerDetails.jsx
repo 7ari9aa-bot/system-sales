@@ -150,7 +150,7 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
                       <input value={labelName} onChange={(e) => setLabelName(e.target.value)} placeholder={isAr ? "تصنيف جديد" : "New label"} data-testid="messenger-label-name" className="min-w-0 flex-1 rounded-lg border border-[var(--ms-divider)] px-2 py-1.5 text-[14px] outline-none" />
                       <button type="button" data-testid="messenger-label-create" onClick={createLabel} className="shrink-0 rounded-lg bg-[var(--ms-hover)] px-3 py-1.5 font-semibold">{isAr ? "إنشاء" : "Create"}</button>
                     </div>
-                    {labelError && <div className="px-2 text-[13px] text-red-600">{labelError}</div>}
+                    {labelError && <div className="px-2 text-[13px] text-[var(--ms-danger)]">{labelError}</div>}
                   </div>
                 )}
                 {section.id === "customize" && (
@@ -177,12 +177,12 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
                         // a `javascript:` href would run in the staff member's session.
                         const href = isSafeMediaLink(m.mediaUrl) ? m.mediaUrl : null;
                         return href ? (
-                          <a key={m.id} href={href} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]">{m.fileName || m.mediaUrl}</a>
+                          <a key={m.id} href={href} target="_blank" rel="noreferrer" className="block truncate text-[var(--ms-link)]">{m.fileName || m.mediaUrl}</a>
                         ) : (
                           <span key={m.id} className="block truncate text-[var(--ms-secondary)]">{m.fileName || m.mediaUrl}</span>
                         );
                       })}
-                      {shared.links.map((l, i) => <a key={`${l.id}-${i}`} href={l.url} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]" dir="ltr">{l.url}</a>)}
+                      {shared.links.map((l, i) => <a key={`${l.id}-${i}`} href={l.url} target="_blank" rel="noreferrer" className="block truncate text-[var(--ms-link)]" dir="ltr">{l.url}</a>)}
                     </div>
                   )
                 )}

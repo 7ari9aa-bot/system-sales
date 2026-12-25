@@ -38,6 +38,28 @@
   --wa-warn-bg: #fff8e1;
   --wa-overlay: rgba(11, 20, 26, 0.25);
   --wa-wallpaper: url('/chat-wallpaper-doodle.svg');
+  /* Attach-menu discs: WhatsApp's own per-kind colours, brand-fixed in both modes. */
+  --wa-attach-media: #007bfc;
+  --wa-attach-sticker: #02a698;
+  --wa-attach-contact: #0795dc;
+  --wa-attach-location: #1fa855;
+  --wa-attach-interactive: #0a7cff;
+  --wa-reaction-selected: #e7f8f3;
+  /* Call surface: dark in both modes, as in the real app — no .dark override. */
+  --wa-call-bg: #0b141a;
+  --wa-call-text: #e9edef;
+  --wa-call-avatar-bg: #202c33;
+  --wa-call-muted: #8696a0;
+  --wa-call-control-bg: #2a3942;
+  --wa-call-decline: #ea0038;
+  /* Pastel avatar discs, picked by contact hash (inboxProviderModel). */
+  --wa-avatar-1: #f3d7c5;
+  --wa-avatar-2: #ddd9f2;
+  --wa-avatar-3: #d4e9dd;
+  --wa-avatar-4: #f2dce0;
+  --wa-avatar-5: #d6e6f4;
+  --wa-avatar-6: #efe8c9;
+  --wa-avatar-7: #dce2ef;
 }
 :root.dark {
   --wa-bg-chat: #0b141a;
@@ -75,6 +97,7 @@
   --wa-warn-bg: #3a2f12;
   --wa-overlay: rgba(0, 0, 0, 0.6);
   --wa-wallpaper: url('/chat-wallpaper-doodle-dark.svg');
+  --wa-reaction-selected: #0a332c;
 }
 
 /* Everything the WhatsApp inbox draws reads in WhatsApp's own type and ink, not the

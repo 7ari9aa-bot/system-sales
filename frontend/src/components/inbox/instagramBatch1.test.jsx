@@ -43,7 +43,7 @@ describe("WhatsApp retest + Instagram batch 1 (2026-12-25)", () => {
 
   test("Instagram bubble: gradient out, small avatar by incoming, sent only from real state", () => {
     const mine = renderToStaticMarkup(<InstagramBubble th={th} lang="ar" showSent m={{ id: "1", side: "out", text: "hi", contentType: "text", reactions: [] }} />);
-    expect(mine).toContain("linear-gradient(135deg,#4a5df9");
+    expect(mine).toContain("var(--ig-out-gradient)");
     expect(mine).toContain('data-testid="ig-sent"');
     expect(mine).toContain("تم الإرسال");
     const theirs = renderToStaticMarkup(<InstagramBubble th={th} lang="ar" peerInitials="س" m={{ id: "2", side: "in", text: "hi", contentType: "text", reactions: [] }} />);

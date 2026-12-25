@@ -5,7 +5,7 @@ import { contextMenuPosition } from "./whatsapp/contextMenuPosition";
 /**
  * A right-click menu at the cursor, rendered in a portal on <body>.
  *
- * Why a portal (live defect after PR #552): the menus used to be
+ * Why a portal (live defect after PR 552): the menus used to be
  * `position: fixed` inside the bubble/row they belonged to. Those rows carry
  * the inbox entrance animation (a transform), and a transformed ancestor is
  * the containing block for fixed descendants — so the menu opened offset by

@@ -1,6 +1,8 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { InstagramBubble } from "./InstagramBubble";
 import { instagramKind, instagramQuoteText, safeHttps } from "./messageKind";
 
@@ -35,7 +37,9 @@ describe("instagramKind", () => {
 describe("InstagramBubble", () => {
   test("our message is the Instagram gradient with 18px corners, theirs is grey", () => {
     const mine = html({ side: "out", text: "hello" });
-    expect(mine).toContain("linear-gradient(135deg,#4a5df9");
+    expect(mine).toContain("var(--ig-out-gradient)");
+    const theme = readFileSync(path.join(process.cwd(), "src/components/inbox/channel-theme.css"), "utf8");
+    expect(theme).toContain("--ig-out-gradient:linear-gradient(135deg,#4a5df9 0%,#9333ea 55%,#d62976 100%)");
     expect(mine).toContain("border-radius:18px");
     expect(html({ text: "hello" })).toMatch(/background:\s*#F3F5F7|background:rgb\(243, 245, 247\)/i);
   });
