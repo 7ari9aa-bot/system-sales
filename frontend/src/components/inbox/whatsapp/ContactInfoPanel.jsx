@@ -139,10 +139,10 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
       <div className="flex-1 overflow-y-auto scrollbar-thin pb-4">
         <Section className="flex flex-col items-center gap-1 py-7">
           {avatarUrl && !avatarBroken ? (
-            <img data-testid="contact-avatar" src={avatarUrl} alt="" onError={() => setAvatarBroken(true)} className="h-[160px] w-[160px] max-w-full rounded-full object-cover" />
+            <img data-testid="contact-avatar" src={avatarUrl} alt="" onError={() => setAvatarBroken(true)} className="h-[120px] w-[120px] max-w-full rounded-full object-cover" />
           ) : (
-            <div data-testid="contact-avatar" className="grid h-[160px] w-[160px] max-w-full place-items-center rounded-full text-[44px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: conversation.color || "var(--wa-bg-hover)" }} aria-hidden="true">
-              {conversation.initials || <UserIcon size={72} />}
+            <div data-testid="contact-avatar" className="grid h-[120px] w-[120px] max-w-full place-items-center rounded-full text-[36px] font-semibold text-[color:var(--wa-text-icon)]" style={{ background: conversation.color || "var(--wa-bg-hover)" }} aria-hidden="true">
+              {conversation.initials || <UserIcon size={56} />}
             </div>
           )}
           <h4 dir="auto" data-testid="contact-name" className="mt-4 max-w-full break-words text-center text-[24px] leading-7 text-[color:var(--wa-text)]">{conversation.customer}</h4>

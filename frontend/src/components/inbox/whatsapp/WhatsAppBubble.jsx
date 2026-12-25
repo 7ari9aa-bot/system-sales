@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { Sparkles } from "lucide-react";
 import MessageMenu from "./MessageMenu";
 import MessageStatus from "./MessageStatus";
 import MessageSource from "./MessageSource";
 import { BlockedIcon, CameraIcon, FileIcon, MicIcon, ChevronDownIcon, PinIcon, UserIcon } from "./icons";
 import { cn } from "@/lib/utils";
-import { contextMenuPosition } from "./contextMenuPosition";
+import ContextMenuPortal from "../ContextMenuPortal";
 
 // WhatsApp's own text stack. These are the fonts the operating system already
 // ships; nothing is downloaded, so no font file is redistributed.
@@ -79,13 +79,6 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
   const out = m.side === "out";
   const [menuPoint, setMenuPoint] = useState(null);
   const menuOpen = menuPoint !== null;
-  const menuRef = useRef(null);
-  const [menuPos, setMenuPos] = useState(null);
-  useEffect(() => {
-    if (!menuOpen || !menuRef.current) { setMenuPos(null); return; }
-    const r = menuRef.current.getBoundingClientRect();
-    setMenuPos(contextMenuPosition({ x: menuPoint.x, y: menuPoint.y, width: r.width, height: r.height, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }));
-  }, [menuOpen, menuPoint]);
   const hasMenu = Boolean(onReply || onCopy || onReact || onRetry || onDownload) && !m.deleted;
   const w = WORDS[lang] || WORDS.en;
   const hasReactions = !m.deleted && m.reactions?.length > 0;
@@ -143,9 +136,9 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
             <ChevronDownIcon size={16} />
           </button>
           {menuOpen && (
-            <div ref={menuRef} className="fixed z-40" style={menuPos ? { left: menuPos.left, top: menuPos.top } : { left: menuPoint.x, top: menuPoint.y, visibility: "hidden" }} data-testid="message-menu-anchor">
+            <ContextMenuPortal point={menuPoint} onClose={() => setMenuPoint(null)} testId="message-menu-anchor">
               <MessageMenu m={m} lang={lang} mine={mine} canReact={Boolean(onReact)} onReply={onReply} onCopy={onCopy} onReact={onReact} onRetry={onRetry} onDownload={onDownload} onClose={() => setMenuPoint(null)} />
-            </div>
+            </ContextMenuPortal>
           )}
         </div>
       )}

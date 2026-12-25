@@ -18,7 +18,7 @@ describe("live WhatsApp defects 2026-12-25", () => {
     expect(out).not.toContain("#ffdae7");
     expect(out).not.toContain('data-testid="info-about-phone"');
     expect(out).toContain("متاحة للطلبات");
-    expect(out).toContain("h-[160px]");
+    expect(out).toContain("h-[120px]"); // live test: 160px avatar was huge/garbled
   });
   test("sending updates list preview time/direction/status at once", () => {
     const base = { whatsapp: [{ id: "c1", preview: "old", lastAt: "2026-12-25T01:44:00Z", messages: [] }] };
