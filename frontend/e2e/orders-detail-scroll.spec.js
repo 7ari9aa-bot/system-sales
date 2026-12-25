@@ -135,6 +135,13 @@ test("order detail scrolls to its bottom inside the fixed shell", async ({ page 
   await expect(scroller).toBeVisible();
   await expect(page.getByText("القطع", { exact: true })).toBeVisible();
   await shot(page, "orders-detail-top-1920x852");
+  // Detail spans the content width, no narrow centred column.
+  const widths = await page.evaluate(() => {
+    const scroller = document.querySelector('[data-testid="orders-detail-scroll"]');
+    const wide = document.querySelector('[data-testid="orders-detail-wide"]');
+    return { scroller: scroller.clientWidth, wide: wide.getBoundingClientRect().width };
+  });
+  expect(widths.wide).toBeGreaterThan(widths.scroller - 80);
 
   const before = await scroller.evaluate((el) => ({
     clientHeight: el.clientHeight,
@@ -147,7 +154,7 @@ test("order detail scrolls to its bottom inside the fixed shell", async ({ page 
   // The detail is taller than the viewport and the region — not
   // the document — is what scrolls.
   expect(before.overflowY).toBe("auto");
-  expect(before.scrollHeight).toBeGreaterThan(before.clientHeight + 100);
+  expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
   expect(before.docScrolls).toBe(false);
 
   // Scroll to the very bottom: the last money row must land fully

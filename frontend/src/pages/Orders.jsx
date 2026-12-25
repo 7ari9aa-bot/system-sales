@@ -1206,11 +1206,11 @@ function OrderDetailBody({
   }
 
   const address = addressFields(order.shipping_address, isAr);
-  const showCodStages = !counterSale && !pickup && cod.due > 0;
+  const showCodStages = !counterSale && !pickup && (cod.collected > 0 || cod.settled > 0);
   const editable = canWrite && !counterSale;
 
   return (
-    <div className="mx-auto w-full max-w-[880px]">
+    <div className="w-full" data-testid="orders-detail-wide">
       {backButton}
 
       {/* Head: order, customer, ways to reach them. */}
@@ -1347,11 +1347,11 @@ function OrderDetailBody({
         </p>
       )}
       {counterSale && (
-        <div className="mt-4 rounded-[12px] border border-border bg-muted/50 p-4">
+        <div className="mt-4">
           <p className="text-[14px] leading-[22px] text-muted-foreground">
             {isAr
-              ? "هذه بيعة كاشير اكتملت عند الكاونتر وسُلّمت بضاعتها للعميل، فلا تحتاج تجهيزًا ولا شحنًا ولا تحصيلًا من هنا، ولا إجراءات لها في هذه الصفحة. إدارتها وإرجاعها من سجل مبيعات الكاشير."
-              : "This is a cashier sale completed at the counter and handed to the customer, so it needs no preparation, shipping or collection here and has no actions on this page. Manage or return it from the cashier sales log."}
+              ? "بيعة كاشير مكتملة ومُسلّمة — إدارتها وإرجاعها من سجل المبيعات."
+              : "Completed counter sale, already handed over — manage or return it from the sales log."}
           </p>
           <Link to="/cashier/sales" className={cn(btnPrimary, "mt-3")}>
             {isAr ? "فتح سجل المبيعات" : "Open the sales log"}
@@ -1371,12 +1371,12 @@ function OrderDetailBody({
             </span>
           )}
         </h2>
-        <ul className="mt-2 divide-y divide-border rounded-[12px] border border-border">
+        <ul className="mt-2 grid gap-x-10 xl:grid-cols-2">
           {(order.items || []).map((item) => {
             const variant = parseItemVariant(item);
             const checked = picked.has(item.id);
             return (
-              <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+              <li key={item.id} className="flex items-baseline gap-3 border-b border-border py-2">
                 {!counterSale && (
                   <input
                     type="checkbox"
@@ -1413,13 +1413,9 @@ function OrderDetailBody({
                     <bdi className="tabular-nums">{money(item.unit_price)}</bdi>
                   </span>
                 </span>
-                <span className="shrink-0 text-end">
-                  <span className="block text-[14px] font-semibold leading-[22px] tabular-nums [unicode-bidi:normal]">
-                    <bdi>{item.quantity}×</bdi>
-                  </span>
-                  <span className={cn(secondary, "block tabular-nums [unicode-bidi:normal]")}>
-                    <bdi>{money(item.total)}</bdi>
-                  </span>
+                <span className="shrink-0 text-[14px] font-semibold leading-[22px] tabular-nums [unicode-bidi:normal]">
+                  <bdi>{item.quantity}×</bdi>{" "}
+                  <bdi className="text-muted-foreground">{money(item.total)}</bdi>
                 </span>
               </li>
             );
@@ -1455,82 +1451,33 @@ function OrderDetailBody({
       {/* Money, with COD in its three stages. */}
       <section className="mt-6" aria-label={isAr ? "فلوس الطلب" : "Order money"}>
         <h2 className={sectionTitle}>{isAr ? "الفلوس" : "Money"}</h2>
-        <div className="mt-2 rounded-[12px] border border-border px-4">
-          {order.subtotal !== undefined && order.subtotal !== null && (
-            <MoneyRow
-              label={isAr ? "المجموع الفرعي" : "Subtotal"}
-              value={money(order.subtotal)}
-            />
-          )}
+        {/* One equation, each figure once. Breakdown parts appear
+            only when they actually change the total. */}
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[15px] leading-[24px]" data-testid="orders-money-equation">
+          <span><bdi className="font-bold tabular-nums">{money(order.grand_total)}</bdi>{" "}
+            <span className="text-muted-foreground">{isAr ? "إجمالي" : "total"}</span></span>
+          <span aria-hidden="true" className="text-muted-foreground">=</span>
+          <span><bdi className="font-semibold tabular-nums">{money(order.net_collected)}</bdi>{" "}
+            <span className="text-muted-foreground">{counterSale ? (isAr ? "مدفوع عند الكاشير" : "paid at till") : (isAr ? "مدفوع" : "paid")}</span></span>
+          <span aria-hidden="true" className="text-muted-foreground">+</span>
+          <span><bdi className={cn("tabular-nums", collectableCents > 0 ? "font-bold" : "font-semibold")}>{money(centsMoney(collectableCents))}</bdi>{" "}
+            <span className="text-muted-foreground">{pickup && !counterSale ? (isAr ? "عند الاستلام" : "at pickup") : (isAr ? "متبقي" : "remaining")}</span></span>
           {moneyCents(order.discount_total ?? order.discount) !== 0 && (
-            <MoneyRow
-              label={isAr ? "الخصم" : "Discount"}
-              value={`-${money(order.discount_total ?? order.discount)}`}
-            />
+            <span className="text-muted-foreground">· {isAr ? "بعد خصم" : "after discount"} <bdi className="tabular-nums">{money(order.discount_total ?? order.discount)}</bdi></span>
           )}
           {!counterSale && moneyCents(order.shipping_total ?? order.shipping) !== 0 && (
-            <MoneyRow
-              label={isAr ? "الشحن" : "Shipping"}
-              value={money(order.shipping_total ?? order.shipping)}
-            />
+            <span className="text-muted-foreground">· {isAr ? "منه شحن" : "incl. shipping"} <bdi className="tabular-nums">{money(order.shipping_total ?? order.shipping)}</bdi></span>
           )}
           {moneyCents(order.tax_total ?? order.tax) !== 0 && (
-            <MoneyRow
-              label={isAr ? "الضريبة" : "Tax"}
-              value={money(order.tax_total ?? order.tax)}
-            />
+            <span className="text-muted-foreground">· {isAr ? "منه ضريبة" : "incl. tax"} <bdi className="tabular-nums">{money(order.tax_total ?? order.tax)}</bdi></span>
           )}
-          <MoneyRow label={isAr ? "إجمالي الطلب" : "Order total"} value={money(order.grand_total)} />
-          <MoneyRow
-            label={
-              counterSale
-                ? isAr
-                  ? "المدفوع عند الكاشير"
-                  : "Paid at the till"
-                : isAr
-                  ? "المسجل على الطلب"
-                  : "Recorded on order"
-            }
-            hint={
-              counterSale
-                ? undefined
-                : isAr
-                  ? "يشمل نقدًا حصّله المندوب ولم يُورَّد بعد"
-                  : "Includes courier-collected cash not yet settled"
-            }
-            value={money(order.net_collected)}
-          />
-          <MoneyRow
-            label={
-              counterSale
-                ? isAr
-                  ? "المتبقي على العميل"
-                  : "Still owed by the customer"
-                : pickup
-                  ? isAr
-                    ? "المطلوب عند الاستلام"
-                    : "Due at pickup"
-                  : isAr
-                    ? "المتبقي للتحصيل"
-                    : "Still to collect"
-            }
-            value={money(centsMoney(collectableCents))}
-            strong={collectableCents > 0}
-          />
           {overpaidCents > 0 && (
-            <MoneyRow
-              label={isAr ? "فائض دفع" : "Overpaid"}
-              hint={isAr ? "العميل دفع أكثر من الإجمالي" : "Customer paid more than the total"}
-              value={money(centsMoney(overpaidCents))}
-            />
+            <span className="font-semibold">· {isAr ? "فائض للعميل" : "overpaid"} <bdi className="tabular-nums">{money(centsMoney(overpaidCents))}</bdi></span>
           )}
           {moneyCents(order.refunded_total) > 0 && (
-            <MoneyRow
-              label={isAr ? "المسترد للعميل" : "Refunded to customer"}
-              value={money(order.refunded_total)}
-            />
+            <span className="text-muted-foreground">· {isAr ? "استُرد" : "refunded"} <bdi className="tabular-nums">{money(order.refunded_total)}</bdi></span>
           )}
-        </div>
+        </p>
         {showCodStages && (
           <div
             className="mt-3 grid grid-cols-3 gap-2"
@@ -1601,7 +1548,7 @@ function OrderDetailBody({
           )}
         </h2>
         {pickup ? (
-          <div className="mt-2 rounded-[12px] border border-border px-4">
+          <div className="mt-2">
             <MoneyRow
               label={isAr ? "نقطة الاستلام" : "Pickup point"}
               value={order.pickup_point_name || (isAr ? "الفرع" : "The branch")}
@@ -1616,13 +1563,13 @@ function OrderDetailBody({
             )}
           </div>
         ) : order.shipping_address_redacted ? (
-          <p className="mt-2 rounded-[12px] border border-border px-4 py-3 text-[14px] leading-[22px] text-muted-foreground">
+          <p className="mt-2 text-[14px] leading-[22px] text-muted-foreground">
             {isAr
               ? "العنوان محجوب عن حسابك دون صلاحية قراءة البيانات الشخصية، فلا يظهر هنا ولا يمكن تصحيحه من هذا الحساب."
               : "The address is hidden from your account without the personal-data read permission, so it is not shown here and cannot be corrected from this account."}
           </p>
         ) : address.length ? (
-          <dl className="mt-2 divide-y divide-border rounded-[12px] border border-border px-4">
+          <dl className="mt-2 grid gap-x-10 sm:grid-cols-2 xl:grid-cols-3">
             {address.map((row) => (
               <div key={row.key} className="flex items-baseline gap-3 py-2.5">
                 <dt className="w-28 shrink-0 text-[12px] font-semibold leading-[18px] text-muted-foreground">
@@ -1645,7 +1592,7 @@ function OrderDetailBody({
             )}
           </dl>
         ) : (
-          <p className="mt-2 rounded-[12px] border border-border px-4 py-3 text-[14px] leading-[22px] text-muted-foreground">
+          <p className="mt-2 text-[14px] leading-[22px] text-muted-foreground">
             {isAr
               ? "لا يوجد عنوان مسجل لهذا الطلب بعد. أضفه من زر «إضافة العنوان» قبل الشحن."
               : "No address is recorded for this order yet. Add it with the Add address button before shipping."}
@@ -2228,9 +2175,9 @@ function OrderDetailBody({
             {isAr ? "لا دفعات مسجلة على هذا الطلب بعد." : "No payments recorded on this order yet."}
           </p>
         ) : (
-          <ul className="mt-2 divide-y divide-border rounded-[12px] border border-border">
+          <ul className="mt-2 grid gap-x-10 xl:grid-cols-2">
             {payments.map((payment) => (
-              <li key={payment.id} className="px-4 py-3">
+              <li key={payment.id} className="border-b border-border py-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] leading-[22px]">
                   <span className="font-semibold tabular-nums">
                     <bdi>{money(payment.amount)}</bdi>
@@ -2390,11 +2337,11 @@ function OrderDetailBody({
           {sectionErrors?.shipments ? (
             <SectionError isAr={isAr} onRetry={onRetry} />
           ) : (
-            <ul className="mt-2 divide-y divide-border rounded-[12px] border border-border">
+            <ul className="mt-2 grid gap-x-10 xl:grid-cols-2">
               {shipments.map((shipment) => (
                 <li
                   key={shipment.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-[14px] leading-[22px]"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-3 text-[14px] leading-[22px]"
                 >
                   <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   <span className="font-medium">
@@ -2443,7 +2390,7 @@ function OrderDetailBody({
           {sectionErrors?.history ? (
             <SectionError isAr={isAr} onRetry={onRetry} />
           ) : (
-            <ol className="mt-2 divide-y divide-border rounded-[12px] border border-border px-4">
+            <ol className="mt-2 grid gap-x-10 xl:grid-cols-2">
               {history.map((entry) => {
                 const actor =
                   entry.actor_name ||
@@ -2455,7 +2402,7 @@ function OrderDetailBody({
                 return (
                   <li
                     key={entry.id}
-                    className="flex flex-wrap items-baseline gap-x-2 py-2.5 text-[14px] leading-[22px]"
+                    className="flex flex-wrap items-baseline gap-x-2 border-b border-border py-2.5 text-[14px] leading-[22px]"
                   >
                     <span className="font-semibold">
                       {entry.from_status
