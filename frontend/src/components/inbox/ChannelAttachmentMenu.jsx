@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import { ACCEPT } from "@/components/inbox/channelAttachments";
+import { WEBCHAT_ACCEPT } from "@/components/inbox/webchatAttachments";
 import { cn } from "@/lib/utils";
 
 export default function ChannelAttachmentMenu({
@@ -69,7 +70,7 @@ export default function ChannelAttachmentMenu({
       <input
         type="file"
         ref={docInputRef}
-        accept={ACCEPT[_channelId] ?? ""}
+        accept={_channelId === "webchat" ? WEBCHAT_ACCEPT : ACCEPT[_channelId] ?? ""}
         className="hidden"
         onChange={(e) => handleFileInputChange(e, "document")}
       />

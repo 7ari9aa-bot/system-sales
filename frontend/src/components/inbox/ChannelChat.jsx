@@ -67,6 +67,7 @@ import { ACCEPT as IG_ACCEPT, checkFile as checkInstagramFile } from "./instagra
 import IgAttachPreview from "./instagram/IgAttachPreview";
 import ChannelAttachPreview from "./ChannelAttachPreview";
 import { checkFile as checkChannelFile, mimeOf as mimeOfChannelFile } from "./channelAttachments";
+import { checkWebchatFile, mimeOfWebchatFile } from "./webchatAttachments";
 import { uploadMedia } from "@/lib/inboxSend";
 import { CallBody, ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, OrderBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./whatsapp/MessageBodies";
 import { InstagramBubble } from "./instagram/InstagramBubble";
@@ -234,6 +235,51 @@ export default function ChannelChat({
     }
   }
 
+  // Website chat: visitor typing/blocked presence, CSAT request, block.
+  const isWebchatChannel = channel.id === "webchat";
+  const [webchatPresence, setWebchatPresence] = useState({ visitor_typing: false, blocked: false });
+  const [webchatNotice, setWebchatNotice] = useState("");
+  useEffect(() => {
+    setWebchatPresence({ visitor_typing: false, blocked: false });
+    setWebchatNotice("");
+    if (!isWebchatChannel || !conversation?.id) return undefined;
+    let alive = true;
+    const load = () => api(`/conversations/${conversation.id}/webchat-presence`)
+      .then((row) => { if (alive && row) setWebchatPresence(row); })
+      .catch(() => {});
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [isWebchatChannel, conversation?.id]);
+  async function requestWebchatCsat() {
+    if (!conversation?.id) return;
+    setWebchatNotice("");
+    try {
+      await api(`/conversations/${conversation.id}/webchat-csat-request`, { method: "POST", body: {} });
+      setWebchatNotice(lang === "ar" ? "اتبعث طلب التقييم — نجوم التقييم هتظهر للزائر في الويدجت" : "Rating request sent — the stars will show in the widget");
+    } catch (e) {
+      setWebchatNotice(e?.message || (lang === "ar" ? "تعذر إرسال طلب التقييم" : "Could not send the rating request"));
+    }
+  }
+  async function toggleWebchatBlock() {
+    if (!conversation?.id) return;
+    const blocked = !webchatPresence.blocked;
+    const question = blocked
+      ? (lang === "ar" ? "حظر هذا الزائر من محادثة الموقع؟" : "Block this visitor from website chat?")
+      : (lang === "ar" ? "فك حظر هذا الزائر؟" : "Unblock this visitor?");
+    if (!window.confirm(question)) return;
+    setWebchatNotice("");
+    try {
+      const row = await api(`/conversations/${conversation.id}/webchat-block`, { method: "POST", body: { blocked } });
+      setWebchatPresence((prev) => ({ ...prev, blocked: Boolean(row?.blocked) }));
+      setWebchatNotice(blocked
+        ? (lang === "ar" ? "الزائر اتحظر — مش هيقدر يبعت رسائل جديدة" : "Visitor blocked — they cannot send new messages")
+        : (lang === "ar" ? "اتشال الحظر عن الزائر" : "Visitor unblocked"));
+    } catch (e) {
+      setWebchatNotice(e?.message || (lang === "ar" ? "تعذر تعديل الحظر" : "Could not update the block"));
+    }
+  }
+
   // One failed message's Retry button, wherever the row is drawn: the server
   // only re-queues from `failed`, so a second press while one is in flight is
   // refused instead of sending twice.
@@ -331,6 +377,22 @@ export default function ChannelChat({
     api(`/conversations/${conversation.id}/read-signal`, { method: "POST", body: readSignalBody(false, true) }).catch(() => {});
   }, [text, isInstagram, channel.id, conversation?.id]);
   const isMessenger = channel.id === "messenger";
+  const isWebchat = channel.id === "webchat";
+  // Staff typing reaches the visitor's widget (real presence, 8s TTL server-side).
+  const webchatTypingAtRef = useRef(0);
+  useEffect(() => {
+    if (!isWebchat || !conversation?.id) return;
+    if (!text.trim()) {
+      if (webchatTypingAtRef.current) {
+        webchatTypingAtRef.current = 0;
+        api(`/conversations/${conversation.id}/webchat-typing`, { method: "POST", body: { typing: false } }).catch(() => {});
+      }
+      return;
+    }
+    if (Date.now() - webchatTypingAtRef.current < 4000) return;
+    webchatTypingAtRef.current = Date.now();
+    api(`/conversations/${conversation.id}/webchat-typing`, { method: "POST", body: { typing: true } }).catch(() => {});
+  }, [text, isWebchat, conversation?.id]);
   const isTelegram = channel.id === "telegram";
   const messengerTheme = MESSENGER_CHAT_THEMES.find((theme) => theme.id === messengerThemeId) || MESSENGER_CHAT_THEMES[0];
   const th = isApp ? null : isMessenger ? { ...channel.theme, out: messengerTheme.accent } : channel.theme;
@@ -455,6 +517,7 @@ export default function ChannelChat({
   function pickFile(file, { asSticker = false } = {}) {
     const checked = isInstagram ? checkInstagramFile(file, { lang })
       : isMessenger || isTelegram ? checkChannelFile(file, { channel: channel.id, lang })
+      : isWebchat ? checkWebchatFile(file, { lang })
       : checkFile(file, { lang, asSticker });
     if (!checked.ok) { setAttachError(checked.error); return; }
     setAttachError("");
@@ -468,7 +531,7 @@ export default function ChannelChat({
     // An Instagram file carries no caption in the Send API, so the caption goes out as its own
     // message right after the file, the way Instagram's own preview posts it.
     const captionText = isInstagram ? String(caption || "").trim() : String(caption || "");
-    const up = await uploadMedia(conversation.id, attachment.file, { asSticker: attachment.asSticker, mimeOf: isMessenger || isTelegram ? mimeOfChannelFile : null });
+    const up = await uploadMedia(conversation.id, attachment.file, { asSticker: attachment.asSticker, mimeOf: isMessenger || isTelegram ? mimeOfChannelFile : isWebchat ? mimeOfWebchatFile : null });
     if (!up.ok) { setUploading(false); setAttachError(up.error); return; }
     const sent = await onSend?.(conversation.id, isInstagram ? "" : caption, {
       mediaId: up.media.media_id,
@@ -710,6 +773,28 @@ export default function ChannelChat({
           >
             {lang === "ar" ? "ملاحظات داخلية" : "Internal notes"}
           </button>
+          {isWebchat && (
+            <>
+              <button
+                type="button"
+                data-testid="webchat-request-csat"
+                onClick={() => void requestWebchatCsat()}
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                <Star className="h-3.5 w-3.5" />{lang === "ar" ? "اطلب تقييم الزائر" : "Ask visitor to rate"}
+              </button>
+              <button
+                type="button"
+                data-testid="webchat-block-toggle"
+                onClick={() => void toggleWebchatBlock()}
+                className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {webchatPresence.blocked
+                  ? (lang === "ar" ? "فك حظر الزائر" : "Unblock visitor")
+                  : (lang === "ar" ? "حظر الزائر" : "Block visitor")}
+              </button>
+            </>
+          )}
           {onToggleConversationClosed && (
             <CloseConversationButton
               conversation={conversation}
@@ -779,6 +864,19 @@ export default function ChannelChat({
           )}
           {headerAction}
         </div>
+      )}
+      {isWebchat && webchatNotice && (
+        <p role="status" data-testid="webchat-notice" dir={lang === "ar" ? "rtl" : "ltr"} className="shrink-0 border-b border-border/60 bg-card px-4 py-1.5 text-[12px] text-muted-foreground">{webchatNotice}</p>
+      )}
+      {isWebchat && webchatPresence.visitor_typing && (
+        <p role="status" data-testid="webchat-visitor-typing" dir={lang === "ar" ? "rtl" : "ltr"} className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-card px-4 py-1.5 text-[12px] text-muted-foreground">
+          <span className="flex gap-1" aria-hidden="true">
+            <span className="inbox-typing-dot h-1.5 w-1.5 rounded-full bg-current" />
+            <span className="inbox-typing-dot h-1.5 w-1.5 rounded-full bg-current" />
+            <span className="inbox-typing-dot h-1.5 w-1.5 rounded-full bg-current" />
+          </span>
+          {lang === "ar" ? "الزائر بيكتب…" : "Visitor is typing…"}
+        </p>
       )}
       {isMessenger && feedbackNotice && (
         <p role="status" data-testid="messenger-feedback-notice" dir={lang === "ar" ? "rtl" : "ltr"} className="shrink-0 border-b border-border/60 bg-card px-4 py-1.5 text-[12px] text-muted-foreground">{feedbackNotice}</p>
@@ -1103,7 +1201,7 @@ export default function ChannelChat({
           onCancel={() => { setAttachment(null); setAttachError(""); }}
         />
       )}
-      {(isMessenger || isTelegram) && attachment && (
+      {(isMessenger || isTelegram || isWebchat) && attachment && (
         <ChannelAttachPreview
           channel={channel.id}
           file={attachment.file}
@@ -1115,7 +1213,7 @@ export default function ChannelChat({
           onCancel={() => { setAttachment(null); setAttachError(""); }}
         />
       )}
-      {(isMessenger || isTelegram) && !attachment && attachError && (
+      {(isMessenger || isTelegram || isWebchat) && !attachment && attachError && (
         <div role="alert" data-testid="channel-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[var(--wa-danger-bg)] px-3 py-2 text-[13px] text-[var(--wa-danger-text)]">
           <span className="flex-1">{attachError}</span>
           <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0">×</button>
@@ -1563,6 +1661,20 @@ export default function ChannelChat({
             className="flex items-end gap-3 rounded-[20px] px-3 py-1.5"
             style={isApp ? { background: "hsl(var(--surface))", border: "1px solid hsl(var(--border))" } : { background: "var(--ch-generic-surface)", border: "1px solid " + th.inputBorder }}
           >
+            {isWebchat && (
+              <button
+                type="button"
+                data-testid="webchat-attach-button"
+                onClick={() => { setAttachmentMenuOpen((v) => !v); setEmojiPickerOpen(false); }}
+                aria-label={lang === "ar" ? "إرفاق ملف" : "Attach a file"}
+                title={lang === "ar" ? "إرفاق ملف" : "Attach a file"}
+                aria-haspopup="menu"
+                aria-expanded={attachmentMenuOpen}
+                className="inbox-press grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--ch-hover-overlay)] hover:text-foreground"
+              >
+                <Paperclip className="h-[19px] w-[19px]" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => { setEmojiPickerOpen((v) => !v); setIgAttachMenuOpen(false); }}

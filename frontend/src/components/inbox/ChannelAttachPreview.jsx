@@ -7,6 +7,7 @@ const sizeLabel = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(by
 const THEME = {
   messenger: { accent: "var(--ms-accent)", hover: "#0073e6", soft: "var(--ms-hover)" },
   telegram: { accent: "var(--tg-check)", hover: "#2a7fd4", soft: "var(--tg-hover)" },
+  webchat: { accent: "#0f766e", hover: "#115e59", soft: "#e6f2f0" },
 };
 
 /**

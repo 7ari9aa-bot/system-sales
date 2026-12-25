@@ -11,7 +11,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.consent import (
@@ -1057,6 +1057,19 @@ class ConversationService:
         # database value if the same request reads the inbox again.
         conversation.unread_count = 0
         conversation.marked_unread = False
+        if conversation.channel == "webchat":
+            # Webchat has no provider receipt to corrupt: staff opening the
+            # chat IS the read signal, and the widget draws its ✓✓ from it.
+            await session.execute(
+                update(Message)
+                .where(
+                    Message.tenant_id == tenant_id,
+                    Message.conversation_id == conversation.id,
+                    Message.direction == "inbound",
+                    Message.status == "received",
+                )
+                .values(status="read")
+            )
         await session.flush()
         return conversation
 

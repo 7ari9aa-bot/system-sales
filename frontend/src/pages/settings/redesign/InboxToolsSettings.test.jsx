@@ -78,10 +78,12 @@ test("formatDuration speaks minutes and hours", () => {
   expect(formatDuration(300, "en")).toBe("5m");
 });
 
-test("webchat snippet is a hosted iframe with the public key", () => {
-  const snippet = webchatSnippet("pk 123", "ar");
-  expect(snippet).toContain("/webchat-widget.html?key=pk%20123&lang=ar");
-  expect(snippet).toContain("<iframe");
+test("webchat snippet is the loader script (bubble-sized while closed)", () => {
+  const snippet = webchatSnippet("pk123", "ar");
+  expect(snippet).toContain("/webchat-loader.js");
+  expect(snippet).toContain('data-key="pk123"');
+  expect(snippet).toContain('data-lang="ar"');
+  expect(snippet).not.toContain("392px");
 });
 
 test("the three cards render with real data and warm non-white surfaces", async () => {
